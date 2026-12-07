@@ -1,0 +1,21 @@
+before: Mon Dec  7 13:27:57 PST 2026
+13:27  up 25 days,  5:56, 5 users, load averages: 7.51 9.07 10.47
+vm.swapusage: total = 18432.00M  used = 17273.50M  free = 1158.50M  (encrypted)
+System-wide memory free percentage: 42%
+  PID  %CPU %MEM COMM
+70061 272.7 12.6 /System/Library/Frameworks/Virtualization.framework/Versions/A/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine
+  913 107.3  1.2 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores
+81961  14.9  2.4 claude
+  580  14.3  0.1 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds
+27924  10.7  0.3 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/155.1.97.56/Helpers/Brave Browser Helper (Renderer).app/Contents/MacOS/Brave Browser Helper (Renderer)
+exit 0
+after: Mon Dec  7 13:33:06 PST 2026
+13:33  up 25 days,  6:01, 5 users, load averages: 7.75 8.20 9.62
+vm.swapusage: total = 19456.00M  used = 18488.81M  free = 967.19M  (encrypted)
+System-wide memory free percentage: 48%
+  PID  %CPU %MEM COMM
+  913 132.5  1.4 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores
+70061  29.5  9.3 /System/Library/Frameworks/Virtualization.framework/Versions/A/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine
+27924  10.8  0.3 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/155.1.97.56/Helpers/Brave Browser Helper (Renderer).app/Contents/MacOS/Brave Browser Helper (Renderer)
+ 8603   1.8  0.5 claude
+12601   1.7  0.4 claude

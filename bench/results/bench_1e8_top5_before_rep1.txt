@@ -1,0 +1,6 @@
+  PID  %CPU %MEM COMM
+  913 112.1  1.8 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores
+25518  97.6  0.1 ~/projects/pytensor-mojo/.claude/worktrees/agent-a489ed8f4e2800119/sampler/target/debug/deps/guard-2409d07162fe7624
+70061  21.6 13.3 /System/Library/Frameworks/Virtualization.framework/Versions/A/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine
+81961  13.8  2.5 claude
+27924  10.6  0.3 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/155.1.97.56/Helpers/Brave Browser Helper (Renderer).app/Contents/MacOS/Brave Browser Helper (Renderer)

@@ -1,0 +1,11 @@
+"mode","n","rep","elapsed_s"
+"character",1e+07,1,0.817
+"factor",1e+07,1,0.527
+"character",1e+07,2,0.554
+"factor",1e+07,2,0.584
+"character",1e+07,3,0.62
+"factor",1e+07,3,0.573
+"character",1e+07,4,0.553000000000001
+"factor",1e+07,4,0.528
+"character",1e+07,5,0.558999999999999
+"factor",1e+07,5,0.535

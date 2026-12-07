@@ -1,0 +1,20 @@
+before: Mon Dec  7 14:11:53 PST 2026
+14:11  up 25 days,  6:40, 5 users, load averages: 7.73 11.76 10.38
+vm.swapusage: total = 21504.00M  used = 19799.19M  free = 1704.81M  (encrypted)
+System-wide memory free percentage: 67%
+  PID  %CPU %MEM COMM
+35252  98.8  0.7 /private/tmp/claude-501/s/293532397437/scratchpad/gpuvenv/bin/mojo
+  913  71.5  0.6 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores
+70061  26.6 15.4 /System/Library/Frameworks/Virtualization.framework/Versions/A/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine
+27924  15.8  0.4 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/155.1.97.56/Helpers/Brave Browser Helper (Renderer).app/Contents/MacOS/Brave Browser Helper (Renderer)
+  803  12.1  0.1 /usr/sbin/coreaudiod
+after: Mon Dec  7 14:12:03 PST 2026
+14:12  up 25 days,  6:40, 5 users, load averages: 9.14 11.91 10.45
+vm.swapusage: total = 21504.00M  used = 19791.19M  free = 1712.81M  (encrypted)
+System-wide memory free percentage: 60%
+  PID  %CPU %MEM COMM
+35290  98.4  0.9 /private/tmp/claude-501/s/293532397437/scratchpad/gpuvenv/bin/mojo
+  913  49.8  0.5 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores
+70061  20.1 12.2 /System/Library/Frameworks/Virtualization.framework/Versions/A/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine
+ 7264  19.1  0.7 /Applications/Rex.app/Contents/MacOS/Rex
+  623  17.2  0.5 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer

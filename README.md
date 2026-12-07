@@ -31,7 +31,7 @@ remotes::install_github("ian-flores/ggfast")
 ```
 
 ggfast is compiled from source, so you need a Rust toolchain (`cargo` and
-`rustc` >= 1.65) on the `PATH`; install it from <https://rustup.rs>. On
+`rustc` >= 1.80) on the `PATH`; install it from <https://rustup.rs>. On
 Windows you also need Rtools and the GNU target:
 `rustup target add x86_64-pc-windows-gnu`. The Rust dependencies are
 vendored in the package, so the build itself does not download crates.
@@ -68,18 +68,29 @@ ggplot(pts, aes(x, y, colour = g)) + geom_point_fast()
 ## Benchmark
 
 Measured 2026-12-07 on an Apple M1 Pro (16 GB), ragg PNG 1600 x 1000,
-median of 3 renders (seconds; build + gtable + draw), 1-minute load 5.1 at
-start. Source: `bench/results/bench_plots_20261207-083444.csv`.
+median of 3 renders (seconds; build + gtable + draw). The machine was not
+idle: a Docker VM and other background work (Spotlight indexing, builds and
+tests from other projects) were running, swap was nearly full, and the
+1-minute load average was 7.5-7.8 during the run. Source:
+`bench/results/bench_plots_20261207-132758.csv`.
 
 | rows | `geom_line()` | `geom_line_fast()` | `geom_point()` | scattermore | `geom_point_fast()` |
 |---:|---:|---:|---:|---:|---:|
-| 1e5 | 0.221 | 0.111 | 0.490 | 0.561 | 0.227 |
-| 1e6 | 1.305 | 0.131 | 4.076 | 0.991 | 0.257 |
-| 1e7 | 13.614 | 0.180 | 40.383 (1 run) | 5.581 | 0.357 |
+| 1e5 | 0.218 | 0.112 | 0.512 | 0.477 | 0.245 |
+| 1e6 | 1.264 | 0.136 | 4.183 | 0.874 | 0.242 |
+| 1e7 | 13.448 | 0.181 | 40.306 (1 run) | 5.200 | 0.328 |
 
-At 1e8 rows (same machine and date, single runs, load 4.3,
-`bench/results/phase4_bench_1e8.csv`): `geom_line_fast()` 1.42 s,
-`geom_point_fast()` 0.82 s; generating the data took longer than plotting.
+Colour mode, `geom_point_fast()` with a 3-level factor colour: 0.437 s at
+1e7 rows. With a 5-level colour column at 1e7 rows (5 renders each,
+`bench/results/char_colour_20261207-141153.csv`), a character column took
+0.559 s and a factor 0.535 s (median).
+
+At 1e8 rows (same machine and date, 3 separate runs, single render per run,
+load 7.8-9.3 at start; `bench/results/bench_1e8_rep{1,2,3}.csv`), median
+(min-max): `geom_line_fast()` 1.48 s (0.93-1.56), `geom_point_fast()` 1.12 s
+(0.94-3.53), with factor colour 2.30 s (1.70-4.40). The third run overlapped
+a parallel compile from another project, which accounts for the high maxima.
+Generating the data took longer than plotting.
 
 To re-run (from the package root, after `R CMD INSTALL .`):
 

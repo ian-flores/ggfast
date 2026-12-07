@@ -1,0 +1,18 @@
+Load at start: 14:11  up 25 days,  6:40, 5 users, load averages: 7.73 11.76 10.38 
+rep 1 character 0.817 s
+rep 1 factor    0.527 s
+rep 2 character 0.554 s
+rep 2 factor    0.584 s
+rep 3 character 0.620 s
+rep 3 factor    0.573 s
+rep 4 character 0.553 s
+rep 4 factor    0.528 s
+rep 5 character 0.559 s
+rep 5 factor    0.535 s
+
+## Character vs factor colour, geom_point_fast()
+      mode     n reps median_s min_s max_s
+ character 1e+07    5    0.559 0.553 0.817
+    factor 1e+07    5    0.535 0.527 0.584
+Load at end: 14:12  up 25 days,  6:40, 5 users, load averages: 9.14 11.91 10.45 
+Wrote bench/results/char_colour_20261207-141153.csv 

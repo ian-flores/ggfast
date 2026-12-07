@@ -18,7 +18,7 @@ Imports: ggplot2, grid, data.table, rlang, vctrs, cli
 Suggests: testthat (>= 3.0.0), ragg, png, withr, scattermore, bench, hexbin
 Config/testthat/edition: 3
 Config/Needs/website: pkgdown
-SystemRequirements: Cargo (Rust's package manager), rustc >= 1.65
+SystemRequirements: Cargo (Rust's package manager), rustc >= 1.80
 Config/rextendr/version: 0.5.0
 Depends: 
     R (>= 4.2)

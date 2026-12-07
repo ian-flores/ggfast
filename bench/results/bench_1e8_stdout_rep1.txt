@@ -1,0 +1,17 @@
+line data generation: 3.34 s
+m4 kernel alone (6400 bins): 1.519 s
+aesthetic evaluation x,y (column lookup): 0.0020 s
+              cell     n build_s gtable_s draw_s total_s rows_drawn
+ j_line_fast_layer 1e+08   1.221    0.083  0.112   1.483      25497
+scatter data generation: 10.53 s
+bin2d kernel alone (rayon, 10 threads): 0.611 s
+               cell     n build_s gtable_s draw_s total_s rows_drawn
+ k_point_fast_layer 1e+08   0.782    0.097  0.231   1.116       3589
+                 cell     n build_s gtable_s draw_s total_s rows_drawn
+ k3_point_fast_colour 1e+08   1.417    0.067  0.216   1.703       3589
+
+## 1e8 results
+                 cell     n build_s gtable_s draw_s total_s rows_drawn
+    j_line_fast_layer 1e+08   1.221    0.083  0.112   1.483      25497
+   k_point_fast_layer 1e+08   0.782    0.097  0.231   1.116       3589
+ k3_point_fast_colour 1e+08   1.417    0.067  0.216   1.703       3589

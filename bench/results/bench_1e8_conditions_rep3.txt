@@ -1,0 +1,6 @@
+before: 14:05  up 25 days,  6:33, 5 users, load averages: 9.31 8.96 7.98
+vm.swapusage: total = 21504.00M  used = 20373.88M  free = 1130.12M  (encrypted)
+System-wide memory free percentage: 68%
+after: 14:06  up 25 days,  6:34, 5 users, load averages: 33.27 15.17 10.30
+vm.swapusage: total = 23552.00M  used = 22393.62M  free = 1158.38M  (encrypted)
+System-wide memory free percentage: 62%

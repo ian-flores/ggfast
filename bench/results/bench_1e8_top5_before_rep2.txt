@@ -1,0 +1,6 @@
+  PID  %CPU %MEM COMM
+28728  52.5  0.5 /Applications/Xcode.app/Contents/Developer/usr/bin/git
+10485  50.9  1.1 /System/Library/PrivateFrameworks/MediaAnalysis.framework/Versions/A/mediaanalysisd
+70061  30.5 12.6 /System/Library/Frameworks/Virtualization.framework/Versions/A/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine
+  719  25.4  0.1 /usr/libexec/syspolicyd
+81961  15.0  2.1 claude
