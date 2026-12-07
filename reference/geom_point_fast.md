@@ -92,14 +92,20 @@ geom_point_fast(
 
   Grid size per panel. `"panel"` (default) measures the real panel size
   by laying out a tiny proxy of the plot off-screen (same theme, scales,
-  coord, facets and legend; other layers are ignored) and bins over each
-  panel's full range at one bin per device pixel (measured within 0.3
-  percent of the pixel size; costs ~50 ms per render plus ~35 ms per
-  extra facet panel). `"estimate"` uses about 90 percent of the device
-  size divided by the facet layout (no fixed cost; measured 1-10 percent
-  more bins than pixels with legends or facets, so some bin columns are
-  dropped when the raster is resampled). Or an explicit `c(w, h)`.
-  Without an open device `"panel"` behaves like `"estimate"`.
+  coord, facets and legend; other layers included, big ones row-sampled)
+  and bins over each panel's full range at one bin per device pixel
+  (measured within 0.3 percent of the pixel size; costs ~50 ms per
+  render plus ~35 ms per extra facet panel). When drawing to a ragg
+  device the proxy uses an in-memory ragg device, so text is measured
+  with the same fonts; on other devices it uses `pdf(NULL)` and its
+  Helvetica metrics, which can put the panel a few pixels off (up to ~2
+  percent of its width with long legend labels) when the device's sans
+  font is wider or narrower, e.g. DejaVu Sans on Linux. `"estimate"`
+  uses about 90 percent of the device size divided by the facet layout
+  (no fixed cost; measured 1-10 percent more bins than pixels with
+  legends or facets, so some bin columns are dropped when the raster is
+  resampled). Or an explicit `c(w, h)`. Without an open device `"panel"`
+  behaves like `"estimate"`.
 
 - blend:
 
