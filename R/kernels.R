@@ -14,6 +14,33 @@
 #' @param w,h Number of bins in x and y.
 #' @param parallel Use the rayon multi-threaded kernel.
 #' @return Integer matrix `w x h`.
+#' @examples
+#' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
+#'   ggplot2::theme(
+#'     plot.background = ggplot2::element_rect(fill = "#fbf6ec", colour = NA),
+#'     panel.background = ggplot2::element_rect(fill = "#f4ecdc", colour = NA),
+#'     panel.grid.major = ggplot2::element_line(colour = "#e8dcc4"),
+#'     panel.grid.minor = ggplot2::element_blank(),
+#'     text = ggplot2::element_text(colour = "#2b1f12"),
+#'     axis.text = ggplot2::element_text(colour = "#6b5a45"),
+#'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
+#'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
+#'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#' library(ggplot2)
+#' set.seed(1)
+#' x <- rnorm(1e5)
+#' y <- rnorm(1e5)
+#' counts <- bin2d(x, y, xmin = -4, xmax = 4, ymin = -4, ymax = 4, w = 80, h = 60)
+#' dim(counts)
+#' sum(counts)
+#'
+#' # Rows are x bins, columns are y bins
+#' grid <- expand.grid(x = seq_len(80), y = seq_len(60))
+#' grid$count <- as.vector(counts)
+#' ggplot(grid, aes(x, y, fill = count)) +
+#'   geom_raster()
+#' \dontshow{ggplot2::theme_set(.old_theme)}
 #' @export
 bin2d <- function(x, y, xmin, xmax, ymin, ymax, w, h, parallel = FALSE) {
   x <- as.double(x); y <- as.double(y)
@@ -33,6 +60,16 @@ bin2d <- function(x, y, xmin, xmax, ymin, ymax, w, h, parallel = FALSE) {
 #' uses `findInterval()` against explicit breaks; `bin2d_dt()` uses data.table.
 #' @param x,y,n_bins,xmin,xmax,ymin,ymax,w,h See [m4_indices()], [bin2d()].
 #' @name reference_impls
+#' @examples
+#' set.seed(1)
+#' x <- seq_len(1e4)
+#' y <- cumsum(rnorm(1e4))
+#' identical(m4_indices_r(x, y, 100), m4_indices(x, y, 100))
+#' identical(m4_indices_dt(x, y, 100), m4_indices(x, y, 100))
+#'
+#' u <- runif(1e4)
+#' v <- runif(1e4)
+#' identical(bin2d_r(u, v, 0, 1, 0, 1, 20, 10), bin2d(u, v, 0, 1, 0, 1, 20, 10))
 #' @export
 m4_indices_r <- function(x, y, n_bins) {
   ok <- which(is.finite(x) & is.finite(y))
@@ -124,6 +161,33 @@ bin2d_dt <- function(x, y, xmin, xmax, ymin, ymax, w, h) {
 #' @param x,y Numeric vectors of equal length.
 #' @param n_bins Number of buckets (typically the pixel width of the panel).
 #' @return Sorted unique 1-based integer row indices.
+#' @examples
+#' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
+#'   ggplot2::theme(
+#'     plot.background = ggplot2::element_rect(fill = "#fbf6ec", colour = NA),
+#'     panel.background = ggplot2::element_rect(fill = "#f4ecdc", colour = NA),
+#'     panel.grid.major = ggplot2::element_line(colour = "#e8dcc4"),
+#'     panel.grid.minor = ggplot2::element_blank(),
+#'     text = ggplot2::element_text(colour = "#2b1f12"),
+#'     axis.text = ggplot2::element_text(colour = "#6b5a45"),
+#'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
+#'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
+#'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#' library(ggplot2)
+#' set.seed(4)
+#' x <- seq_len(2000)
+#' y <- cumsum(rnorm(2000))
+#' keep <- m4_indices(x, y, n_bins = 25)
+#' length(keep)
+#'
+#' # The kept rows trace the outline of the full line
+#' d <- data.frame(x, y)
+#' ggplot(d, aes(x, y)) +
+#'   geom_line(colour = "#c4a77a") +
+#'   geom_line(data = d[keep, ], colour = "#2b1f12") +
+#'   geom_point(data = d[keep, ])
+#' \dontshow{ggplot2::theme_set(.old_theme)}
 #' @export
 m4_indices <- function(x, y, n_bins) {
   m4_indices_raw(as.double(x), as.double(y), as.integer(n_bins))

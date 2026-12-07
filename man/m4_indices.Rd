@@ -22,3 +22,31 @@ and maximum y (first occurrence on ties), following Jugel et al. (2014).
 same line; the kernel does not check). Rows with non-finite x or y are
 skipped, so NA gaps in a line are bridged rather than broken.
 }
+\examples{
+\dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
+  ggplot2::theme(
+    plot.background = ggplot2::element_rect(fill = "#fbf6ec", colour = NA),
+    panel.background = ggplot2::element_rect(fill = "#f4ecdc", colour = NA),
+    panel.grid.major = ggplot2::element_line(colour = "#e8dcc4"),
+    panel.grid.minor = ggplot2::element_blank(),
+    text = ggplot2::element_text(colour = "#2b1f12"),
+    axis.text = ggplot2::element_text(colour = "#6b5a45"),
+    strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
+    geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
+    palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
+    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+library(ggplot2)
+set.seed(4)
+x <- seq_len(2000)
+y <- cumsum(rnorm(2000))
+keep <- m4_indices(x, y, n_bins = 25)
+length(keep)
+
+# The kept rows trace the outline of the full line
+d <- data.frame(x, y)
+ggplot(d, aes(x, y)) +
+  geom_line(colour = "#c4a77a") +
+  geom_line(data = d[keep, ], colour = "#2b1f12") +
+  geom_point(data = d[keep, ])
+\dontshow{ggplot2::theme_set(.old_theme)}
+}

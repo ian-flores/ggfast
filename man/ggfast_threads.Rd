@@ -20,3 +20,8 @@ else the environment variable \code{OMP_THREAD_LIMIT}, else 2 when the
 variable \verb{_R_CHECK_LIMIT_CORES_} is set (as during CRAN-style checks),
 else all cores.
 }
+\examples{
+ggfast_threads()          # current number of threads
+old <- ggfast_threads(1)  # use one thread
+ggfast_threads(old)       # restore
+}

@@ -56,6 +56,33 @@ StatM4 <- ggplot2::ggproto("StatM4", ggplot2::Stat,
 #' @param inherit.aes If `FALSE`, the layer does not combine its mapping
 #'   with the plot's default aesthetics (as in ggplot2 layers).
 #' @param n_bins Number of x buckets. `NULL` uses the device width in pixels.
+#' @examples
+#' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
+#'   ggplot2::theme(
+#'     plot.background = ggplot2::element_rect(fill = "#fbf6ec", colour = NA),
+#'     panel.background = ggplot2::element_rect(fill = "#f4ecdc", colour = NA),
+#'     panel.grid.major = ggplot2::element_line(colour = "#e8dcc4"),
+#'     panel.grid.minor = ggplot2::element_blank(),
+#'     text = ggplot2::element_text(colour = "#2b1f12"),
+#'     axis.text = ggplot2::element_text(colour = "#6b5a45"),
+#'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
+#'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
+#'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#' library(ggplot2)
+#' set.seed(1)
+#' n <- 1e5
+#' walk <- data.frame(x = seq_len(n), y = cumsum(rnorm(n)))
+#'
+#' # Reduces after ggplot2 has trained its scales on every row;
+#' # geom_line_fast() reduces before that and is faster.
+#' ggplot(walk, aes(x, y)) +
+#'   geom_line(stat = "m4")
+#'
+#' # A fixed number of buckets
+#' ggplot(walk, aes(x, y)) +
+#'   stat_m4(n_bins = 100)
+#' \dontshow{ggplot2::theme_set(.old_theme)}
 #' @export
 stat_m4 <- function(mapping = NULL, data = NULL, geom = "line",
                     position = "identity", ..., n_bins = NULL,
@@ -143,6 +170,33 @@ makeContent.ggfast_density_raster <- function(x) {
 #'   with the plot's default aesthetics (as in ggplot2 layers).
 #' @param parallel Use the rayon kernel.
 #' @param palette Character vector of colours for log1p(count).
+#' @examples
+#' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
+#'   ggplot2::theme(
+#'     plot.background = ggplot2::element_rect(fill = "#fbf6ec", colour = NA),
+#'     panel.background = ggplot2::element_rect(fill = "#f4ecdc", colour = NA),
+#'     panel.grid.major = ggplot2::element_line(colour = "#e8dcc4"),
+#'     panel.grid.minor = ggplot2::element_blank(),
+#'     text = ggplot2::element_text(colour = "#2b1f12"),
+#'     axis.text = ggplot2::element_text(colour = "#6b5a45"),
+#'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
+#'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
+#'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#' library(ggplot2)
+#' set.seed(1)
+#' n <- 1e5
+#' k <- sample(3, n, replace = TRUE)
+#' pts <- data.frame(
+#'   x = rnorm(n, c(0, 3, 1)[k], c(1, 0.6, 0.4)[k]),
+#'   y = rnorm(n, c(0, 2, -2)[k], c(1, 0.6, 0.4)[k]),
+#'   cluster = factor(c("a", "b", "c")[k])
+#' )
+#'
+#' # Bins at draw time; geom_point_fast() bins earlier and adds a count legend.
+#' ggplot(pts, aes(x, y)) +
+#'   geom_point_raster(palette = c("#fbf6ec", "#d4a03c", "#bf5a36", "#5a2a1c"))
+#' \dontshow{ggplot2::theme_set(.old_theme)}
 #' @export
 geom_point_raster <- function(mapping = NULL, data = NULL, stat = "identity",
                               position = "identity", ..., parallel = FALSE,
@@ -165,6 +219,29 @@ geom_point_raster <- function(mapping = NULL, data = NULL, stat = "identity",
 #' @param x,y Column names.
 #' @param n_bins Number of buckets (pixel width).
 #' @return `data` subset to the M4 rows.
+#' @examples
+#' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
+#'   ggplot2::theme(
+#'     plot.background = ggplot2::element_rect(fill = "#fbf6ec", colour = NA),
+#'     panel.background = ggplot2::element_rect(fill = "#f4ecdc", colour = NA),
+#'     panel.grid.major = ggplot2::element_line(colour = "#e8dcc4"),
+#'     panel.grid.minor = ggplot2::element_blank(),
+#'     text = ggplot2::element_text(colour = "#2b1f12"),
+#'     axis.text = ggplot2::element_text(colour = "#6b5a45"),
+#'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
+#'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
+#'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#' library(ggplot2)
+#' set.seed(1)
+#' n <- 1e5
+#' walk <- data.frame(x = seq_len(n), y = cumsum(rnorm(n)))
+#'
+#' small <- m4_reduce(walk, n_bins = 500)
+#' nrow(small)
+#' ggplot(small, aes(x, y)) +
+#'   geom_line()
+#' \dontshow{ggplot2::theme_set(.old_theme)}
 #' @export
 m4_reduce <- function(data, x = "x", y = "y", n_bins = 1600L) {
   data[m4_indices(data[[x]], data[[y]], n_bins), , drop = FALSE]

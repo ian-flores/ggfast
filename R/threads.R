@@ -26,6 +26,10 @@ default_threads <- function() {
 #' @param n Number of threads; 0 means all available cores. `NULL` only
 #'   reports the current value.
 #' @return The effective number of threads (invisibly when setting).
+#' @examples
+#' ggfast_threads()          # current number of threads
+#' old <- ggfast_threads(1)  # use one thread
+#' ggfast_threads(old)       # restore
 #' @export
 ggfast_threads <- function(n = NULL) {
   if (is.null(n)) return(set_threads_raw(.ggfast_state$threads %||% default_threads()))

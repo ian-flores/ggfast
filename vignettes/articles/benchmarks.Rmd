@@ -1,0 +1,240 @@
+---
+title: "Benchmarks"
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+                      dev = "png", dpi = 144, fig.width = 8, fig.height = 4.6)
+library(ggplot2)
+source("_theme.R")
+site_style()
+
+# Stored timings from the scripts in bench/ (not part of the built package;
+# pkgdown builds from the source tree, two levels up from this file).
+res_dir <- normalizePath(file.path("..", "..", "bench", "results"),
+                         mustWork = TRUE)
+res <- function(f) read.csv(file.path(res_dir, f))
+
+plots   <- res("bench_plots_20261207-132758.csv")
+split   <- res("bench_split_20261207-132758.csv")
+kern    <- rbind(res("bench_kernels_1e+06_20261207-132758.csv"),
+                 res("bench_kernels_1e+07_20261207-132758.csv"))
+big     <- do.call(rbind, lapply(1:3, function(i)
+    cbind(run = i, res(sprintf("bench_1e8_rep%d.csv", i)))))
+colmode <- res("char_colour_20261207-141153_summary.csv")
+
+fmt_s <- function(v) ifelse(is.na(v), "", ifelse(v >= 10, sprintf("%.1f s", v),
+                                                  sprintf("%.2f s", v)))
+fmt_ms <- function(v) ifelse(v >= 100, sprintf("%.0f ms", v),
+                             sprintf("%.1f ms", v))
+fmt_x <- function(v) ifelse(v >= 10, sprintf("%.0fx", v), sprintf("%.1fx", v))
+fmt_n <- function(n) c("1e+05" = "100,000", "1e+06" = "1 million",
+                       "1e+07" = "10 million",
+                       "1e+08" = "100 million")[format(n, scientific = TRUE)]
+
+cell <- function(name, n, col = "median_s") {
+    r <- plots[plots$cell == name & plots$n == n, ]
+    stopifnot(nrow(r) == 1L)
+    r[[col]]
+}
+sizes <- sort(unique(plots$n))
+stopifnot(identical(sizes, c(1e5, 1e6, 1e7)))
+```
+
+Every time on this page is for drawing a whole plot: building the ggplot
+object, opening a 1600 x 1000 pixel PNG device (`ragg::agg_png()`),
+printing the plot and closing the device. Generating the data is not
+included. Each figure is the median of three renders unless marked. The
+conditions are at the end of the page.
+
+The line data is a random walk, one row per x value. The scatter data is
+three overlapping normal clusters, with a 3-level factor for the
+coloured version.
+
+## Lines
+
+```{r line-table}
+lines_tab <- function(n) data.frame(
+    rows = fmt_n(n),
+    `geom_line()` = fmt_s(cell("a_line_plain", n)),
+    `geom_line_fast()` = fmt_s(cell("j_line_fast_layer", n)),
+    `times faster` = fmt_x(cell("a_line_plain", n) / cell("j_line_fast_layer", n)),
+    check.names = FALSE)
+knitr::kable(do.call(rbind, lapply(sizes, lines_tab)),
+             align = c("l", "r", "r", "r"), row.names = FALSE)
+```
+
+## Scatter plots
+
+```{r point-table}
+pts_tab <- function(n) data.frame(
+    rows = fmt_n(n),
+    `geom_point()` = paste0(fmt_s(cell("e_pt_plain", n)),
+                            ifelse(cell("e_pt_plain", n, "iters") == 1, " *", "")),
+    `geom_scattermore()` = fmt_s(cell("f_pt_scattermore", n)),
+    `geom_point_fast()` = fmt_s(cell("k_point_fast_layer", n)),
+    `with colour` = fmt_s(cell("k3_point_fast_colour", n)),
+    check.names = FALSE)
+knitr::kable(do.call(rbind, lapply(sizes, pts_tab)),
+             align = c("l", "r", "r", "r", "r"), row.names = FALSE)
+```
+
+\* One render: at about 40 seconds the benchmark does not repeat it.
+
+`geom_scattermore()` is from the
+[scattermore](https://CRAN.R-project.org/package=scattermore) package,
+which also rasterizes points, here at the device's pixel size. "With
+colour" is `geom_point_fast()` with `colour` mapped to the 3-level factor.
+
+```{r scaling, fig.alt = "Log-log chart of seconds against rows for five layers. geom_line() and geom_point() grow roughly in proportion to the rows, reaching 13 and 40 seconds at 10 million rows. geom_scattermore() reaches 5 seconds. geom_line_fast() and geom_point_fast() stay between 0.1 and 0.35 seconds at every size."}
+lab <- c(a_line_plain = "geom_line()", j_line_fast_layer = "geom_line_fast()",
+         e_pt_plain = "geom_point()", f_pt_scattermore = "geom_scattermore()",
+         k_point_fast_layer = "geom_point_fast()")
+d <- plots[plots$cell %in% names(lab), ]
+d$layer <- factor(lab[d$cell], levels = lab)
+d$kind <- ifelse(grepl("line", d$cell), "line", "scatter")
+ggplot(d, aes(n, median_s, colour = layer, linetype = kind)) +
+    geom_line(linewidth = 0.9) +
+    geom_point(size = 2.4) +
+    scale_x_log10(breaks = sizes, labels = fmt_n(sizes)) +
+    scale_y_log10(breaks = c(0.1, 0.3, 1, 3, 10, 30),
+                  labels = function(b) paste(b, "s")) +
+    scale_colour_manual(values = c(site_pal$muted, site_pal$clay,
+                                   "#a8957a", site_pal$dusk, site_pal$sage)) +
+    labs(x = "rows", y = "seconds (log scale)", colour = NULL,
+         linetype = NULL)
+```
+
+## Where the time goes
+
+At 10 million rows the reduction itself is a small part of the total.
+The rest is ggplot2 building and drawing a plot that now has a few
+thousand rows. Each render is split into three steps, `ggplot_build()`,
+`ggplot_gtable()` and drawing, and each step is the median of three
+renders. Times are in seconds.
+
+```{r split}
+sp <- split[split$n == 1e7, ]
+nm <- c(j_line_fast_layer = "`geom_line_fast()`",
+        k_point_fast_layer = "`geom_point_fast()`",
+        k3_point_fast_colour = "`geom_point_fast()`, colour")
+knitr::kable(data.frame(
+    layer = nm[sp$cell],
+    build = sprintf("%.2f", sp$build_s), gtable = sprintf("%.2f", sp$gtable_s),
+    draw = sprintf("%.2f", sp$draw_s), total = sprintf("%.2f", sp$total_s),
+    `rows left` = format(sp$rows_after_stat, big.mark = ","),
+    check.names = FALSE), align = c("l", rep("r", 5)), row.names = FALSE)
+```
+
+For the scatter plots, "rows left" counts the small table that
+ggplot2 trains its scales on (one row per distinct count, plus the rows
+holding the x and y extremes). The counts themselves are drawn as one
+image per panel.
+
+## Lower-level layers
+
+`geom_line(stat = "m4")` ("stat m4" below) reduces each line after ggplot2 has trained
+its scales on every row, and `geom_point_raster()` bins the points only
+when the plot is drawn. Both still pass all the rows through ggplot2, so
+they are slower than the fast layers:
+
+```{r lower}
+row2 <- function(n) data.frame(
+    rows = fmt_n(n),
+    `geom_line(stat = "m4")` = fmt_s(cell("b_line_stat_m4", n)),
+    `geom_line_fast()` = fmt_s(cell("j_line_fast_layer", n)),
+    `geom_point_raster()` = fmt_s(cell("h_raster_in_layer", n)),
+    `geom_point_fast()` = fmt_s(cell("k_point_fast_layer", n)),
+    check.names = FALSE)
+knitr::kable(do.call(rbind, lapply(sizes, row2)),
+             align = c("l", rep("r", 4)), row.names = FALSE,
+             col.names = c("rows", "stat m4", "geom_line_fast()",
+                           "geom_point_raster()", "geom_point_fast()"))
+```
+
+## 100 million rows
+
+The fast layers at 100 million rows, in three separate R sessions with
+one render each. Generating the data took longer than drawing it.
+
+```{r big}
+nm8 <- c(j_line_fast_layer = "`geom_line_fast()`",
+         k_point_fast_layer = "`geom_point_fast()`",
+         k3_point_fast_colour = "`geom_point_fast()`, colour")
+b <- do.call(rbind, lapply(names(nm8), function(cl) {
+    t <- big$total_s[big$cell == cl]
+    stopifnot(length(t) == 3L)
+    data.frame(layer = nm8[[cl]], median = fmt_s(median(t)),
+               fastest = fmt_s(min(t)), slowest = fmt_s(max(t)))
+}))
+knitr::kable(b, align = c("l", "r", "r", "r"), row.names = FALSE)
+```
+
+The slowest times all come from the third run, which overlapped a large
+compile in another program.
+
+## Character or factor colour
+
+`geom_point_fast()` with `colour` mapped to a 5-level column, 10 million
+rows, five renders each:
+
+```{r colmode}
+knitr::kable(data.frame(
+    column = colmode$mode, median = fmt_s(colmode$median_s),
+    fastest = fmt_s(colmode$min_s), slowest = fmt_s(colmode$max_s)),
+    align = c("l", "r", "r", "r"), row.names = FALSE)
+```
+
+A character column costs about as much as a factor. Both are turned into
+level numbers in one pass in Rust.
+
+## The kernels alone
+
+The reduction step without ggplot2: the M4 kernel and the 2D counting
+kernel against the same computation written with data.table and in base
+R. Medians from the bench package, in milliseconds. The binning grid is
+1600 x 1000.
+
+```{r kernels}
+kl <- c(m4_rust = "M4, Rust", m4_datatable = "M4, data.table",
+        m4_baseR = "M4, base R",
+        bin2d_rust = "counting, Rust, 1 thread",
+        bin2d_rust_rayon = "counting, Rust, all threads",
+        bin2d_datatable = "counting, data.table",
+        bin2d_baseR_tabulate = "counting, base R `tabulate()`",
+        bin2d_baseR_findInterval = "counting, base R `findInterval()`")
+k <- data.frame(kernel = unname(kl))
+for (n in c(1e6, 1e7)) {
+    v <- vapply(names(kl), function(x)
+        kern$median_ms[kern$kernel == x & kern$n == n], 0)
+    k[[fmt_n(n)]] <- fmt_ms(v)
+}
+knitr::kable(k, align = c("l", "r", "r"), row.names = FALSE)
+m4x <- with(kern[kern$n == 1e7, ],
+            median_ms[kernel == "m4_datatable"] / median_ms[kernel == "m4_rust"])
+```
+
+The Rust M4 kernel is about `r fmt_x(m4x)` faster than data.table at 10
+million rows and allocates almost no memory. Counting with all threads
+is slower than one thread at 1 million rows, where starting the threads
+costs more than it saves, and about twice as fast at 10 million.
+
+## Conditions
+
+Measured on 7 December 2026 on an Apple M1 Pro laptop (10 cores, 16 GB)
+with R 4.5.2, ggplot2 4.0.5, ragg 1.5.0, scattermore 1.2 and data.table
+1.18.6, drawing to a 1600 x 1000 PNG at 72 dpi. Other software was
+running on the laptop during every run, so absolute times vary from run
+to run: in a few cells the slowest of three renders took a third longer
+than the fastest, or more. The gaps between layers are much larger than
+that, and they are what to read from these tables.
+
+The scripts and raw results are in
+[`bench/`](https://github.com/ian-flores/ggfast/tree/main/bench).
+To run them yourself, from the package source after installing it:
+
+```sh
+Rscript bench/bench.R --sizes=1e5,1e6,1e7 --big= --split=1e6,1e7 \
+  --kernels=1e6,1e7
+sh bench/run_1e8.sh 1e8   # needs about 4 GB of free memory
+```

@@ -17,3 +17,27 @@ raster_px_w, raster_px_h, cells_w, cells_h, ratio_w, ratio_h), or NULL.
 For diagnostics: per panel, the device pixels the raster covered versus
 the number of bins it holds. A ratio of 1 means one bin per pixel.
 }
+\examples{
+\dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
+  ggplot2::theme(
+    plot.background = ggplot2::element_rect(fill = "#fbf6ec", colour = NA),
+    panel.background = ggplot2::element_rect(fill = "#f4ecdc", colour = NA),
+    panel.grid.major = ggplot2::element_line(colour = "#e8dcc4"),
+    panel.grid.minor = ggplot2::element_blank(),
+    text = ggplot2::element_text(colour = "#2b1f12"),
+    axis.text = ggplot2::element_text(colour = "#6b5a45"),
+    strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
+    geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
+    palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
+    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+library(ggplot2)
+set.seed(1)
+pts <- data.frame(x = rnorm(1e4), y = rnorm(1e4))
+p <- ggplot(pts, aes(x, y)) +
+  geom_point_fast()
+print(p)
+
+# A ratio of 1 means one bin per device pixel
+last_draw_geometry(p@layers[[1]])
+\dontshow{ggplot2::theme_set(.old_theme)}
+}

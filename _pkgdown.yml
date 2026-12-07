@@ -2,35 +2,71 @@ url: https://ian-flores.github.io/ggfast/
 
 template:
   bootstrap: 5
+  light-switch: false
+  bslib:
+    bg: "#fbf6ec"
+    fg: "#2b1f12"
+    primary: "#9c3d2a"
+    secondary: "#6b5a45"
+    border-color: "#dcc8a4"
+    base_font: {google: "Hanken Grotesk"}
+    heading_font: {google: "Fraunces"}
+    code_font: {google: "Space Mono"}
+    code-bg: "#f4ecdc"
+    link-color: "#9c3d2a"
+
+navbar:
+  structure:
+    left: [intro, reference, benchmarks, articles, news]
+    right: [search, github]
+  components:
+    benchmarks:
+      text: Benchmarks
+      href: articles/benchmarks.html
+    articles:
+      text: Articles
+      menu:
+      - text: "Guides"
+      - text: How it works
+        href: articles/how-it-works.html
+
+home:
+  sidebar:
+    structure: [links, license, citation, authors, dev]
 
 reference:
-  - title: Fast layers
-    desc: >
-      Drop-in ggplot2 layers that reduce big data to what the device can
-      show before ggplot2 does its per-row work.
-    contents:
-      - geom_line_fast
-      - geom_point_fast
+- title: Fast layers
+  desc: >
+    Use these in place of `geom_line()` and `geom_point()`. They reduce the
+    data to what the device can show before ggplot2 sees it.
+  contents:
+  - geom_line_fast
+  - geom_point_fast
+- title: Lower-level stats and geoms
+  desc: >
+    Simpler building blocks that reduce the data later, while ggplot2 builds
+    or draws the plot.
+  contents:
+  - stat_m4
+  - geom_point_raster
+- title: Kernels
+  desc: >
+    The Rust reduction kernels, callable directly, and plain R versions of
+    the same computations.
+  contents:
+  - m4_indices
+  - m4_reduce
+  - bin2d
+  - reference_impls
+- title: Configuration
+  contents:
+  - ggfast_threads
+  - last_draw_geometry
+  - ggfast-package
 
-  - title: Lower-level stats and geoms
-    desc: >
-      The stat and geom building blocks behind the fast layers, usable on
-      their own.
-    contents:
-      - stat_m4
-      - geom_point_raster
-
-  - title: Kernels
-    desc: >
-      The Rust kernels, callable directly, plus plain-R reference
-      implementations used in tests and benchmarks.
-    contents:
-      - m4_indices
-      - m4_reduce
-      - bin2d
-      - reference_impls
-
-  - title: Utilities
-    contents:
-      - ggfast_threads
-      - last_draw_geometry
+articles:
+- title: Guides
+  navbar: ~
+  contents:
+  - articles/benchmarks
+  - articles/how-it-works

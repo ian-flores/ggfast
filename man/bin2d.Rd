@@ -28,3 +28,31 @@ clamped to the last bin, so points exactly on \code{xmax} or \code{ymax} land in
 the last bin. Points that are non-finite, or outside the x range
 (\code{xmin} to \code{xmax}) or the y range (\code{ymin} to \code{ymax}), are skipped.
 }
+\examples{
+\dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
+  ggplot2::theme(
+    plot.background = ggplot2::element_rect(fill = "#fbf6ec", colour = NA),
+    panel.background = ggplot2::element_rect(fill = "#f4ecdc", colour = NA),
+    panel.grid.major = ggplot2::element_line(colour = "#e8dcc4"),
+    panel.grid.minor = ggplot2::element_blank(),
+    text = ggplot2::element_text(colour = "#2b1f12"),
+    axis.text = ggplot2::element_text(colour = "#6b5a45"),
+    strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
+    geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
+    palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
+    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+library(ggplot2)
+set.seed(1)
+x <- rnorm(1e5)
+y <- rnorm(1e5)
+counts <- bin2d(x, y, xmin = -4, xmax = 4, ymin = -4, ymax = 4, w = 80, h = 60)
+dim(counts)
+sum(counts)
+
+# Rows are x bins, columns are y bins
+grid <- expand.grid(x = seq_len(80), y = seq_len(60))
+grid$count <- as.vector(counts)
+ggplot(grid, aes(x, y, fill = count)) +
+  geom_raster()
+\dontshow{ggplot2::theme_set(.old_theme)}
+}

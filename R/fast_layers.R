@@ -229,6 +229,39 @@ line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
 #'   with the plot's default aesthetics (as in ggplot2 layers).
 #' @param n_bins Number of x buckets (overrides `multiplier`).
 #' @param multiplier Buckets per device pixel when `n_bins` is `NULL`.
+#' @examples
+#' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
+#'   ggplot2::theme(
+#'     plot.background = ggplot2::element_rect(fill = "#fbf6ec", colour = NA),
+#'     panel.background = ggplot2::element_rect(fill = "#f4ecdc", colour = NA),
+#'     panel.grid.major = ggplot2::element_line(colour = "#e8dcc4"),
+#'     panel.grid.minor = ggplot2::element_blank(),
+#'     text = ggplot2::element_text(colour = "#2b1f12"),
+#'     axis.text = ggplot2::element_text(colour = "#6b5a45"),
+#'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
+#'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
+#'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#' library(ggplot2)
+#' set.seed(1)
+#' n <- 1e5
+#' walk <- data.frame(x = seq_len(n), y = cumsum(rnorm(n)))
+#' ggplot(walk, aes(x, y)) +
+#'   geom_line_fast()
+#'
+#' # One reduced line per group
+#' walks <- data.frame(
+#'   x = rep(seq_len(n), 2),
+#'   y = c(cumsum(rnorm(n)), cumsum(rnorm(n))),
+#'   series = rep(c("a", "b"), each = n)
+#' )
+#' ggplot(walks, aes(x, y, colour = series)) +
+#'   geom_line_fast()
+#'
+#' # More buckets per pixel: closer to geom_line(), more rows kept
+#' ggplot(walk, aes(x, y)) +
+#'   geom_line_fast(multiplier = 16)
+#' \dontshow{ggplot2::theme_set(.old_theme)}
 #' @export
 geom_line_fast <- function(mapping = NULL, data = NULL, position = "identity",
                            ..., n_bins = NULL, multiplier = 4, na.rm = FALSE,
@@ -816,6 +849,51 @@ GeomPointFast <- ggplot2::ggproto("GeomPointFast", ggplot2::Geom,
 #'   count-weighted mean and re-encodes; `"srgb"` averages the sRGB values
 #'   directly (darker, muddier mixtures).
 #' @param parallel Use the rayon kernel for binning.
+#' @examples
+#' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
+#'   ggplot2::theme(
+#'     plot.background = ggplot2::element_rect(fill = "#fbf6ec", colour = NA),
+#'     panel.background = ggplot2::element_rect(fill = "#f4ecdc", colour = NA),
+#'     panel.grid.major = ggplot2::element_line(colour = "#e8dcc4"),
+#'     panel.grid.minor = ggplot2::element_blank(),
+#'     text = ggplot2::element_text(colour = "#2b1f12"),
+#'     axis.text = ggplot2::element_text(colour = "#6b5a45"),
+#'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
+#'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
+#'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#' library(ggplot2)
+#' set.seed(1)
+#' n <- 1e5
+#' k <- sample(3, n, replace = TRUE)
+#' pts <- data.frame(
+#'   x = rnorm(n, c(0, 3, 1)[k], c(1, 0.6, 0.4)[k]),
+#'   y = rnorm(n, c(0, 2, -2)[k], c(1, 0.6, 0.4)[k]),
+#'   cluster = factor(c("a", "b", "c")[k])
+#' )
+#'
+#' # Each pixel is coloured by the number of points in it
+#' ggplot(pts, aes(x, y)) +
+#'   geom_point_fast()
+#'
+#' # Counts are a normal fill scale
+#' ggplot(pts, aes(x, y)) +
+#'   geom_point_fast() +
+#'   scale_fill_continuous(transform = "log10")
+#'
+#' # A discrete colour blends the groups' colours in each pixel
+#' ggplot(pts, aes(x, y, colour = cluster)) +
+#'   geom_point_fast()
+#'
+#' # Facets get one count image per panel
+#' ggplot(pts, aes(x, y)) +
+#'   geom_point_fast() +
+#'   facet_wrap(~cluster)
+#'
+#' # A fixed, coarse grid instead of one bin per pixel
+#' ggplot(pts, aes(x, y)) +
+#'   geom_point_fast(bins = c(40, 30))
+#' \dontshow{ggplot2::theme_set(.old_theme)}
 #' @export
 geom_point_fast <- function(mapping = NULL, data = NULL, ..., bins = "panel",
                             blend = c("linear", "srgb"),
@@ -873,6 +951,29 @@ makeContent.ggfast_fast_raster <- function(x) {
 #' @param layer A layer returned by [geom_point_fast()] (e.g. `p@layers[[1]]`).
 #' @return A data frame with one row per drawn panel (columns panel,
 #'   raster_px_w, raster_px_h, cells_w, cells_h, ratio_w, ratio_h), or NULL.
+#' @examples
+#' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
+#'   ggplot2::theme(
+#'     plot.background = ggplot2::element_rect(fill = "#fbf6ec", colour = NA),
+#'     panel.background = ggplot2::element_rect(fill = "#f4ecdc", colour = NA),
+#'     panel.grid.major = ggplot2::element_line(colour = "#e8dcc4"),
+#'     panel.grid.minor = ggplot2::element_blank(),
+#'     text = ggplot2::element_text(colour = "#2b1f12"),
+#'     axis.text = ggplot2::element_text(colour = "#6b5a45"),
+#'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
+#'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
+#'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#' library(ggplot2)
+#' set.seed(1)
+#' pts <- data.frame(x = rnorm(1e4), y = rnorm(1e4))
+#' p <- ggplot(pts, aes(x, y)) +
+#'   geom_point_fast()
+#' print(p)
+#'
+#' # A ratio of 1 means one bin per device pixel
+#' last_draw_geometry(p@layers[[1]])
+#' \dontshow{ggplot2::theme_set(.old_theme)}
 #' @export
 last_draw_geometry <- function(layer) {
   st <- layer$geom_params$ggfast_store

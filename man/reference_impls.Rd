@@ -29,3 +29,14 @@ bin2d_dt(x, y, xmin, xmax, ymin, ymax, w, h)
 \code{bin2d_r()} uses floor arithmetic + \code{tabulate()}; \code{bin2d_findinterval()}
 uses \code{findInterval()} against explicit breaks; \code{bin2d_dt()} uses data.table.
 }
+\examples{
+set.seed(1)
+x <- seq_len(1e4)
+y <- cumsum(rnorm(1e4))
+identical(m4_indices_r(x, y, 100), m4_indices(x, y, 100))
+identical(m4_indices_dt(x, y, 100), m4_indices(x, y, 100))
+
+u <- runif(1e4)
+v <- runif(1e4)
+identical(bin2d_r(u, v, 0, 1, 0, 1, 20, 10), bin2d(u, v, 0, 1, 0, 1, 20, 10))
+}

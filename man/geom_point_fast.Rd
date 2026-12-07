@@ -142,4 +142,50 @@ falls back to binning at draw time with \code{\link[=geom_point_raster]{geom_poi
 count legend), with one warning per session.
 }
 }
+\examples{
+\dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
+  ggplot2::theme(
+    plot.background = ggplot2::element_rect(fill = "#fbf6ec", colour = NA),
+    panel.background = ggplot2::element_rect(fill = "#f4ecdc", colour = NA),
+    panel.grid.major = ggplot2::element_line(colour = "#e8dcc4"),
+    panel.grid.minor = ggplot2::element_blank(),
+    text = ggplot2::element_text(colour = "#2b1f12"),
+    axis.text = ggplot2::element_text(colour = "#6b5a45"),
+    strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
+    geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
+    palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
+    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+library(ggplot2)
+set.seed(1)
+n <- 1e5
+k <- sample(3, n, replace = TRUE)
+pts <- data.frame(
+  x = rnorm(n, c(0, 3, 1)[k], c(1, 0.6, 0.4)[k]),
+  y = rnorm(n, c(0, 2, -2)[k], c(1, 0.6, 0.4)[k]),
+  cluster = factor(c("a", "b", "c")[k])
+)
+
+# Each pixel is coloured by the number of points in it
+ggplot(pts, aes(x, y)) +
+  geom_point_fast()
+
+# Counts are a normal fill scale
+ggplot(pts, aes(x, y)) +
+  geom_point_fast() +
+  scale_fill_continuous(transform = "log10")
+
+# A discrete colour blends the groups' colours in each pixel
+ggplot(pts, aes(x, y, colour = cluster)) +
+  geom_point_fast()
+
+# Facets get one count image per panel
+ggplot(pts, aes(x, y)) +
+  geom_point_fast() +
+  facet_wrap(~cluster)
+
+# A fixed, coarse grid instead of one bin per pixel
+ggplot(pts, aes(x, y)) +
+  geom_point_fast(bins = c(40, 30))
+\dontshow{ggplot2::theme_set(.old_theme)}
+}
 \keyword{datasets}

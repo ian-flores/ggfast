@@ -4,9 +4,9 @@
 \name{ggfast-package}
 \alias{ggfast}
 \alias{ggfast-package}
-\title{ggfast: Spike: Rust Kernels for Pixel-Bounded ggplot2 Rendering}
+\title{ggfast: Fast 'ggplot2' Layers for Large Data}
 \description{
-Time-boxed spike measuring M4 decimation and 2D count binning kernels written in Rust (via extendr) for rendering big data with ggplot2.
+Line and scatter plot layers for 'ggplot2' that reduce large data to what the output device can show before 'ggplot2' processes it. geom_line_fast() keeps the first, last, lowest and highest point of each line in each of a few buckets per pixel (M4 decimation). geom_point_fast() counts the points in each pixel and draws one count image per panel, with a count legend and optional blending of discrete colours. The reduction runs in 'Rust' code.
 }
 \seealso{
 Useful links:
