@@ -296,8 +296,8 @@ with_label <- function(v, label) {
 
 # --- exact panel geometry ("panel" mode) ------------------------------------
 # Lays out a tiny proxy of the user's plot (same theme, scales, coord, facets,
-# labels and a count legend; other layers dropped) on an off-screen pdf(NULL)
-# device of the same size, and records each panel's size in device pixels and
+# labels and a count legend; other layers sampled) on an off-screen device of
+# the same size (see open_proxy_device()), and records each panel's size in device pixels and
 # its expanded data range. O(1) in the number of points.
 
 GeomFastProbe <- ggplot2::ggproto("GeomFastProbe", ggplot2::Geom,
@@ -335,6 +335,28 @@ layer_nrow <- function(l, plot) {
 layer_with_data <- function(layer, data) {
   force(layer)
   ggplot2::ggproto(NULL, layer, data = data)
+}
+
+# Opens the off-screen device the proxy is laid out on. Text metrics decide
+# legend and axis widths, hence panel size, so the proxy should measure text
+# the way the real device will: a ragg device (name "agg_*") gets an
+# in-memory ragg device of the same pixel size and resolution, which resolves
+# fonts through systemfonts exactly as the real one does. Any other device
+# gets pdf(NULL), whose built-in Helvetica metrics can differ from the real
+# device's font (e.g. DejaVu Sans as "sans" on Linux) by a few pixels of
+# panel width.
+open_proxy_device <- function(dev_name, size_px, res, size_in) {
+  if (is.character(dev_name) && startsWith(dev_name, "agg_") &&
+      requireNamespace("ragg", quietly = TRUE)) {
+    ok <- tryCatch({
+      ragg::agg_capture(width = size_px[1], height = size_px[2], units = "px",
+                        res = res)
+      TRUE
+    }, error = function(e) FALSE)
+    if (ok) return(invisible("agg_capture"))
+  }
+  grDevices::pdf(NULL, width = size_in[1], height = size_in[2])
+  invisible("pdf")
 }
 
 proxy_other_max_rows <- 1e5
@@ -393,7 +415,7 @@ measure_panels <- function(plot, tiny, show.legend, colour_mode = FALSE, self = 
   proxy@layers <- c(others, list(probe))
   prev <- grDevices::dev.cur()
   .ggfast_state$measuring <- TRUE
-  grDevices::pdf(NULL, width = size_in[1], height = size_in[2])
+  open_proxy_device(names(prev), grDevices::dev.size("px"), dpi[1], size_in)
   on.exit({
     .ggfast_state$measuring <- FALSE
     grDevices::dev.off(); grDevices::dev.set(prev)
@@ -776,10 +798,15 @@ GeomPointFast <- ggplot2::ggproto("GeomPointFast", ggplot2::Geom,
 #'   with the plot's default aesthetics (as in ggplot2 layers).
 #' @param bins Grid size per panel. `"panel"` (default) measures the real
 #'   panel size by laying out a tiny proxy of the plot off-screen (same
-#'   theme, scales, coord, facets and legend; other layers are ignored) and
-#'   bins over each panel's full range at one bin per device pixel (measured
-#'   within 0.3 percent of the pixel size; costs ~50 ms per render plus ~35 ms per
-#'   extra facet panel). `"estimate"` uses about 90 percent of the device size
+#'   theme, scales, coord, facets and legend; other layers included, big
+#'   ones row-sampled) and bins over each panel's full range at one bin per
+#'   device pixel (measured within 0.3 percent of the pixel size; costs ~50 ms
+#'   per render plus ~35 ms per extra facet panel). When drawing to a ragg
+#'   device the proxy uses an in-memory ragg device, so text is measured with
+#'   the same fonts; on other devices it uses `pdf(NULL)` and its Helvetica
+#'   metrics, which can put the panel a few pixels off (up to ~2 percent of
+#'   its width with long legend labels) when the device's sans font is wider
+#'   or narrower, e.g. DejaVu Sans on Linux. `"estimate"` uses about 90 percent of the device size
 #'   divided by the facet layout (no fixed cost; measured 1-10 percent more bins
 #'   than pixels with legends or facets, so some bin columns are dropped when
 #'   the raster is resampled). Or an explicit `c(w, h)`. Without an open

@@ -277,6 +277,34 @@ test_that("panel mode accounts for other layers (small as-is, big sampled)", {
   }
 })
 
+test_that("panel mode measures on a device of the same kind and leaves devices as they were", {
+  # ragg device -> in-memory ragg proxy (same font lookup as the real device);
+  # anything else -> pdf(NULL). Each call opens exactly one device.
+  n0 <- length(dev.list())
+  expect_identical(open_proxy_device("agg_png", c(300, 200), 72, c(300, 200) / 72), "agg_capture")
+  expect_true(startsWith(names(dev.cur()), "agg_capture"))
+  expect_equal(dev.size("px"), c(300, 200))
+  dev.off()
+  expect_identical(open_proxy_device("png", c(300, 200), 72, c(300, 200) / 72), "pdf")
+  expect_identical(names(dev.cur()), "pdf")
+  dev.off()
+  expect_length(dev.list(), n0)
+
+  # drawing with another device open: same device list, same current device
+  d <- pf_data(2e4)
+  small <- data.frame(yint = c(-1, 1), lab = c("a very long legend label for this test", "b"))
+  p <- ggplot(d, aes(x, y)) + geom_point_fast() +
+    geom_hline(aes(yintercept = yint, linetype = lab), data = small)
+  pdf(NULL); other <- dev.cur()
+  f <- tempfile(fileext = ".png"); ragg::agg_png(f, 600, 400, res = 72); cur <- dev.cur()
+  before <- dev.list()
+  print(p)
+  expect_identical(dev.list(), before)
+  expect_identical(dev.cur(), cur)
+  dev.off(); dev.off(other)
+  expect_true(all(abs(last_draw_geometry(p@layers[[1]])$ratio_w - 1) < 0.01))
+})
+
 test_that("panel mode resolves function-valued layer data; a failing function is skipped", {
   d <- pf_data(1e5)
   small <- data.frame(yint = c(-1, 1), lab = c("a very long legend label for this test", "b"))
