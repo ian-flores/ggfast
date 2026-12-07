@@ -153,3 +153,21 @@ geom_point_raster(
 
   If `FALSE`, the layer does not combine its mapping with the plot's
   default aesthetics (as in ggplot2 layers).
+
+## Examples
+
+``` r
+library(ggplot2)
+set.seed(1)
+n <- 1e5
+k <- sample(3, n, replace = TRUE)
+pts <- data.frame(
+  x = rnorm(n, c(0, 3, 1)[k], c(1, 0.6, 0.4)[k]),
+  y = rnorm(n, c(0, 2, -2)[k], c(1, 0.6, 0.4)[k]),
+  cluster = factor(c("a", "b", "c")[k])
+)
+
+# Bins at draw time; geom_point_fast() bins earlier and adds a count legend.
+ggplot(pts, aes(x, y)) +
+  geom_point_raster(palette = c("#fbf6ec", "#d4a03c", "#bf5a36", "#5a2a1c"))
+```

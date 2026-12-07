@@ -21,3 +21,20 @@ last_draw_geometry(layer)
 
 A data frame with one row per drawn panel (columns panel, raster_px_w,
 raster_px_h, cells_w, cells_h, ratio_w, ratio_h), or NULL.
+
+## Examples
+
+``` r
+library(ggplot2)
+set.seed(1)
+pts <- data.frame(x = rnorm(1e4), y = rnorm(1e4))
+p <- ggplot(pts, aes(x, y)) +
+  geom_point_fast()
+print(p)
+
+
+# A ratio of 1 means one bin per device pixel
+last_draw_geometry(p@layers[[1]])
+#>   panel raster_px_w raster_px_h cells_w cells_h   ratio_w  ratio_h
+#> 1     1    389.6552     443.367     390     443 0.9991158 1.000828
+```

@@ -1,0 +1,149 @@
+# Benchmarks
+
+Every time on this page is for drawing a whole plot: building the ggplot
+object, opening a 1600 x 1000 pixel PNG device
+([`ragg::agg_png()`](https://ragg.r-lib.org/reference/agg_png.html)),
+printing the plot and closing the device. Generating the data is not
+included. Each figure is the median of three renders unless marked. The
+conditions are at the end of the page.
+
+The line data is a random walk, one row per x value. The scatter data is
+three overlapping normal clusters, with a 3-level factor for the
+coloured version.
+
+## Lines
+
+| rows       | geom_line() | geom_line_fast() | times faster |
+|:-----------|------------:|-----------------:|-------------:|
+| 100,000    |      0.22 s |           0.11 s |         1.9x |
+| 1 million  |      1.26 s |           0.14 s |         9.3x |
+| 10 million |      13.4 s |           0.18 s |          74x |
+
+## Scatter plots
+
+| rows       | geom_point() | geom_scattermore() | geom_point_fast() | with colour |
+|:-----------|-------------:|-------------------:|------------------:|------------:|
+| 100,000    |       0.51 s |             0.48 s |            0.24 s |      0.34 s |
+| 1 million  |       4.18 s |             0.87 s |            0.24 s |      0.35 s |
+| 10 million |    40.3 s \* |             5.20 s |            0.33 s |      0.44 s |
+
+\* One render: at about 40 seconds the benchmark does not repeat it.
+
+`geom_scattermore()` is from the
+[scattermore](https://CRAN.R-project.org/package=scattermore) package,
+which also rasterizes points, here at the device’s pixel size. “With
+colour” is
+[`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
+with `colour` mapped to the 3-level factor.
+
+![Log-log chart of seconds against rows for five layers. geom_line() and
+geom_point() grow roughly in proportion to the rows, reaching 13 and 40
+seconds at 10 million rows. geom_scattermore() reaches 5 seconds.
+geom_line_fast() and geom_point_fast() stay between 0.1 and 0.35 seconds
+at every size.](benchmarks_files/figure-html/scaling-1.png)
+
+## Where the time goes
+
+At 10 million rows the reduction itself is a small part of the total.
+The rest is ggplot2 building and drawing a plot that now has a few
+thousand rows. Each render is split into three steps,
+[`ggplot_build()`](https://ggplot2.tidyverse.org/reference/ggplot_build.html),
+[`ggplot_gtable()`](https://ggplot2.tidyverse.org/reference/ggplot_gtable.html)
+and drawing, and each step is the median of three renders. Times are in
+seconds.
+
+| layer | build | gtable | draw | total | rows left |
+|:---|---:|---:|---:|---:|---:|
+| [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md) | 0.09 | 0.03 | 0.10 | 0.22 | 31,511 |
+| [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md) | 0.14 | 0.03 | 0.19 | 0.36 | 226 |
+| [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md), colour | 0.25 | 0.06 | 0.15 | 0.46 | 226 |
+
+For the scatter plots, “rows left” counts the small table that ggplot2
+trains its scales on (one row per distinct count, plus the rows holding
+the x and y extremes). The counts themselves are drawn as one image per
+panel.
+
+## Lower-level layers
+
+`geom_line(stat = "m4")` (“stat m4” below) reduces each line after
+ggplot2 has trained its scales on every row, and
+[`geom_point_raster()`](https://ian-flores.github.io/ggfast/reference/geom_point_raster.md)
+bins the points only when the plot is drawn. Both still pass all the
+rows through ggplot2, so they are slower than the fast layers:
+
+| rows       | stat m4 | geom_line_fast() | geom_point_raster() | geom_point_fast() |
+|:-----------|--------:|-----------------:|--------------------:|------------------:|
+| 100,000    |  0.10 s |           0.11 s |              0.19 s |            0.24 s |
+| 1 million  |  0.21 s |           0.14 s |              0.50 s |            0.24 s |
+| 10 million |  1.81 s |           0.18 s |              2.74 s |            0.33 s |
+
+## 100 million rows
+
+The fast layers at 100 million rows, in three separate R sessions with
+one render each. Generating the data took longer than drawing it.
+
+| layer | median | fastest | slowest |
+|:---|---:|---:|---:|
+| [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md) | 1.48 s | 0.93 s | 1.56 s |
+| [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md) | 1.12 s | 0.94 s | 3.53 s |
+| [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md), colour | 2.30 s | 1.70 s | 4.40 s |
+
+The slowest times all come from the third run, which overlapped a large
+compile in another program.
+
+## Character or factor colour
+
+[`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
+with `colour` mapped to a 5-level column, 10 million rows, five renders
+each:
+
+| column    | median | fastest | slowest |
+|:----------|-------:|--------:|--------:|
+| character | 0.56 s |  0.55 s |  0.82 s |
+| factor    | 0.54 s |  0.53 s |  0.58 s |
+
+A character column costs about as much as a factor. Both are turned into
+level numbers in one pass in Rust.
+
+## The kernels alone
+
+The reduction step without ggplot2: the M4 kernel and the 2D counting
+kernel against the same computation written with data.table and in base
+R. Medians from the bench package, in milliseconds. The binning grid is
+1600 x 1000.
+
+| kernel | 1 million | 10 million |
+|:---|---:|---:|
+| M4, Rust | 4.2 ms | 31.8 ms |
+| M4, data.table | 34.6 ms | 335 ms |
+| M4, base R | 110 ms | 1169 ms |
+| counting, Rust, 1 thread | 2.1 ms | 21.0 ms |
+| counting, Rust, all threads | 5.4 ms | 11.0 ms |
+| counting, data.table | 101 ms | 904 ms |
+| counting, base R [`tabulate()`](https://rdrr.io/r/base/tabulate.html) | 26.7 ms | 315 ms |
+| counting, base R [`findInterval()`](https://rdrr.io/r/base/findInterval.html) | 115 ms | 1182 ms |
+
+The Rust M4 kernel is about 11x faster than data.table at 10 million
+rows and allocates almost no memory. Counting with all threads is slower
+than one thread at 1 million rows, where starting the threads costs more
+than it saves, and about twice as fast at 10 million.
+
+## Conditions
+
+Measured on 7 December 2026 on an Apple M1 Pro laptop (10 cores, 16 GB)
+with R 4.5.2, ggplot2 4.0.5, ragg 1.5.0, scattermore 1.2 and data.table
+1.18.6, drawing to a 1600 x 1000 PNG at 72 dpi. Other software was
+running on the laptop during every run, so absolute times vary from run
+to run: in a few cells the slowest of three renders took a third longer
+than the fastest, or more. The gaps between layers are much larger than
+that, and they are what to read from these tables.
+
+The scripts and raw results are in
+[`bench/`](https://github.com/ian-flores/ggfast/tree/main/bench). To run
+them yourself, from the package source after installing it:
+
+``` sh
+Rscript bench/bench.R --sizes=1e5,1e6,1e7 --big= --split=1e6,1e7 \
+  --kernels=1e6,1e7
+sh bench/run_1e8.sh 1e8   # needs about 4 GB of free memory
+```

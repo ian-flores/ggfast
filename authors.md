@@ -13,12 +13,11 @@
 Source:
 [`DESCRIPTION`](https://github.com/ian-flores/ggfast/blob/main/DESCRIPTION)
 
-Flores I (2026). *ggfast: Spike: Rust Kernels for Pixel-Bounded ggplot2
-Rendering*. R package version 0.1.0,
-<https://github.com/ian-flores/ggfast>.
+Flores I (2026). *ggfast: Fast 'ggplot2' Layers for Large Data*. R
+package version 0.1.0, <https://github.com/ian-flores/ggfast>.
 
     @Manual{,
-      title = {ggfast: Spike: Rust Kernels for Pixel-Bounded ggplot2 Rendering},
+      title = {ggfast: Fast 'ggplot2' Layers for Large Data},
       author = {Ian Flores},
       year = {2026},
       note = {R package version 0.1.0},

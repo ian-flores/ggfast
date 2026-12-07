@@ -148,3 +148,22 @@ stat_m4(
 
   If `FALSE`, the layer does not combine its mapping with the plot's
   default aesthetics (as in ggplot2 layers).
+
+## Examples
+
+``` r
+library(ggplot2)
+set.seed(1)
+n <- 1e5
+walk <- data.frame(x = seq_len(n), y = cumsum(rnorm(n)))
+
+# Reduces after ggplot2 has trained its scales on every row;
+# geom_line_fast() reduces before that and is faster.
+ggplot(walk, aes(x, y)) +
+  geom_line(stat = "m4")
+
+
+# A fixed number of buckets
+ggplot(walk, aes(x, y)) +
+  stat_m4(n_bins = 100)
+```

@@ -176,3 +176,43 @@ Details and limits:
   falls back to binning at draw time with
   [`geom_point_raster()`](https://ian-flores.github.io/ggfast/reference/geom_point_raster.md)
   (no count legend), with one warning per session.
+
+## Examples
+
+``` r
+library(ggplot2)
+set.seed(1)
+n <- 1e5
+k <- sample(3, n, replace = TRUE)
+pts <- data.frame(
+  x = rnorm(n, c(0, 3, 1)[k], c(1, 0.6, 0.4)[k]),
+  y = rnorm(n, c(0, 2, -2)[k], c(1, 0.6, 0.4)[k]),
+  cluster = factor(c("a", "b", "c")[k])
+)
+
+# Each pixel is coloured by the number of points in it
+ggplot(pts, aes(x, y)) +
+  geom_point_fast()
+
+
+# Counts are a normal fill scale
+ggplot(pts, aes(x, y)) +
+  geom_point_fast() +
+  scale_fill_continuous(transform = "log10")
+
+
+# A discrete colour blends the groups' colours in each pixel
+ggplot(pts, aes(x, y, colour = cluster)) +
+  geom_point_fast()
+
+
+# Facets get one count image per panel
+ggplot(pts, aes(x, y)) +
+  geom_point_fast() +
+  facet_wrap(~cluster)
+
+
+# A fixed, coarse grid instead of one bin per pixel
+ggplot(pts, aes(x, y)) +
+  geom_point_fast(bins = c(40, 30))
+```

@@ -26,3 +26,22 @@ m4_indices(x, y, n_bins)
 ## Value
 
 Sorted unique 1-based integer row indices.
+
+## Examples
+
+``` r
+library(ggplot2)
+set.seed(4)
+x <- seq_len(2000)
+y <- cumsum(rnorm(2000))
+keep <- m4_indices(x, y, n_bins = 25)
+length(keep)
+#> [1] 93
+
+# The kept rows trace the outline of the full line
+d <- data.frame(x, y)
+ggplot(d, aes(x, y)) +
+  geom_line(colour = "#c4a77a") +
+  geom_line(data = d[keep, ], colour = "#2b1f12") +
+  geom_point(data = d[keep, ])
+```

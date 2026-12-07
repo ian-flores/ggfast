@@ -22,3 +22,12 @@ ggfast_threads(n = NULL)
 ## Value
 
 The effective number of threads (invisibly when setting).
+
+## Examples
+
+``` r
+ggfast_threads()          # current number of threads
+#> [1] 4
+old <- ggfast_threads(1)  # use one thread
+ggfast_threads(old)       # restore
+```

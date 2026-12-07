@@ -1,0 +1,12 @@
+/* High-desert paper: warm ink, editorial serif headings, mono figures. */
+h1, h2, h3, .navbar-brand { font-variation-settings: "opsz" 72; letter-spacing: -0.01em; }
+h1 { font-weight: 600; }
+.navbar { background-color: #f4ecdc !important; border-bottom: 1px solid #dcc8a4; }
+.page-header { border-bottom: 1px solid #dcc8a4; }
+pre, code { border-radius: 2px; }
+pre { border: 1px solid #dcc8a4; }
+table { font-variant-numeric: tabular-nums; }
+table th { border-bottom: 2px solid #2b1f12 !important; font-weight: 600; }
+table td, table th { padding: 0.35rem 0.75rem !important; }
+.contents > p > strong:first-child { color: #9c3d2a; }
+footer { border-top: 1px solid #dcc8a4; color: #6b5a45; }

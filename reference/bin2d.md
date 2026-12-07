@@ -36,3 +36,23 @@ bin2d(x, y, xmin, xmax, ymin, ymax, w, h, parallel = FALSE)
 ## Value
 
 Integer matrix `w x h`.
+
+## Examples
+
+``` r
+library(ggplot2)
+set.seed(1)
+x <- rnorm(1e5)
+y <- rnorm(1e5)
+counts <- bin2d(x, y, xmin = -4, xmax = 4, ymin = -4, ymax = 4, w = 80, h = 60)
+dim(counts)
+#> [1] 80 60
+sum(counts)
+#> [1] 99988
+
+# Rows are x bins, columns are y bins
+grid <- expand.grid(x = seq_len(80), y = seq_len(60))
+grid$count <- as.vector(counts)
+ggplot(grid, aes(x, y, fill = count)) +
+  geom_raster()
+```

@@ -214,3 +214,29 @@ buckets do (multiplier 64: 0.94 within 1 px, 400k rows). Raise
 `multiplier` (or set `n_bins`) to trade speed for fidelity; use plain
 [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
 when pixel-exact output matters.
+
+## Examples
+
+``` r
+library(ggplot2)
+set.seed(1)
+n <- 1e5
+walk <- data.frame(x = seq_len(n), y = cumsum(rnorm(n)))
+ggplot(walk, aes(x, y)) +
+  geom_line_fast()
+
+
+# One reduced line per group
+walks <- data.frame(
+  x = rep(seq_len(n), 2),
+  y = c(cumsum(rnorm(n)), cumsum(rnorm(n))),
+  series = rep(c("a", "b"), each = n)
+)
+ggplot(walks, aes(x, y, colour = series)) +
+  geom_line_fast()
+
+
+# More buckets per pixel: closer to geom_line(), more rows kept
+ggplot(walk, aes(x, y)) +
+  geom_line_fast(multiplier = 16)
+```
