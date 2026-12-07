@@ -1,0 +1,13 @@
+#' @keywords internal
+#' @author Ian Flores (maintainer; contact address in the DESCRIPTION file),
+#'   and the authors of the vendored Rust crates (see LICENSE.note).
+"_PACKAGE"
+
+#' @importFrom data.table :=
+NULL
+
+utils::globalVariables(c("b", "i", ".N", "x", "y", "bx", "by"))
+.datatable.aware <- TRUE
+utils::globalVariables(c("count", ".ggfast_x", ".ggfast_y", ".ggfast_count",
+                         ".ggfast_panel", ".ggfast_token", ".ggfast_colour",
+                         ".ggfast_level", ".ggfast_total"))

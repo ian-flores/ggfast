@@ -1,0 +1,30 @@
+count             n=1e+07 build median 0.183 s (min 0.171)  R heap max used since reset: 534 MB
+colour_factor     n=1e+07 build median 0.357 s (min 0.334)  R heap max used since reset: 659 MB
+  Rprof by.total (selected):
+                      total.time total.pct mem.total
+"l$setup_layer"            0.315     95.45     367.5
+"point_fast_reduce"        0.315     95.45     367.5
+"setup_layer"              0.315     95.45     367.5
+"lapply"                   0.095     28.79     273.9
+"measure_panels"           0.070     21.21      79.1
+"tiny_frame_colour"        0.035     10.61      57.3
+"Reduce"                   0.030      9.09      53.7
+"vlapply"                  0.020      6.06      20.8
+"range2d_grouped_raw"      0.015      4.55       0.2
+colour_character  n=1e+07 build median 0.600 s (min 0.572)  R heap max used since reset: 899 MB
+  Rprof by.total (selected):
+                      total.time total.pct mem.total
+"l$setup_layer"            0.510     97.14     647.7
+"point_fast_reduce"        0.510     97.14     647.7
+"setup_layer"              0.510     97.14     647.7
+"lapply"                   0.090     17.14     243.5
+"measure_panels"           0.065     12.38      69.4
+"vctrs::vec_group_id"      0.055     10.48     204.3
+"combine_ids"              0.055     10.48     204.3
+"vec_unique_loc"           0.045      8.57      76.3
+"vctrs::vec_unique"        0.045      8.57      76.3
+"tiny_frame_colour"        0.040      7.62      61.3
+"Reduce"                   0.030      5.71      39.3
+"range2d_grouped_raw"      0.015      2.86       0.2
+null device 
+          1 

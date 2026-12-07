@@ -1,0 +1,384 @@
+# ggfast spike benchmark 20261207-072514
+R R version 4.5.2 (2025-10-31) | ggplot2 4.0.5 | ragg 1.5.0 | scattermore 1.2 | data.table 1.18.6.1 (threads=5) | rayon threads = all cores (10)
+Load at start:  7:25  up 24 days, 23:53, 4 users, load averages: 21.27 25.60 26.32 | swap: total = 18432.00M  used = 16911.94M  free = 1520.06M  (encrypted)
+Machine: Apple M1 Pro, 16 GB
+
+## Warm-up at n = 1e4 (untimed)
+
+## Plot cells, n = 100000
+  a_line_plain         n=100000   median    0.448 s  min    0.442  max    0.580  (3 it) ok, HIGH SPREAD
+  b_line_stat_m4       n=100000   median    0.158 s  min    0.127  max    0.208  (3 it) ok, HIGH SPREAD
+  c_line_pre_rust      n=100000   median    0.113 s  min    0.113  max    0.126  (3 it) ok
+  d1_line_pre_baseR    n=100000   median    0.135 s  min    0.127  max    0.156  (3 it) ok
+  d2_line_pre_dt       n=100000   median    0.151 s  min    0.146  max    0.179  (3 it) ok
+  j_line_fast_layer    n=100000   median    0.266 s  min    0.197  max    0.277  (3 it) ok, HIGH SPREAD
+  e_pt_plain           n=100000   median    0.707 s  min    0.658  max    0.943  (3 it) ok, HIGH SPREAD
+  f_pt_scattermore     n=100000   median    0.690 s  min    0.646  max    1.037  (3 it) ok, HIGH SPREAD
+  g1_bin2d_400x250     n=100000   median    0.567 s  min    0.556  max    0.656  (3 it) ok
+  g2_bin2d_1445x880    n=100000   median    6.268 s  min    5.792  max    7.218  (3 it) ok
+  h_raster_in_layer    n=100000   median    0.308 s  min    0.283  max    0.336  (3 it) ok
+  i_raster_pre_rust    n=100000   median    0.471 s  min    0.351  max    0.529  (3 it) ok, HIGH SPREAD
+  k_point_fast_layer   n=100000   median    0.282 s  min    0.241  max    0.349  (3 it) ok, HIGH SPREAD
+
+## Plot cells, n = 1e+06
+  a_line_plain         n=1e+06    median    3.480 s  min    2.782  max    3.530  (3 it) ok
+  b_line_stat_m4       n=1e+06    median    0.530 s  min    0.523  max    0.845  (3 it) ok, HIGH SPREAD
+  c_line_pre_rust      n=1e+06    median    0.229 s  min    0.161  max    0.247  (3 it) ok, HIGH SPREAD
+  d1_line_pre_baseR    n=1e+06    median    0.325 s  min    0.295  max    0.327  (3 it) ok
+  d2_line_pre_dt       n=1e+06    median    0.199 s  min    0.189  max    0.331  (3 it) ok, HIGH SPREAD
+  j_line_fast_layer    n=1e+06    median    0.174 s  min    0.161  max    0.206  (3 it) ok, HIGH SPREAD
+  e_pt_plain           n=1e+06    median    6.550 s  min    6.043  max    7.158  (3 it) ok
+  f_pt_scattermore     n=1e+06    median    1.579 s  min    1.422  max    2.187  (3 it) ok, HIGH SPREAD
+  g1_bin2d_400x250     n=1e+06    median    1.154 s  min    0.928  max    1.240  (3 it) ok, HIGH SPREAD
+  g2_bin2d_1445x880    n=1e+06    median    7.582 s  min    6.153  max    8.195  (3 it) ok, HIGH SPREAD
+  h_raster_in_layer    n=1e+06    median    0.709 s  min    0.677  max    1.095  (3 it) ok, HIGH SPREAD
+  i_raster_pre_rust    n=1e+06    median    0.291 s  min    0.288  max    0.433  (3 it) ok, HIGH SPREAD
+  k_point_fast_layer   n=1e+06    median    0.243 s  min    0.229  max    0.258  (3 it) ok
+
+## Plot cells, n = 1e+07
+  a_line_plain         n=1e+07    median   28.314 s  min   25.846  max   30.995  (3 it) ok
+  b_line_stat_m4       n=1e+07    median    2.495 s  min    2.346  max    4.261  (3 it) ok, HIGH SPREAD
+  c_line_pre_rust      n=1e+07    median    0.277 s  min    0.230  max    0.333  (3 it) ok, HIGH SPREAD
+  d1_line_pre_baseR    n=1e+07    median    2.101 s  min    1.731  max    2.163  (3 it) ok
+  d2_line_pre_dt       n=1e+07    median    0.986 s  min    0.918  max    1.066  (3 it) ok
+  j_line_fast_layer    n=1e+07    median    0.324 s  min    0.298  max    0.347  (3 it) ok
+  e_pt_plain           n=1e+07    median   77.216 s  min   77.216  max   77.216  (1 it) SINGLE RUN (>= 30 s)
+  f_pt_scattermore     n=1e+07    median   14.396 s  min   13.663  max   23.207  (3 it) ok, HIGH SPREAD
+  g1_bin2d_400x250     n=1e+07    median    6.579 s  min    6.063  max    7.745  (3 it) ok, HIGH SPREAD
+  g2_bin2d_1445x880    n=1e+07    median   17.747 s  min   16.620  max   20.376  (3 it) ok
+  h_raster_in_layer    n=1e+07    median   12.507 s  min   12.439  max   16.196  (3 it) ok, HIGH SPREAD
+  i_raster_pre_rust    n=1e+07    median    1.795 s  min    1.561  max    1.923  (3 it) ok
+  k_point_fast_layer   n=1e+07    median    0.572 s  min    0.550  max    0.855  (3 it) ok, HIGH SPREAD
+
+## Plot-cell table (seconds, wall clock, includes print() + dev.off())
+               cell     n iters median_s  min_s  max_s  spread
+       a_line_plain 1e+05     3    0.448  0.442  0.580 0.30804
+     b_line_stat_m4 1e+05     3    0.158  0.127  0.208 0.51266
+    c_line_pre_rust 1e+05     3    0.113  0.113  0.126 0.11504
+  d1_line_pre_baseR 1e+05     3    0.135  0.127  0.156 0.21481
+     d2_line_pre_dt 1e+05     3    0.151  0.146  0.179 0.21854
+  j_line_fast_layer 1e+05     3    0.266  0.197  0.277 0.30075
+         e_pt_plain 1e+05     3    0.707  0.658  0.943 0.40311
+   f_pt_scattermore 1e+05     3    0.690  0.646  1.037 0.56667
+   g1_bin2d_400x250 1e+05     3    0.567  0.556  0.656 0.17637
+  g2_bin2d_1445x880 1e+05     3    6.268  5.792  7.218 0.22750
+  h_raster_in_layer 1e+05     3    0.308  0.283  0.336 0.17208
+  i_raster_pre_rust 1e+05     3    0.471  0.351  0.529 0.37792
+ k_point_fast_layer 1e+05     3    0.282  0.241  0.349 0.38298
+       a_line_plain 1e+06     3    3.480  2.782  3.530 0.21494
+     b_line_stat_m4 1e+06     3    0.530  0.523  0.845 0.60755
+    c_line_pre_rust 1e+06     3    0.229  0.161  0.247 0.37555
+  d1_line_pre_baseR 1e+06     3    0.325  0.295  0.327 0.09846
+     d2_line_pre_dt 1e+06     3    0.199  0.189  0.331 0.71357
+  j_line_fast_layer 1e+06     3    0.174  0.161  0.206 0.25862
+         e_pt_plain 1e+06     3    6.550  6.043  7.158 0.17023
+   f_pt_scattermore 1e+06     3    1.579  1.422  2.187 0.48448
+   g1_bin2d_400x250 1e+06     3    1.154  0.928  1.240 0.27036
+  g2_bin2d_1445x880 1e+06     3    7.582  6.153  8.195 0.26932
+  h_raster_in_layer 1e+06     3    0.709  0.677  1.095 0.58956
+  i_raster_pre_rust 1e+06     3    0.291  0.288  0.433 0.49828
+ k_point_fast_layer 1e+06     3    0.243  0.229  0.258 0.11934
+       a_line_plain 1e+07     3   28.314 25.846 30.995 0.18185
+     b_line_stat_m4 1e+07     3    2.495  2.346  4.261 0.76754
+    c_line_pre_rust 1e+07     3    0.277  0.230  0.333 0.37184
+  d1_line_pre_baseR 1e+07     3    2.101  1.731  2.163 0.20562
+     d2_line_pre_dt 1e+07     3    0.986  0.918  1.066 0.15010
+  j_line_fast_layer 1e+07     3    0.324  0.298  0.347 0.15123
+         e_pt_plain 1e+07     1   77.216 77.216 77.216      NA
+   f_pt_scattermore 1e+07     3   14.396 13.663 23.207 0.66296
+   g1_bin2d_400x250 1e+07     3    6.579  6.063  7.745 0.25566
+  g2_bin2d_1445x880 1e+07     3   17.747 16.620 20.376 0.21164
+  h_raster_in_layer 1e+07     3   12.507 12.439 16.196 0.30039
+  i_raster_pre_rust 1e+07     3    1.795  1.561  1.923 0.20167
+ k_point_fast_layer 1e+07     3    0.572  0.550  0.855 0.53322
+               status
+      ok, HIGH SPREAD
+      ok, HIGH SPREAD
+                   ok
+                   ok
+                   ok
+      ok, HIGH SPREAD
+      ok, HIGH SPREAD
+      ok, HIGH SPREAD
+                   ok
+                   ok
+                   ok
+      ok, HIGH SPREAD
+      ok, HIGH SPREAD
+                   ok
+      ok, HIGH SPREAD
+      ok, HIGH SPREAD
+                   ok
+      ok, HIGH SPREAD
+      ok, HIGH SPREAD
+                   ok
+      ok, HIGH SPREAD
+      ok, HIGH SPREAD
+      ok, HIGH SPREAD
+      ok, HIGH SPREAD
+      ok, HIGH SPREAD
+                   ok
+                   ok
+      ok, HIGH SPREAD
+      ok, HIGH SPREAD
+                   ok
+                   ok
+                   ok
+ SINGLE RUN (>= 30 s)
+      ok, HIGH SPREAD
+      ok, HIGH SPREAD
+                   ok
+      ok, HIGH SPREAD
+                   ok
+      ok, HIGH SPREAD
+
+## Medians, wide (s; NA = skipped/not run, see status above)
+               cell median_s.1e+05 median_s.1e+06 median_s.1e+07
+       a_line_plain          0.448          3.480         28.314
+     b_line_stat_m4          0.158          0.530          2.495
+    c_line_pre_rust          0.113          0.229          0.277
+  d1_line_pre_baseR          0.135          0.325          2.101
+     d2_line_pre_dt          0.151          0.199          0.986
+  j_line_fast_layer          0.266          0.174          0.324
+         e_pt_plain          0.707          6.550         77.216
+   f_pt_scattermore          0.690          1.579         14.396
+   g1_bin2d_400x250          0.567          1.154          6.579
+  g2_bin2d_1445x880          6.268          7.582         17.747
+  h_raster_in_layer          0.308          0.709         12.507
+  i_raster_pre_rust          0.471          0.291          1.795
+ k_point_fast_layer          0.282          0.243          0.572
+
+## Time split at n = 1e+06: ggplot_build / ggplot_gtable / draw+dev.off (median of 3, s)
+               cell     n build_s gtable_s draw_s total_s rows_after_stat
+       a_line_plain 1e+06   1.081    1.280  1.309   3.654         1000000
+     b_line_stat_m4 1e+06   0.277    0.055  0.198   0.539            7825
+         e_pt_plain 1e+06   0.827    0.631  9.041  11.143         1000000
+  h_raster_in_layer 1e+06   0.587    0.103  0.500   1.160         1000000
+  j_line_fast_layer 1e+06   0.090    0.073  0.218   0.376           30392
+ k_point_fast_layer 1e+06   0.090    0.078  0.253   0.421              32
+
+### Rprof of ggplot_build for a_line_plain at n = 1e+06 (by.total, selected ggplot2 steps)
+                               total.time total.pct
+"ggplot_build.ggplot2::ggplot"      0.595    100.00
+"ggplot_build"                      0.595    100.00
+"layout$map_position"               0.280     47.06
+"map_position"                      0.280     47.06
+"by_layer"                          0.160     26.89
+"layout$train_position"             0.135     22.69
+"train_position"                    0.135     22.69
+"compute_position"                  0.075     12.61
+"l$compute_position"                0.075     12.61
+"order"                             0.065     10.92
+"compute_geom_1"                    0.045      7.56
+"l$compute_geom_1"                  0.045      7.56
+"setup_data"                        0.040      6.72
+"compute_geom_2"                    0.015      2.52
+"l$compute_geom_2"                  0.015      2.52
+"compute_aesthetics"                0.010      1.68
+"l$compute_aesthetics"              0.010      1.68
+"compute_statistic"                 0.005      0.84
+"l$compute_statistic"               0.005      0.84
+"l$map_statistic"                   0.005      0.84
+"map_statistic"                     0.005      0.84
+Top 12 by self time:
+                        self.time self.pct
+"FUN"                       0.150    25.21
+"merge_attrs"               0.080    13.45
+"unlist"                    0.055     9.24
+"train_scales"              0.045     7.56
+"oob"                       0.040     6.72
+".rangeNum"                 0.040     6.72
+"vec_slice"                 0.025     4.20
+".External2"                0.015     2.52
+"[<-.data.frame"            0.015     2.52
+"anyDuplicated.default"     0.015     2.52
+"is.finite"                 0.015     2.52
+"lapply"                    0.010     1.68
+
+### Rprof of ggplot_build for e_pt_plain at n = 1e+06 (by.total, selected ggplot2 steps)
+                               total.time total.pct
+"ggplot_build.ggplot2::ggplot"      0.410    100.00
+"ggplot_build"                      0.410    100.00
+"layout$map_position"               0.235     57.32
+"map_position"                      0.235     57.32
+"layout$train_position"             0.115     28.05
+"train_position"                    0.115     28.05
+"order"                             0.045     10.98
+"by_layer"                          0.035      8.54
+"compute_geom_2"                    0.025      6.10
+"l$compute_geom_2"                  0.025      6.10
+"compute_aesthetics"                0.005      1.22
+"l$compute_aesthetics"              0.005      1.22
+"l$map_statistic"                   0.005      1.22
+"map_statistic"                     0.005      1.22
+"transform_df"                      0.005      1.22
+Top 12 by self time:
+                 self.time self.pct
+"FUN"                0.140    34.15
+"vec_slice"          0.055    13.41
+"oob"                0.040     9.76
+"unlist"             0.040     9.76
+"train_scales"       0.030     7.32
+".rangeNum"          0.030     7.32
+"[<-.data.frame"     0.025     6.10
+"grepl"              0.010     2.44
+"order"              0.005     1.22
+"$"                  0.005     1.22
+".External2"         0.005     1.22
+"eval_bare"          0.005     1.22
+
+### Rprof of ggplot_build for b_line_stat_m4 at n = 1e+06 (by.total, selected ggplot2 steps)
+                               total.time total.pct
+"ggplot_build.ggplot2::ggplot"      0.350    100.00
+"ggplot_build"                      0.350    100.00
+"layout$train_position"             0.180     51.43
+"train_position"                    0.180     51.43
+"layout$map_position"               0.115     32.86
+"map_position"                      0.115     32.86
+"order"                             0.040     11.43
+"by_layer"                          0.035     10.00
+"compute_statistic"                 0.030      8.57
+"l$compute_statistic"               0.030      8.57
+"compute_aesthetics"                0.005      1.43
+"l$compute_aesthetics"              0.005      1.43
+Top 12 by self time:
+                      self.time self.pct
+"vec_slice"               0.135    38.57
+"FUN"                     0.050    14.29
+"unlist"                  0.030     8.57
+"oob"                     0.025     7.14
+"train_scales"            0.020     5.71
+".rangeNum"               0.020     5.71
+"vctrs::vec_group_id"     0.015     4.29
+"order"                   0.010     2.86
+"m4_grouped_raw"          0.010     2.86
+"<Anonymous>"             0.005     1.43
+"[<-.data.frame"          0.005     1.43
+"is.infinite"             0.005     1.43
+
+### Rprof of ggplot_build for j_line_fast_layer at n = 1e+06 (by.total, selected ggplot2 steps)
+                               total.time total.pct
+"ggplot_build.ggplot2::ggplot"      0.045    100.00
+"ggplot_build"                      0.045    100.00
+"layout$train_position"             0.015     33.33
+"train_position"                    0.015     33.33
+"by_layer"                          0.010     22.22
+"layout$map_position"               0.010     22.22
+"map_position"                      0.010     22.22
+"compute_geom_2"                    0.005     11.11
+"l$compute_geom_2"                  0.005     11.11
+"l$setup_layer"                     0.005     11.11
+"setup_layer"                       0.005     11.11
+Top 12 by self time:
+                               self.time self.pct
+"ggplot_build.ggplot2::ggplot"     0.005    11.11
+"FUN"                              0.005    11.11
+"train_scales"                     0.005    11.11
+".rangeNum"                        0.005    11.11
+"$"                                0.005    11.11
+"m4_grouped_raw"                   0.005    11.11
+"oob"                              0.005    11.11
+"use_defaults"                     0.005    11.11
+"vec_unique_loc"                   0.005    11.11
+
+### Rprof of ggplot_build for k_point_fast_layer at n = 1e+06 (by.total, selected ggplot2 steps)
+                               total.time total.pct
+"ggplot_build.ggplot2::ggplot"      0.060    100.00
+"ggplot_build"                      0.060    100.00
+"setup_layer"                       0.035     58.33
+"by_layer"                          0.035     58.33
+"l$setup_layer"                     0.035     58.33
+"map_df"                            0.005      8.33
+Top 12 by self time:
+                      self.time self.pct
+"setup_layer"             0.010    16.67
+"bin2d_grouped_raw"       0.010    16.67
+"unique"                  0.005     8.33
+"$"                       0.005     8.33
+"is.atomic"               0.005     8.33
+"labeling::extended"      0.005     8.33
+"map_df"                  0.005     8.33
+"NextMethod"              0.005     8.33
+"range2d_grouped_raw"     0.005     8.33
+"unique.default"          0.005     8.33
+
+## Time split at n = 1e+07: ggplot_build / ggplot_gtable / draw+dev.off (median of 3, s)
+               cell     n build_s gtable_s draw_s total_s rows_after_stat
+  j_line_fast_layer 1e+07   0.126    0.045  0.147   0.306           31511
+ k_point_fast_layer 1e+07   0.100    0.054  0.285   0.436             226
+
+### Rprof of ggplot_build for j_line_fast_layer at n = 1e+07 (by.total, selected ggplot2 steps)
+                               total.time total.pct
+"ggplot_build.ggplot2::ggplot"      0.130    100.00
+"ggplot_build"                      0.130    100.00
+"by_layer"                          0.095     73.08
+"l$setup_layer"                     0.085     65.38
+"setup_layer"                       0.085     65.38
+"compute_geom_2"                    0.005      3.85
+"l$compute_geom_2"                  0.005      3.85
+"l$map_statistic"                   0.005      3.85
+"layout$train_position"             0.005      3.85
+"map_statistic"                     0.005      3.85
+"train_position"                    0.005      3.85
+Top 12 by self time:
+                        self.time self.pct
+"m4_grouped_raw"            0.080    61.54
+"doTryCatch"                0.005     3.85
+"check_object"              0.005     3.85
+"make_proto_method"         0.005     3.85
+".coverage.max"             0.005     3.85
+".External2"                0.005     3.85
+"anyDuplicated.default"     0.005     3.85
+"ggproto"                   0.005     3.85
+"prop_names"                0.005     3.85
+"sys.function"              0.005     3.85
+"train_scales"              0.005     3.85
+
+### Rprof of ggplot_build for k_point_fast_layer at n = 1e+07 (by.total, selected ggplot2 steps)
+                               total.time total.pct
+"ggplot_build.ggplot2::ggplot"      0.110    100.00
+"ggplot_build"                      0.110    100.00
+"setup_layer"                       0.090     81.82
+"by_layer"                          0.090     81.82
+"l$setup_layer"                     0.090     81.82
+"layout$train_position"             0.005      4.55
+"order"                             0.005      4.55
+"train_position"                    0.005      4.55
+Top 12 by self time:
+                      self.time self.pct
+"bin2d_grouped_raw"       0.050    45.45
+"range2d_grouped_raw"     0.015    13.64
+"setup_layer"             0.010     9.09
+"unique"                  0.010     9.09
+"$.ggproto"               0.005     4.55
+"fetch_ggproto"           0.005     4.55
+"is_same_type"            0.005     4.55
+"is.finite"               0.005     4.55
+"match.arg"               0.005     4.55
+
+## Kernel microbenchmark at n = 1e+06 (bench::mark, results checked equal first)
+                   kernel     n  min_ms median_ms  max_ms itr gc mem_alloc_MB
+                  m4_rust 1e+06   4.666     5.165  11.807  50  0       0.0239
+                 m4_baseR 1e+06 128.999   149.297 183.739   7  6     158.1310
+             m4_datatable 1e+06  52.930    59.068 143.579  18  7      80.4560
+               bin2d_rust 1e+06   2.653     3.450   9.266  50  1       6.1036
+         bin2d_rust_rayon 1e+06   6.023    11.297  28.772  50  1       6.1036
+     bin2d_baseR_tabulate 1e+06  26.776    35.616  66.414  27 12      82.3982
+ bin2d_baseR_findInterval 1e+06 128.421   144.018 213.216   7  1      67.1892
+          bin2d_datatable 1e+06 194.827   201.184 249.322   5  4     145.2044
+bin2d findInterval-variant cell mismatches vs Rust: 0
+
+## Kernel microbenchmark at n = 1e+07 (bench::mark, results checked equal first)
+                   kernel     n  min_ms median_ms  max_ms itr gc mem_alloc_MB
+                  m4_rust 1e+07   33.35     34.76   59.57  28  0    2.433e-02
+                 m4_baseR 1e+07 1171.48   1256.50 1564.38   5 19    1.771e+03
+             m4_datatable 1e+07  481.45    525.02  597.85   5  6    8.016e+02
+               bin2d_rust 1e+07   22.65     28.22   95.80  33  1    6.104e+00
+         bin2d_rust_rayon 1e+07   13.55     23.26   60.97  41  0    6.104e+00
+     bin2d_baseR_tabulate 1e+07  272.12    336.43  406.90   5  6    7.690e+02
+ bin2d_baseR_findInterval 1e+07 1282.46   1305.94 1335.35   5  5    6.165e+02
+          bin2d_datatable 1e+07 1882.43   2284.07 3077.25   5 13    1.255e+03
+bin2d findInterval-variant cell mismatches vs Rust: 0
+Load at end:  7:35  up 25 days, 4 mins, 4 users, load averages: 20.44 21.00 22.79
+
+Done. Log: bench/results/bench_20261207-072514.txt

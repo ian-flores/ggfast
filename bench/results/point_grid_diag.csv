@@ -1,0 +1,39 @@
+"case","mode","panel","cells_w","cells_h","px_w","px_h","ratio_w","ratio_h","render_s"
+"default theme + count legend","estimate",1,1440,900,1371.91,875.79,0.9527,0.9731,0.275
+"default theme + count legend","panel",1,1506,963,1509.1,963.37,1.0021,1.0004,0.401
+"no legend","estimate",1,1440,900,1421.42,875.79,0.9871,0.9731,0.226
+"no legend","panel",1,1561,963,1563.56,963.37,1.0016,1.0004,0.332
+"facet_wrap(~f), 3 panels","estimate",1,480,900,423.94,812.64,0.8832,0.9029,0.294
+"facet_wrap(~f), 3 panels","estimate",2,480,900,444.4,813.02,0.9258,0.9034,0.294
+"facet_wrap(~f), 3 panels","estimate",3,480,900,438.8,858.4,0.9142,0.9538,0.294
+"facet_wrap(~f), 3 panels","panel",1,498,945,499.38,946.6,1.0028,1.0017,0.5
+"facet_wrap(~f), 3 panels","panel",2,498,945,499.38,946.6,1.0028,1.0017,0.5
+"facet_wrap(~f), 3 panels","panel",3,498,945,499.38,946.6,1.0028,1.0017,0.5
+"theme_void, no legend","estimate",1,1440,900,1454.55,909.09,1.0101,1.0101,0.194
+"theme_void, no legend","panel",1,1600,1000,1600,1000,1,1,0.283
+"long y labels","estimate",1,1440,900,1353.9,875.79,0.9402,0.9731,0.207
+"long y labels","panel",1,1486,963,1489.29,963.37,1.0022,1.0004,0.327
+"facet_grid space=free_x scales=free_x","estimate",1,480,450,1064.67,403.67,2.2181,0.897,0.339
+"facet_grid space=free_x scales=free_x","estimate",2,480,450,116.83,392.24,0.2434,0.8717,0.339
+"facet_grid space=free_x scales=free_x","estimate",3,480,450,108.24,419.64,0.2255,0.9325,0.339
+"facet_grid space=free_x scales=free_x","estimate",4,480,450,1114.51,400.51,2.3219,0.89,0.339
+"facet_grid space=free_x scales=free_x","estimate",5,480,450,113.3,387.47,0.2361,0.8611,0.339
+"facet_grid space=free_x scales=free_x","estimate",6,480,450,114.61,424.96,0.2388,0.9444,0.339
+"facet_grid space=free_x scales=free_x","panel",1,1223,470,1225.96,470.56,1.0024,1.0012,0.489
+"facet_grid space=free_x scales=free_x","panel",2,128,470,128.51,470.56,1.004,1.0012,0.489
+"facet_grid space=free_x scales=free_x","panel",3,127,470,126.89,470.56,0.9992,1.0012,0.489
+"facet_grid space=free_x scales=free_x","panel",4,1223,470,1225.96,470.56,1.0024,1.0012,0.489
+"facet_grid space=free_x scales=free_x","panel",5,128,470,128.51,470.56,1.004,1.0012,0.489
+"facet_grid space=free_x scales=free_x","panel",6,127,470,126.89,470.56,0.9992,1.0012,0.489
+"facet_wrap scales=free","estimate",1,480,900,446.26,860.54,0.9297,0.9562,0.274
+"facet_wrap scales=free","estimate",2,480,900,446.26,860.54,0.9297,0.9562,0.274
+"facet_wrap scales=free","estimate",3,480,900,446.26,860.54,0.9297,0.9562,0.274
+"facet_wrap scales=free","panel",1,488,945,490.88,946.6,1.0059,1.0017,0.519
+"facet_wrap scales=free","panel",2,488,945,490.88,946.6,1.0059,1.0017,0.519
+"facet_wrap scales=free","panel",3,488,945,490.88,946.6,1.0059,1.0017,0.519
+"other small layer with own legend","estimate",1,1440,900,1268.83,875.79,0.8811,0.9731,0.207
+"other small layer with own legend","panel",1,1390,963,1395.71,963.37,1.0041,1.0004,0.329
+"other BIG layer (1e6 rows, own legend), sampled in proxy","estimate",1,1440,900,1276.62,875.79,0.8865,0.9731,0.36
+"other BIG layer (1e6 rows, own legend), sampled in proxy","panel",1,1432,963,1437.26,963.37,1.0037,1.0004,0.44
+"other layer with function data (resolved in proxy)","estimate",1,1440,900,1268.83,875.79,0.8811,0.9731,0.188
+"other layer with function data (resolved in proxy)","panel",1,1390,963,1395.71,963.37,1.0041,1.0004,0.289

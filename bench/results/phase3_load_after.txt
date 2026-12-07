@@ -1,0 +1,2 @@
+ 8:39  up 25 days,  1:08, 4 users, load averages: 3.43 5.64 11.65
+vm.swapusage: total = 19456.00M  used = 18586.50M  free = 869.50M  (encrypted)

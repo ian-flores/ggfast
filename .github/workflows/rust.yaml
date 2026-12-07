@@ -1,0 +1,39 @@
+# Lint the Rust crate in src/rust with rustfmt and clippy, offline, against
+# the same vendored crates the R build uses (src/rust/vendor.tar.xz).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+name: rust
+
+permissions: read-all
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      # Mirror src/Makevars: unpack the crates into src/vendor and point
+      # cargo at them with src/.cargo/config.toml (directory = "vendor" is
+      # resolved relative to src/, the parent of .cargo/).
+      - name: Unpack vendored crates
+        working-directory: src
+        run: |
+          tar xf rust/vendor.tar.xz
+          mkdir -p .cargo
+          cp rust/vendor-config.toml .cargo/config.toml
+
+      - name: cargo fmt
+        working-directory: src
+        run: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+
+      - name: cargo clippy
+        working-directory: src
+        run: cargo clippy --manifest-path rust/Cargo.toml --offline --all-targets -- -D warnings

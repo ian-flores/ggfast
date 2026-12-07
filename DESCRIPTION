@@ -1,0 +1,24 @@
+Package: ggfast
+Title: Spike: Rust Kernels for Pixel-Bounded ggplot2 Rendering
+Version: 0.1.0
+Authors@R: c(
+    person("Ian", "Flores", role = c("aut", "cre"), email = "iflores.siaca+github-maintenance@hey.com"),
+    person("Authors of the dependency Rust crates", role = c("ctb", "cph"),
+           comment = "vendored in src/rust/vendor.tar.xz; see LICENSE.note"))
+Description: Time-boxed spike measuring M4 decimation and 2D count binning
+    kernels written in Rust (via extendr) for rendering big data with ggplot2.
+License: MIT + file LICENSE
+URL: https://github.com/ian-flores/ggfast, https://ian-flores.github.io/ggfast/
+BugReports: https://github.com/ian-flores/ggfast/issues
+Copyright: Bundled Rust crates are copyright their authors; see LICENSE.note.
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3
+Imports: ggplot2, grid, data.table, rlang, vctrs, cli
+Suggests: testthat (>= 3.0.0), ragg, png, withr, scattermore, bench, hexbin
+Config/testthat/edition: 3
+Config/Needs/website: pkgdown
+SystemRequirements: Cargo (Rust's package manager), rustc >= 1.65
+Config/rextendr/version: 0.5.0
+Depends: 
+    R (>= 4.2)

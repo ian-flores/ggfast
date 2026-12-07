@@ -1,0 +1,859 @@
+# Reduce-first layers.
+#
+# Mechanism: the layer instance returned by ggplot2::layer() is subclassed
+# (see compat-ggplot2.R) to override setup_layer(). In ggplot2 4.0.5
+# ggplot_build() calls, in order:
+#   layer_data -> setup_layer -> layout$setup (facets, PANEL) ->
+#   compute_aesthetics -> scales$transform_df -> train_position ->
+#   map_position -> compute_statistic -> ...
+# setup_layer() gets the raw layer data AND the plot (mapping, facet, scales,
+# coord), so it is the earliest point where we can evaluate x / y / grouping /
+# facet variables and shrink the data before any O(n) ggplot2 work.
+# All internal access goes through compat-ggplot2.R.
+
+eval_mapped <- function(quo, data) {
+  rlang::eval_tidy(quo, data = data)
+}
+
+is_discrete_vec <- function(v) is.factor(v) || is.character(v) || is.logical(v)
+
+# Integer group ids 1..G for the combination of the given columns (list of
+# equal-length vectors). Returns list(id = integer(0), n = 1) for no columns.
+combine_ids <- function(cols, n) {
+  cols <- Filter(function(v) length(v) == n, cols)
+  if (!length(cols)) return(list(id = integer(), n = 1L))
+  if (length(cols) == 1L && is.factor(cols[[1]]) && !anyNA(cols[[1]])) {
+    id <- as.integer(cols[[1]])
+    return(list(id = id, n = nlevels(cols[[1]])))
+  }
+  df <- vctrs::new_data_frame(unname(cols), n = n)
+  names(df) <- paste0("v", seq_along(cols))
+  id <- vctrs::vec_group_id(df)
+  list(id = as.integer(id), n = attr(id, "n"))
+}
+
+# Facet variable values per row (evaluated like ggplot2 does: quosures on the
+# layer data; variables missing from this layer's data are skipped, so the
+# layer is repeated across those panels, as in ggplot2).
+facet_columns <- function(plot, data, fq = compat_facet_quos(plot)) {
+  out <- list()
+  for (nm in names(fq$all)) {
+    v <- tryCatch(rlang::eval_tidy(fq$all[[nm]], data = data), error = function(e) NULL)
+    if (!is.null(v) && length(v) == nrow(data)) out[[nm]] <- v
+  }
+  out
+}
+
+scale_trans <- function(plot, aes) {
+  tr <- compat_scale_transformation(compat_get_scale(plot, aes))
+  if (is.null(tr) || identical(tr$name, "identity")) NULL else tr
+}
+
+# Visible window for one position aesthetic in transformed space:
+# coord_cartesian(xlim=) wins over scale limits; NA = use data range.
+position_window <- function(plot, aes, tr, flip = FALSE) {
+  win <- c(NA_real_, NA_real_)
+  sl <- compat_scale_limits(compat_get_scale(plot, aes))  # transformed space
+  if (!is.null(sl)) win <- sl
+  # coord limits are per aesthetic, also under coord_flip (verified in
+  # ggplot2 4.0.5: coord_flip(xlim =) limits the x aesthetic)
+  cl <- compat_coord_limits(plot, aes)                     # data units
+  if (!is.null(cl)) {
+    cl <- as.double(if (is.null(tr)) cl else tr$transform(cl))
+    win <- ifelse(is.na(cl), win, cl)
+  }
+  win <- sort(win, na.last = TRUE)
+  win[!is.finite(win)] <- NaN
+  win
+}
+
+position_values <- function(v, tr, what) {
+  if (is_discrete_vec(v)) {
+    cli::cli_abort("{what} needs a continuous position; got a discrete one.")
+  }
+  if (!is.null(tr)) v <- tr$transform(v)
+  as.double(v)
+}
+
+default_px <- function() {
+  if (grDevices::dev.cur() > 1L) {
+    px <- grDevices::dev.size("px")
+    if (all(is.finite(px)) && all(px > 0)) return(as.integer(ceiling(px)))
+  }
+  c(2000L, 1250L)
+}
+
+# ---------------------------------------------------------------------------
+# geom_line_fast
+# ---------------------------------------------------------------------------
+
+# Reduce one build's layer data. Returns the subset data (attributes kept).
+line_fast_reduce <- function(self, data, plot) {
+  lay <- attr(data, "layout")
+  if (!is.data.frame(data) || nrow(data) == 0L) return(data)
+  n <- nrow(data)
+  m <- self$computed_mapping
+  if (is.null(m$x) || is.null(m$y)) return(data)
+  if (!compat_coord_is_linear(plot)) {
+    inform_once("nonlinear_coord", paste(
+      "{.fn geom_line_fast} draws the line unreduced under a non-linear",
+      "coord (e.g. {.fn coord_transform}, {.fn coord_polar}): x buckets would",
+      "not be uniform on screen."))
+    return(data)
+  }
+  orient_y <- identical(self$geom_params$orientation, "y")
+  flip <- compat_coord_is_flipped(plot)
+  ax <- if (orient_y) "y" else "x"      # axis the line runs along
+  vx <- if (orient_y) "x" else "y"
+  # the run axis is drawn vertically for orientation "y" xor coord_flip
+  px_dim <- if (xor(orient_y, flip)) 2L else 1L
+  nb <- self$n_bins %||% as.integer(ceiling(default_px()[px_dim] * self$multiplier))
+  if (n <= 4L * nb) return(data)
+  tr <- scale_trans(plot, ax)
+  a <- position_values(eval_mapped(m[[ax]], data), tr, "geom_line_fast()")
+  v <- eval_mapped(m[[vx]], data)
+  if (is_discrete_vec(v)) cli::cli_abort("{.fn geom_line_fast} needs a continuous {vx}.")
+  v <- as.double(v)
+  # grouping: discrete mapped aesthetics (as ggplot2's add_group), crossed
+  # with facet panels
+  others <- setdiff(names(m), c("x", "y", "label"))
+  gcols <- list()
+  for (aa in others) {
+    val <- eval_mapped(m[[aa]], data)
+    if (aa == "group" || is_discrete_vec(val)) gcols[[aa]] <- val
+  }
+  fq <- compat_facet_quos(plot)
+  aid <- combine_ids(gcols, n)
+  pid <- combine_ids(facet_columns(plot, data, fq), n)
+  Ga <- as.integer(aid$n); Gp <- as.integer(pid$n)
+  gid <- if (!length(aid$id) && !length(pid$id)) integer() else {
+    (if (length(aid$id)) aid$id else 1L) + ((if (length(pid$id)) pid$id else 1L) - 1L) * Ga
+  }
+  G <- Ga * Gp
+  win <- position_window(plot, ax, tr, flip)
+  gw <- numeric()
+  free <- if (ax == "x") fq$free_x else fq$free_y
+  if (isTRUE(free) && Gp > 1L) {
+    # free scales: bucket each panel over its own range of the run axis
+    rp <- matrix(range2d_grouped_raw(a, a, pid$id, Gp), nrow = 8L)
+    panel_of <- (seq_len(G) - 1L) %/% Ga + 1L
+    gw <- as.double(rbind(rp[1, panel_of], rp[2, panel_of]))
+    if (!is.nan(win[1])) gw[c(TRUE, FALSE)] <- win[1]
+    if (!is.nan(win[2])) gw[c(FALSE, TRUE)] <- win[2]
+  }
+  idx <- m4_grouped_raw(a, v, gid, as.integer(G), win[1], win[2], as.integer(nb), gw)
+  self$last_reduction <- list(n_in = n, n_out = length(idx), n_bins = nb,
+                              n_groups = G, window = win, axis = ax,
+                              per_panel_windows = length(gw) > 0)
+  out <- data[idx, , drop = FALSE]
+  attr(out, "layout") <- lay
+  out
+}
+
+line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
+                                na.rm, show.legend, inherit.aes, ...) {
+  ggplot2::layer(
+    geom = ggplot2::GeomLine, stat = StatM4, data = data, mapping = mapping,
+    position = position, show.legend = show.legend, inherit.aes = inherit.aes,
+    params = list(n_bins = n_bins, multiplier = multiplier, na.rm = na.rm, ...))
+}
+
+#' Line layer that reduces the data with M4 before ggplot2 sees it
+#'
+#' A drop-in for `geom_line()`. Before ggplot2 trains scales or maps
+#' positions, the layer evaluates the x, y, grouping and facet variables on
+#' the raw data, runs the Rust M4 kernel per group and panel, and keeps only
+#' the selected rows; every other column flows through ggplot2 unchanged.
+#'
+#' Details and limits:
+#' * Groups follow ggplot2's rule: every discrete mapped aesthetic plus
+#'   `group`, crossed with the facet variables. Continuous aesthetics (e.g.
+#'   `colour = y`) do not split groups; their values come from the retained
+#'   rows, so colour along a line is sampled at the kept points.
+#' * x need not be sorted (a sort permutation is computed in Rust when any
+#'   group is unsorted).
+#' * Non-finite x rows are all passed through, so ggplot2 removes NA x with
+#'   its usual "Removed n rows" warning and draws Inf x at the panel edge.
+#' * Non-finite y: each run of one kind (NA/NaN, +Inf, -Inf) keeps its first
+#'   and last row. NA therefore breaks the line and Inf runs are drawn along
+#'   the panel edge, as with `geom_line()`; an NA inside an Inf run still
+#'   breaks it.
+#' * Buckets are equal-width in the position scale's transformed space
+#'   (e.g. log10 for a log10 x scale), over the coord limits if set, else
+#'   scale limits if set, else the data range. With free facet scales along
+#'   the line's axis each panel is bucketed over its own range.
+#' * `orientation = "y"` buckets along y and keeps x extremes. With
+#'   `coord_flip()` (or orientation "y") the bucket count is based on the
+#'   device height instead of its width.
+#' * Non-linear coords (`coord_transform()`, `coord_polar()`, ...): the line is
+#'   drawn unreduced (correct but not faster), with a once-per-session message.
+#' * `n_bins` defaults to the device size in pixels along the line's axis
+#'   times `multiplier` (2000 px if no device is open). Data with at most
+#'   `4 * n_bins` rows is left untouched.
+#' * If ggplot2's internals do not match what this layer relies on, it falls
+#'   back to `geom_line(stat = "m4")` with one warning per session.
+#'
+#' @section Not pixel-identical to geom_line():
+#' What is guaranteed: per group and x bucket, the rows holding the first,
+#' last, minimum-y and maximum-y values are kept, so every group's x and y
+#' ranges and every bucket's extremes are exact.
+#'
+#' What is not: the rendered image. M4's pixel-exactness argument assumes
+#' aliased 1-pixel lines. ggplot2 draws anti-aliased strokes about 1 px wide
+#' (default `linewidth`), and the ink in one pixel column also comes from
+#' strokes of points near the neighbouring columns' edges and from the
+#' coverage accumulated by hundreds of overlapping segments; M4 drops those
+#' points. The decimated line is therefore slightly thinner and lighter in
+#' dense, noisy stretches. It is visible when zooming into dense regions or
+#' with thin lines; smooth or sparse series are unaffected.
+#'
+#' Measured on a 1e6-point random walk drawn to a 1600 x 1000 ragg PNG
+#' with the default linewidth (file `visual_m4.csv` in the benchmark
+#' results). "Within 1 px" is the share of pixel columns
+#' (as a fraction) whose top and bottom ink rows match the full render
+#' within 1 px; MAD is
+#' the mean absolute grayscale difference (0-255) over ink pixels:
+#' \tabular{rrrr}{
+#'   multiplier \tab rows drawn \tab within 1 px \tab MAD (ink) \cr
+#'   1 \tab 7782 \tab 0.42 \tab 41.9 \cr
+#'   2 \tab 15395 \tab 0.53 \tab 29.7 \cr
+#'   4 (default) \tab 30306 \tab 0.61 \tab 21.5 \cr
+#' }
+#' Bucket alignment to pixel columns does not change this; only many more
+#' buckets do (multiplier 64: 0.94 within 1 px, 400k rows). Raise
+#' `multiplier` (or set `n_bins`) to trade speed for fidelity; use plain
+#' `geom_line()` when pixel-exact output matters.
+#'
+#' @inheritParams ggplot2::geom_line
+#' @param inherit.aes If `FALSE`, the layer does not combine its mapping
+#'   with the plot's default aesthetics (as in ggplot2 layers).
+#' @param n_bins Number of x buckets (overrides `multiplier`).
+#' @param multiplier Buckets per device pixel when `n_bins` is `NULL`.
+#' @export
+geom_line_fast <- function(mapping = NULL, data = NULL, position = "identity",
+                           ..., n_bins = NULL, multiplier = 4, na.rm = FALSE,
+                           show.legend = NA, inherit.aes = TRUE) {
+  if (!compat_ok()) {
+    compat_warn_once(paste("Falling back to geom_line(stat = \"m4\"):",
+                           .ggfast_state$why %||% "contract check failed"))
+    return(line_fallback_layer(mapping, data, position, n_bins, multiplier,
+                               na.rm, show.legend, inherit.aes, ...))
+  }
+  base <- ggplot2::layer(
+    geom = ggplot2::GeomLine, stat = ggplot2::StatIdentity, data = data,
+    mapping = mapping, position = position, show.legend = show.legend,
+    inherit.aes = inherit.aes, params = list(na.rm = na.rm, ...))
+  compat_extend_layer(base, "LayerLineFast",
+    n_bins = n_bins, multiplier = multiplier, last_reduction = NULL,
+    setup_layer = function(self, data, plot) {
+      data <- compat_parent_setup_layer(base, self, data, plot)
+      tryCatch(line_fast_reduce(self, data, plot),
+        ggfast_compat_error = function(e) {
+          compat_warn_once(paste("geom_line_fast() drew the line unreduced:",
+                                 conditionMessage(e)))
+          data
+        })
+    })
+}
+
+# ---------------------------------------------------------------------------
+# geom_point_fast
+# ---------------------------------------------------------------------------
+
+colours_to_native <- function(cols) {
+  rgb <- grDevices::col2rgb(cols, alpha = TRUE)
+  v <- rgb[1, ] + rgb[2, ] * 256 + rgb[3, ] * 65536 + rgb[4, ] * 16777216
+  v <- ifelse(v >= 2^31, v - 2^32, v)
+  as.integer(v)
+}
+
+# Rough facet layout (rows, cols) so each panel's grid is near its pixel size.
+facet_dims <- function(fq, fac, n) {
+  if (!length(fac)) return(c(1L, 1L))
+  if (fq$wrap) {
+    g <- combine_ids(fac, n)$n
+    return(as.integer(ggplot2::wrap_dims(g, fq$nrow, fq$ncol)))
+  }
+  nr <- if (length(fq$rows)) combine_ids(fac[intersect(names(fq$rows), names(fac))], n)$n else 1L
+  nc <- if (length(fq$cols)) combine_ids(fac[intersect(names(fq$cols), names(fac))], n)$n else 1L
+  as.integer(c(nr, nc))
+}
+
+# Legend key: a filled square in the fill colour (count mode) or the colour
+# (discrete colour mode).
+draw_key_fast <- function(data, params, size) {
+  fill <- if (!is.null(data$fill) && !is.na(data$fill)) data$fill else data$colour
+  if (is.null(fill) || is.na(fill)) fill <- "grey35"
+  a <- data$alpha
+  if (is.null(a) || is.na(a)) a <- 1
+  grid::rectGrob(gp = grid::gpar(col = NA, fill = grDevices::adjustcolor(fill, alpha.f = a)))
+}
+
+with_label <- function(v, label) {
+  attr(v, "label") <- label
+  v
+}
+
+# --- exact panel geometry ("panel" mode) ------------------------------------
+# Lays out a tiny proxy of the user's plot (same theme, scales, coord, facets,
+# labels and a count legend; other layers dropped) on an off-screen pdf(NULL)
+# device of the same size, and records each panel's size in device pixels and
+# its expanded data range. O(1) in the number of points.
+
+GeomFastProbe <- ggplot2::ggproto("GeomFastProbe", ggplot2::Geom,
+  required_aes = c("x", "y"),
+  default_aes = ggplot2::aes(fill = NA, colour = NA, alpha = NA),
+  draw_key = function(data, params, size) draw_key_fast(data, params, size),
+  handle_na = function(self, data, params) data,
+  draw_panel = function(data, panel_params, coord, rec = NULL) {
+    grid::gTree(rec = rec, panel = data$ggfast_panel[1],
+                xr = panel_params$x.range, yr = panel_params$y.range,
+                cl = "ggfast_probe")
+  }
+)
+
+#' @export
+makeContent.ggfast_probe <- function(x) {
+  ll <- grid::deviceLoc(grid::unit(0, "npc"), grid::unit(0, "npc"), valueOnly = TRUE)
+  ur <- grid::deviceLoc(grid::unit(1, "npc"), grid::unit(1, "npc"), valueOnly = TRUE)
+  x$rec$geo[[as.character(x$panel)]] <- list(
+    w_in = ur$x - ll$x, h_in = ur$y - ll$y, xr = x$xr, yr = x$yr)
+  x
+}
+
+# Rows a layer would evaluate, without touching its data: NA if unknown
+# (function-valued data).
+layer_nrow <- function(l, plot) {
+  d <- l$data
+  if (is.function(d)) return(NA_real_)
+  if (is.data.frame(d)) return(nrow(d))
+  if (is.data.frame(plot@data)) nrow(plot@data) else 0
+}
+
+# ggproto() keeps a lazy reference to its parent: build the child in its own
+# scope so re-binding the caller's variable cannot make it its own parent.
+layer_with_data <- function(layer, data) {
+  force(layer)
+  ggplot2::ggproto(NULL, layer, data = data)
+}
+
+proxy_other_max_rows <- 1e5
+proxy_sample_rows <- 1e4
+
+measure_panels <- function(plot, tiny, show.legend, colour_mode = FALSE, self = NULL) {
+  if (grDevices::dev.cur() <= 1L) return(NULL)
+  if (isTRUE(.ggfast_state$measuring)) return(NULL)  # nested fast layer
+  size_in <- grDevices::dev.size("in")
+  dpi <- grDevices::dev.size("px") / size_in
+  rec <- new.env(); rec$geo <- list()
+  # other layers can change panel size (legends, axis label widths). Small
+  # ones are included as they are; big ones with an evenly spaced row sample
+  # (legend levels and axis ranges are then approximate); layers with
+  # function-valued data are skipped.
+  others <- list()
+  for (l in plot@layers) {
+    if (identical(l, self)) next
+    nr <- layer_nrow(l, plot)
+    src <- NULL
+    if (is.na(nr)) {
+      # function-valued data: resolve it against the plot data as
+      # ggplot_build() would; if that fails, skip the layer (never fail the
+      # plot)
+      src <- tryCatch(compat_layer_data(l, plot@data), error = function(e) NULL)
+      if (!is.data.frame(src)) next
+      l <- layer_with_data(l, src)
+      nr <- nrow(src)
+    }
+    if (nr > proxy_other_max_rows) {
+      if (is.null(src)) src <- if (is.data.frame(l$data)) l$data else plot@data
+      # sample plus the rows holding each numeric column's extremes, so the
+      # layer's scale ranges (axis labels) come out right for monotone
+      # mappings (one C-level min/max scan per numeric column)
+      ext <- unlist(lapply(src, function(v) {
+        if (is.numeric(v) && length(v)) c(which.min(v), which.max(v)) else integer()
+      }), use.names = FALSE)
+      idx <- unique(c(seq_len(min(nr, proxy_sample_rows / 2)),
+                      round(seq(1, nr, length.out = proxy_sample_rows / 2)), ext))
+      l <- layer_with_data(l, src[idx, , drop = FALSE])
+    }
+    others[[length(others) + 1L]] <- l
+  }
+  probe <- ggplot2::layer(
+    geom = GeomFastProbe, stat = ggplot2::StatIdentity, data = tiny,
+    mapping = if (colour_mode) {
+      ggplot2::aes(x = .ggfast_x, y = .ggfast_y, colour = .ggfast_colour,
+                   alpha = .ggfast_total, ggfast_panel = .ggfast_panel)
+    } else {
+      ggplot2::aes(x = .ggfast_x, y = .ggfast_y, fill = .ggfast_count,
+                   ggfast_panel = .ggfast_panel)
+    },
+    position = "identity", inherit.aes = FALSE, show.legend = show.legend,
+    check.aes = FALSE, params = list(rec = rec))
+  proxy <- plot
+  proxy@layers <- c(others, list(probe))
+  prev <- grDevices::dev.cur()
+  .ggfast_state$measuring <- TRUE
+  grDevices::pdf(NULL, width = size_in[1], height = size_in[2])
+  on.exit({
+    .ggfast_state$measuring <- FALSE
+    grDevices::dev.off(); grDevices::dev.set(prev)
+  }, add = TRUE)
+  grid::grid.newpage()
+  grid::grid.draw(ggplot2::ggplotGrob(proxy))
+  lapply(rec$geo, function(g) {
+    g$w_px <- g$w_in * dpi[1]; g$h_px <- g$h_in * dpi[2]; g
+  })
+}
+
+# Tiny layer data: per panel one row per distinct count (fill scale trains on
+# counts) plus the rows holding the x / y extremes (position scales train on
+# the data range). Carries the original columns of a representative row so
+# facet expressions evaluate; label attributes keep the user's titles.
+tiny_frame <- function(data, r, win, pc, G, x_raw, y_raw, m) {
+  rows <- vector("list", G)
+  for (g in seq_len(G)) {
+    if (r[5, g] == 0 || any(!is.finite(win[, g])) || is.null(pc[[g]])) next
+    cg <- pc[[g]]
+    u <- sort(unique(cg[cg > 0L]))
+    if (!length(u)) next
+    k <- max(2L, length(u))
+    sm <- data[rep.int(as.integer(r[5, g]), k), , drop = FALSE]
+    ix <- c(r[5, g], r[6, g], rep.int(r[5, g], k - 2L))
+    iy <- c(r[7, g], r[8, g], rep.int(r[7, g], k - 2L))
+    sm$.ggfast_x <- x_raw[ix]
+    sm$.ggfast_y <- y_raw[iy]
+    sm$.ggfast_count <- c(u, rep.int(u[1], k - length(u)))
+    sm$.ggfast_panel <- g
+    rows[[g]] <- sm
+  }
+  rows <- Filter(Negate(is.null), rows)
+  out <- if (length(rows)) vctrs::vec_rbind(!!!rows) else data[0, , drop = FALSE]
+  if (nrow(out)) {
+    # documented ggplot2 4.0 feature: a column's "label" attribute is the
+    # default axis / legend title, so the user's x / y names survive
+    out$.ggfast_x <- with_label(out$.ggfast_x, rlang::as_label(m$x))
+    out$.ggfast_y <- with_label(out$.ggfast_y, rlang::as_label(m$y))
+    out$.ggfast_count <- with_label(out$.ggfast_count, "count")
+  }
+  out
+}
+
+# Colour mode: per panel one row per colour level present (the colour scale
+# trains on the original values), plus the x / y extreme rows.
+tiny_frame_colour <- function(data, r, win, lc, G, L, level_values,
+                              x_raw, y_raw, m, totals = NULL) {
+  rows <- vector("list", G)
+  for (g in seq_len(G)) {
+    if (r[5, g] == 0 || any(!is.finite(win[, g])) || is.null(lc[[g]])) next
+    present <- which(vapply(lc[[g]], function(cv) any(cv > 0L), logical(1)))
+    if (!length(present)) next
+    u <- if (is.null(totals)) integer() else sort(unique(totals[[g]][totals[[g]] > 0L]))
+    k <- max(2L, length(present), length(u))
+    lv <- c(present, rep.int(present[1], k - length(present)))
+    sm <- data[rep.int(as.integer(r[5, g]), k), , drop = FALSE]
+    ix <- c(r[5, g], r[6, g], rep.int(r[5, g], k - 2L))
+    iy <- c(r[7, g], r[8, g], rep.int(r[7, g], k - 2L))
+    sm$.ggfast_x <- x_raw[ix]
+    sm$.ggfast_y <- y_raw[iy]
+    sm$.ggfast_colour <- level_values[lv]
+    sm$.ggfast_level <- lv
+    if (length(u)) sm$.ggfast_total <- c(u, rep.int(u[1], k - length(u)))
+    sm$.ggfast_panel <- g
+    rows[[g]] <- sm
+  }
+  rows <- Filter(Negate(is.null), rows)
+  out <- if (length(rows)) vctrs::vec_rbind(!!!rows) else data[0, , drop = FALSE]
+  if (nrow(out)) {
+    out$.ggfast_x <- with_label(out$.ggfast_x, rlang::as_label(m$x))
+    out$.ggfast_y <- with_label(out$.ggfast_y, rlang::as_label(m$y))
+    out$.ggfast_colour <- with_label(out$.ggfast_colour, rlang::as_label(m$colour))
+    if (!is.null(out$.ggfast_total)) out$.ggfast_total <- with_label(out$.ggfast_total, "count")
+  }
+  out
+}
+
+# Level coding for colour mode without n-length R temporaries where possible.
+# Returns list(code, cmin, lut, na_level, L, level_values).
+# (Only discrete inputs reach this: ggplot2 treats integer colour as
+# continuous, so it is ignored with a warning before getting here.)
+# * factor: its integer codes are used directly; NA becomes an extra level
+# * logical: distinct codes found in Rust (one integer copy of the input);
+#   NA becomes an extra level
+# * character: first-appearance ids from Rust (chr_colour_levels()), the
+#   same ids and level_values as the vctrs path below
+# * anything else: vctrs::vec_group_id (one integer vector of length n plus
+#   hashing) - the slower path
+colour_levels <- function(cv, n) {
+  if (is.factor(cv)) {
+    nl <- nlevels(cv); has_na <- anyNA(cv)
+    lv <- levels(cv)
+    return(list(code = cv, cmin = 1L, lut = seq_len(nl), na_level = if (has_na) nl + 1L else 0L,
+                L = nl + has_na,
+                level_values = factor(c(lv, if (has_na) NA), levels = lv)))
+  }
+  if (is.logical(cv)) {
+    code <- as.integer(cv)
+    tab <- code_levels_raw(code)
+    if (!is.null(tab)) {
+      cmin <- as.integer(tab[1]); has_na <- tab[3] == 1L
+      present <- as.integer(tab[-(1:3)])
+      lut <- integer(if (length(present)) tab[2] - cmin + 1L else 0L)
+      lut[present - cmin + 1L] <- seq_along(present)
+      vals <- as.logical(c(present, if (has_na) NA_integer_))
+      return(list(code = code, cmin = cmin, lut = lut,
+                  na_level = if (has_na) length(present) + 1L else 0L,
+                  L = length(present) + has_na, level_values = vals))
+    }
+  }
+  if (is.character(cv)) {
+    lev <- chr_colour_levels(cv)
+    if (!is.null(lev)) return(lev)
+  }
+  lid <- combine_ids(list(cv), n)
+  list(code = lid$id, cmin = 1L, lut = seq_len(lid$n), na_level = 0L,
+       L = as.integer(lid$n), level_values = vctrs::vec_unique(cv))
+}
+
+# Character colour ids in Rust, hashing CHARSXP addresses in one pass.
+# Gives the same result as vctrs::vec_group_id() / vec_unique() (first
+# appearance order, NA_character_ as its own group; ggplot2's discrete scale
+# sorts the level values later, exactly as before). vctrs compares strings
+# after translating to UTF-8, so equal text in different encodings (latin1,
+# native non-ASCII, bytes) is one group there but two CHARSXPs here. So
+# return NULL (caller uses vctrs) when a unique value is neither ASCII nor
+# marked UTF-8, and also when Rust stopped early past max_levels groups (the
+# unscanned rest could hold such a value; > 64 levels drops colour anyway).
+chr_colour_levels <- function(cv, max_levels = 64L) {
+  res <- chr_group_ids_raw(cv, as.integer(max_levels))
+  if (is.null(res$code)) return(NULL)
+  vals <- cv[res$first]
+  if (!all_utf8_or_ascii(vals)) return(NULL)
+  list(code = res$code, cmin = 1L, lut = seq_len(res$n), na_level = 0L,
+       L = as.integer(res$n), level_values = vals)
+}
+
+# TRUE when every non-NA string is ASCII or marked UTF-8, i.e. byte equality
+# of CHARSXPs coincides with vctrs' string equality.
+all_utf8_or_ascii <- function(x) {
+  x <- x[!is.na(x)]
+  enc <- Encoding(x)
+  all(enc == "UTF-8" | (enc == "unknown" & !grepl("[^\001-\177]", x, useBytes = TRUE)))
+}
+
+# Bin one build's data; returns the tiny layer data and fills `store`.
+point_fast_reduce <- function(self, data, plot, store) {
+  lay <- attr(data, "layout")
+  m <- self$computed_mapping
+  n <- if (is.data.frame(data)) nrow(data) else 0L
+  # discrete colour -> per-level counts blended into one raster
+  colour_mode <- FALSE
+  if (!is.null(m$colour) && n > 0L) {
+    cv <- eval_mapped(m$colour, data)
+    colour_mode <- length(cv) == n && is_discrete_vec(cv)
+  }
+  ignored <- setdiff(names(m), c("x", "y", "group", if (colour_mode) "colour"))
+  if (length(ignored)) {
+    cli::cli_warn(c(
+      "{.fn geom_point_fast} ignores mapped aesthetic{?s} {.field {ignored}}.",
+      "i" = "Supported: x, y and a discrete {.field colour}; counts are drawn as one raster."))
+  }
+  if (n == 0L) {
+    self$computed_mapping <- ggplot2::aes(x = !!m$x, y = !!m$y)
+    return(data)
+  }
+  if (colour_mode) {
+    lev <- colour_levels(cv, n)
+    L <- as.integer(lev$L)
+    if (L > 64L) {
+      cli::cli_warn("{.fn geom_point_fast}: more than 64 colour levels; colour ignored.")
+      colour_mode <- FALSE
+    } else {
+      level_values <- lev$level_values
+    }
+  }
+  x_raw <- eval_mapped(m$x, data)
+  y_raw <- eval_mapped(m$y, data)
+  trx <- scale_trans(plot, "x"); try_ <- scale_trans(plot, "y")
+  xt <- position_values(x_raw, trx, "geom_point_fast()")
+  yt <- position_values(y_raw, try_, "geom_point_fast()")
+  fq <- compat_facet_quos(plot)
+  fac <- facet_columns(plot, data, fq)
+  pid <- combine_ids(fac, n)
+  G <- as.integer(pid$n)
+  r <- matrix(range2d_grouped_raw(xt, yt, pid$id, G), nrow = 8L)
+  wx <- position_window(plot, "x", trx)
+  wy <- position_window(plot, "y", try_)
+  win <- r[1:4, , drop = FALSE]
+  if (!is.nan(wx[1])) win[1, ] <- wx[1]
+  if (!is.nan(wx[2])) win[2, ] <- wx[2]
+  if (!is.nan(wy[1])) win[3, ] <- wy[1]
+  if (!is.nan(wy[2])) win[4, ] <- wy[2]
+  # binning groups: panel, or (panel, colour level) blocks, level-major;
+  # every panel has its own grid size (ws[g] x hs[g])
+  nrep <- if (colour_mode) L else 1L
+  # returns list(per panel count vector [totals], per panel list of level vectors)
+  bin <- function(win, ws, hs) {
+    wsb <- rep(as.integer(ws), nrep); hsb <- rep(as.integer(hs), nrep)
+    flat <- if (colour_mode) {
+      # (panel, level) block ids computed per row in Rust from the raw codes
+      bin2d_levels_var_raw(xt, yt, pid$id, G, lev$code, lev$cmin, lev$lut,
+                           lev$na_level, L, as.double(win), as.integer(ws),
+                           as.integer(hs), isTRUE(self$parallel))
+    } else {
+      bin2d_grouped_var_raw(xt, yt, pid$id, G, as.double(win),
+                            as.integer(ws), as.integer(hs), isTRUE(self$parallel))
+    }
+    off <- c(0, cumsum(as.double(wsb) * hsb))
+    blk <- function(b) flat[off[b] + seq_len(wsb[b] * hsb[b])]
+    if (!colour_mode) return(list(pc = lapply(seq_len(G), blk), lc = NULL))
+    lc <- lapply(seq_len(G), function(g) lapply(seq_len(L), function(l) blk((l - 1L) * G + g)))
+    pc <- lapply(lc, function(v) as.integer(Reduce(`+`, v)))
+    list(pc = pc, lc = lc)
+  }
+  if (colour_mode && is.null(compat_get_scale(plot, "alpha"))) {
+    # count legend in colour mode: total count -> alpha; default log10 scale
+    # with the same 0.3-1 range the layer used before it had a legend
+    compat_add_scale(plot, ggplot2::scale_alpha_continuous(
+      name = "count", transform = "log10", range = c(0.3, 1)))
+  }
+  tiny <- function(cnt) {
+    if (colour_mode) tiny_frame_colour(data, r, win, cnt$lc, G, L, level_values, x_raw, y_raw, m,
+                                       totals = cnt$pc)
+    else tiny_frame(data, r, win, cnt$pc, G, x_raw, y_raw, m)
+  }
+  bins <- self$bins
+  if (is.null(bins)) bins <- "panel"
+  panel_mode <- identical(bins, "panel")
+  if (panel_mode || identical(bins, "estimate")) {
+    # data span is ~90% of the device in each direction with default
+    # theme and expansion; divide by the facet layout
+    bins <- pmax(1L, as.integer(round(default_px() * 0.9 / rev(facet_dims(fq, fac, n)))))
+  }
+  ws <- rep(as.integer(bins[1]), G); hs <- rep(as.integer(bins[2]), G)
+  cnt <- bin(win, ws, hs)
+  if (panel_mode) {
+    tf <- tiny(cnt)
+    geo <- if (nrow(tf)) measure_panels(plot, tf, self$show.legend, colour_mode, self) else NULL
+    if (length(geo)) {
+      # bin each panel over its full expanded range at its own pixel size, so
+      # the raster maps 1:1 onto that panel
+      for (key in names(geo)) {
+        gi <- as.integer(key)
+        win[, gi] <- c(geo[[key]]$xr, geo[[key]]$yr)
+        ws[gi] <- max(1L, as.integer(round(geo[[key]]$w_px)))
+        hs[gi] <- max(1L, as.integer(round(geo[[key]]$h_px)))
+      }
+      cnt <- bin(win, ws, hs)
+    }
+  }
+  out <- tiny(cnt)
+  panels <- lapply(seq_len(G), function(g) {
+    if (r[5, g] == 0 || any(!is.finite(win[, g]))) return(NULL)
+    list(counts = if (colour_mode) unlist(cnt$lc[[g]]) else cnt$pc[[g]],
+         window = win[, g], w = ws[g], h = hs[g], levels = if (colour_mode) L)
+  })
+  tot_max <- max(1L, vapply(cnt$pc, function(v) if (length(v)) max(v) else 0L, 0L))
+  store$last_draw <- NULL
+  # build token: lets several built-but-not-drawn plots share one layer
+  store$counter <- (store$counter %||% 0L) + 1L
+  token <- store$counter
+  store$builds[[as.character(token)]] <- list(panels = panels, max_total = tot_max,
+                                              blend = self$blend %||% "linear")
+  if (length(store$builds) > 8L) store$builds <- utils::tail(store$builds, 8L)
+  if (nrow(out)) out$.ggfast_token <- token
+  self$computed_mapping <- if (colour_mode) {
+    ggplot2::aes(x = .ggfast_x, y = .ggfast_y, colour = .ggfast_colour,
+                 alpha = .ggfast_total, ggfast_total = .ggfast_total,
+                 ggfast_level = .ggfast_level, ggfast_panel = .ggfast_panel,
+                 ggfast_token = .ggfast_token)
+  } else {
+    ggplot2::aes(x = .ggfast_x, y = .ggfast_y, fill = .ggfast_count,
+                 ggfast_count = .ggfast_count, ggfast_panel = .ggfast_panel,
+                 ggfast_token = .ggfast_token)
+  }
+  attr(out, "layout") <- lay
+  out
+}
+
+#' @rdname geom_point_fast
+#' @format NULL
+#' @usage NULL
+#' @export
+GeomPointFast <- ggplot2::ggproto("GeomPointFast", ggplot2::Geom,
+  required_aes = c("x", "y"),
+  default_aes = ggplot2::aes(fill = NA, colour = NA, alpha = NA),
+  draw_key = function(data, params, size) draw_key_fast(data, params, size),
+  handle_na = function(self, data, params) data,
+  draw_panel = function(data, panel_params, coord, ggfast_store = NULL) {
+    st <- ggfast_store$builds[[as.character(data$ggfast_token[1])]]
+    if (is.null(st)) return(grid::nullGrob())
+    pan <- st$panels[[data$ggfast_panel[1]]]
+    if (is.null(pan)) return(grid::nullGrob())
+    if (!is.null(pan$levels)) {
+      # colour mode: level -> colour table from the mapped rows
+      L <- pan$levels
+      rgbm <- matrix(0, 3L, L)
+      keep <- !duplicated(data$ggfast_level)
+      rgbm[, data$ggfast_level[keep]] <- grDevices::col2rgb(data$colour[keep])
+      # total count -> alpha table from the trained alpha scale
+      ak <- integer(); av <- numeric()
+      if (!is.null(data$ggfast_total) && !is.null(data$alpha)) {
+        kt <- !duplicated(data$ggfast_total)
+        ak <- as.integer(data$ggfast_total[kt]); av <- as.double(data$alpha[kt])
+        av[is.na(av)] <- 0  # censored by the scale: hidden, like dropped points
+        o <- order(ak); ak <- ak[o]; av <- av[o]
+      }
+      px <- blend_native_raw(pan$counts, L, pan$w, pan$h, as.double(rgbm),
+                             identical(st$blend, "linear"), ak, av,
+                             as.double(st$max_total), 0.3)
+    } else {
+    keep <- !duplicated(data$ggfast_count)
+    keys <- data$ggfast_count[keep]; cols <- data$fill[keep]
+    o <- order(keys)
+    px <- counts_to_native_raw(pan$counts, pan$w, pan$h, as.integer(keys[o]),
+                               colours_to_native(cols[o]))
+    }
+    nr <- structure(px, dim = c(pan$h, pan$w), class = "nativeRaster", channels = 4L)
+    win <- pan$window
+    corners <- coord$transform(data.frame(x = win[1:2], y = win[3:4]), panel_params)
+    rg <- grid::rasterGrob(nr, x = corners$x[1], y = corners$y[1],
+                           width = corners$x[2] - corners$x[1],
+                           height = corners$y[2] - corners$y[1],
+                           just = c("left", "bottom"), interpolate = FALSE,
+                           name = "ggfast_point_fast")
+    # draw-time probe: records how many device pixels the raster covers, so
+    # the bins-vs-pixels mismatch can be measured (see last_draw_geometry())
+    grid::gTree(children = grid::gList(rg), store = ggfast_store,
+                panel = data$ggfast_panel[1],
+                npc = c(corners$x, corners$y), cells = c(pan$w, pan$h),
+                cl = "ggfast_fast_raster", name = "ggfast_point_fast")
+  }
+)
+
+#' Scatter layer binned to a count raster before ggplot2 sees the data
+#'
+#' Evaluates x, y and facet variables on the raw data, bins each panel in
+#' Rust, and hands ggplot2 a tiny layer: per panel, one row per distinct
+#' count value (so the `fill` scale trains on the counts and builds an exact
+#' count -> colour table) plus the rows holding the x / y extremes (so the
+#' position scales train on the data range). The count grids are stashed on
+#' the layer and drawn as one raster per panel.
+#'
+#' Details and limits:
+#' * Use `scale_fill_*()` to colour counts (e.g.
+#'   `scale_fill_viridis_c(trans = "log10")`); the legend title is "count".
+#' * A discrete `colour` mapping gives per-colour counts blended into one
+#'   raster: each cell is the count-weighted mean of the level colours from
+#'   the user's discrete colour scale (see `blend`), with a normal discrete
+#'   colour legend. The cell's total count is mapped to `alpha` through a
+#'   normal continuous alpha scale, which gives a "count" legend. Unless the
+#'   user adds an alpha scale (with `transform` and `range` arguments to
+#'   `scale_alpha_continuous()`), the layer adds one named "count" with a
+#'   log10 transform and range 0.3 to 1. At most 64 levels. Continuous colour,
+#'   size, alpha, shape and fill mappings are
+#'   ignored with a warning.
+#' * Bins: see `bins`. When measuring panels, other layers of the plot are
+#'   included as they are if their data has at most 1e5 rows; otherwise
+#'   with an evenly spaced 1e4-row sample plus the rows holding each numeric
+#'   column's minimum and maximum (axis ranges are then right for monotone
+#'   mappings; legend levels missing from the sample are not seen). Layers
+#'   with function-valued `data` have the function applied to the plot data
+#'   first (as ggplot2 does, so it runs once more per render); if it errors,
+#'   that layer is left out of the measurement. If a skipped or sampled layer changes the panel size, the grid
+#'   is off by that many pixels.
+#' * Windows: `coord_cartesian()` limits, else scale limits, else the panel's
+#'   own data range (correct for fixed and free facet scales). Transformed
+#'   position scales are binned in transformed space.
+#' * Facet variables are evaluated from the original rows (one representative
+#'   row per panel is carried), so expressions in facets work.
+#'
+#' * If ggplot2's internals do not match what this layer relies on, it
+#'   falls back to binning at draw time with [geom_point_raster()] (no
+#'   count legend), with one warning per session.
+#'
+#' @inheritParams ggplot2::geom_point
+#' @param inherit.aes If `FALSE`, the layer does not combine its mapping
+#'   with the plot's default aesthetics (as in ggplot2 layers).
+#' @param bins Grid size per panel. `"panel"` (default) measures the real
+#'   panel size by laying out a tiny proxy of the plot off-screen (same
+#'   theme, scales, coord, facets and legend; other layers are ignored) and
+#'   bins over each panel's full range at one bin per device pixel (measured
+#'   within 0.3 percent of the pixel size; costs ~50 ms per render plus ~35 ms per
+#'   extra facet panel). `"estimate"` uses about 90 percent of the device size
+#'   divided by the facet layout (no fixed cost; measured 1-10 percent more bins
+#'   than pixels with legends or facets, so some bin columns are dropped when
+#'   the raster is resampled). Or an explicit `c(w, h)`. Without an open
+#'   device `"panel"` behaves like `"estimate"`.
+#' @param blend Colour mode only: how level colours are averaged per cell.
+#'   `"linear"` (default) decodes sRGB to linear light, takes the
+#'   count-weighted mean and re-encodes; `"srgb"` averages the sRGB values
+#'   directly (darker, muddier mixtures).
+#' @param parallel Use the rayon kernel for binning.
+#' @export
+geom_point_fast <- function(mapping = NULL, data = NULL, ..., bins = "panel",
+                            blend = c("linear", "srgb"),
+                            parallel = TRUE, show.legend = NA,
+                            inherit.aes = TRUE) {
+  if (!compat_ok()) {
+    compat_warn_once(paste("Falling back to geom_point_raster():",
+                           .ggfast_state$why %||% "contract check failed"))
+    return(geom_point_raster(mapping = mapping, data = data, parallel = parallel,
+                             show.legend = show.legend, inherit.aes = inherit.aes, ...))
+  }
+  blend <- match.arg(blend)
+  store <- new.env(parent = emptyenv())
+  base <- ggplot2::layer(
+    geom = GeomPointFast, stat = ggplot2::StatIdentity, data = data,
+    mapping = mapping, position = "identity", show.legend = show.legend,
+    inherit.aes = inherit.aes, params = list(ggfast_store = store, ...))
+  compat_extend_layer(base, "LayerPointFast",
+    bins = bins, parallel = parallel, blend = blend,
+    setup_layer = function(self, data, plot) {
+      data <- compat_parent_setup_layer(base, self, data, plot)
+      tryCatch(point_fast_reduce(self, data, plot, store),
+        ggfast_compat_error = function(e) {
+          compat_warn_once(paste("geom_point_fast() fell back to binning at draw time:",
+                                 conditionMessage(e)))
+          # idempotent: same swap every time, original mapping, unreduced data
+          self$geom <- GeomPointRaster
+          self$computed_geom_params <- NULL
+          self$geom_params <- list(parallel = parallel, palette = NULL, na.rm = FALSE)
+          data
+        })
+    })
+}
+
+#' @importFrom grid makeContent
+#' @export
+makeContent.ggfast_fast_raster <- function(x) {
+  if (grDevices::dev.cur() > 1L) {
+    ll <- grid::deviceLoc(grid::unit(x$npc[1], "npc"), grid::unit(x$npc[3], "npc"), valueOnly = TRUE)
+    ur <- grid::deviceLoc(grid::unit(x$npc[2], "npc"), grid::unit(x$npc[4], "npc"), valueOnly = TRUE)
+    dpi <- grDevices::dev.size("px") / grDevices::dev.size("in")
+    if (is.null(x$store$last_draw)) x$store$last_draw <- list()
+    x$store$last_draw[[as.character(x$panel)]] <- data.frame(
+      panel = x$panel,
+      raster_px_w = (ur$x - ll$x) * dpi[1], raster_px_h = (ur$y - ll$y) * dpi[2],
+      cells_w = x$cells[1], cells_h = x$cells[2])
+  }
+  x
+}
+
+#' Geometry of the last geom_point_fast() rasters drawn by a layer
+#'
+#' For diagnostics: per panel, the device pixels the raster covered versus
+#' the number of bins it holds. A ratio of 1 means one bin per pixel.
+#' @param layer A layer returned by [geom_point_fast()] (e.g. `p@layers[[1]]`).
+#' @return A data frame with one row per drawn panel (columns panel,
+#'   raster_px_w, raster_px_h, cells_w, cells_h, ratio_w, ratio_h), or NULL.
+#' @export
+last_draw_geometry <- function(layer) {
+  st <- layer$geom_params$ggfast_store
+  ld <- if (is.environment(st)) st$last_draw else NULL
+  if (!length(ld)) return(NULL)
+  out <- do.call(rbind, ld)
+  out$ratio_w <- out$raster_px_w / out$cells_w
+  out$ratio_h <- out$raster_px_h / out$cells_h
+  rownames(out) <- NULL
+  out[order(out$panel), ]
+}

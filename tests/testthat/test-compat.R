@@ -1,0 +1,102 @@
+library(ggplot2)
+
+# ---- canaries: fail loudly if a ggplot2 contract we rely on changes --------
+
+canary <- function(ok, contract) {
+  if (!isTRUE(ok)) {
+    fail(paste0("CANARY: ggplot2 ", as.character(packageVersion("ggplot2")),
+                " broke contract ", contract,
+                ". See R/compat-ggplot2.R; ggfast will fall back to slow paths."))
+  } else succeed()
+}
+
+test_that("canary: contract probe passes on this ggplot2", {
+  ggfast:::compat_reset()
+  canary(ggfast:::compat_ok(), paste("probe:", ggfast:::.ggfast_state$why %||% ""))
+})
+
+test_that("canary C1/C2: setup_layer gets (data, plot) before scale training", {
+  rec <- new.env(); rec$order <- character()
+  StatRec <- ggproto("StatRec", Stat, required_aes = c("x", "y"),
+    compute_layer = function(self, data, params, layout) {
+      rec$order <- c(rec$order, "stat")
+      rec$trained_at_stat <- !is.null(layout$panel_scales_x[[1]]$range$range)
+      data
+    })
+  base <- layer(geom = GeomPoint, stat = StatRec, position = "identity", params = list())
+  l <- ggproto("Rec", base, setup_layer = function(self, data, plot) {
+    out <- ggproto_parent(base, self)$setup_layer(data, plot)
+    rec$order <- c(rec$order, "setup")
+    rec$plot_ok <- inherits(plot, "ggplot2::ggplot")
+    rec$n <- nrow(data)
+    rec$untrained <- is.null(plot@scales$get_scales("x")$range$range)
+    rec$mapping <- names(self$computed_mapping)
+    out
+  })
+  invisible(ggplot_build(ggplot(mtcars, aes(mpg, wt)) + l + scale_x_continuous()))
+  canary(identical(rec$order, c("setup", "stat")), "C1 (setup_layer runs before the stat)")
+  canary(isTRUE(rec$plot_ok), "C1 (setup_layer receives the plot)")
+  canary(identical(rec$n, nrow(mtcars)), "C1 (setup_layer receives the raw layer data)")
+  canary(isTRUE(rec$untrained), "C1 (scales untrained at setup_layer)")
+  canary(isTRUE(rec$trained_at_stat), "C1 (scales trained before the stat)")
+  canary(all(c("x", "y") %in% rec$mapping), "C2 (computed_mapping after parent setup_layer)")
+})
+
+test_that("canary C3-C6 and label attribute", {
+  p <- ggplot(mtcars, aes(mpg, wt)) + scale_x_log10(limits = c(1, 100)) +
+    coord_cartesian(ylim = c(2, 3)) + facet_grid(am ~ cyl)
+  canary(inherits(ggfast:::compat_get_scale(p, "x"), "ScaleContinuousPosition"), "C3 (get_scales)")
+  canary(isTRUE(all.equal(ggfast:::compat_scale_limits(ggfast:::compat_get_scale(p, "x")), c(0, 2))),
+         "C4 (scale limits stored transformed)")
+  canary(identical(ggfast:::compat_coord_limits(p, "y"), c(2, 3)), "C5 (coord limits)")
+  fq <- ggfast:::compat_facet_quos(p)
+  canary(identical(names(fq$rows), "am") && identical(names(fq$cols), "cyl"), "C6 (facet params)")
+  canary(isTRUE(ggfast:::compat_facet_quos(ggplot() + facet_wrap(~cyl))$wrap), "C6 (facet_wrap params)")
+  d <- data.frame(a = 1:2, b = 1:2); attr(d$a, "label") <- "LBL"
+  canary(identical(get_labs(ggplot(d, aes(a, b)) + geom_point())$x, "LBL"),
+         "label attribute as default axis title")
+})
+
+# ---- simulated missing internals: graceful, idempotent fallback ------------
+
+walk <- function(n = 2e4) { set.seed(1); data.frame(x = seq_len(n) / n, y = cumsum(rnorm(n))) }
+
+test_that("constructor-time fallback when the contract probe fails", {
+  ggfast:::compat_reset()
+  local_mocked_bindings(compat_ok = function() FALSE)
+  d <- walk()
+  expect_warning(l1 <- geom_line_fast(n_bins = 100), "slower fallback")
+  expect_no_warning(l2 <- geom_line_fast(n_bins = 100))  # once per session
+  expect_s3_class(l1$stat, "StatM4")
+  ld <- layer_data(ggplot(d, aes(x, y)) + l2)
+  expect_identical(ld, layer_data(ggplot(d, aes(x, y)) + geom_line(stat = "m4", n_bins = 100)))
+  expect_no_warning(lp <- geom_point_fast())
+  expect_s3_class(lp$geom, "GeomPointRaster")
+  f <- tempfile(fileext = ".png"); ragg::agg_png(f, 600, 400)
+  expect_no_error(print(ggplot(d, aes(x, y)) + l2))
+  expect_no_error(print(ggplot(d, aes(x, y)) + lp))
+  dev.off()
+  ggfast:::compat_reset()
+})
+
+test_that("build-time fallback when an internal accessor breaks", {
+  ggfast:::compat_reset()
+  invisible(ggfast:::compat_ok())
+  local_mocked_bindings(compat_get_scale = function(plot, aes) {
+    ggfast:::compat_abort("simulated: get_scales missing")
+  })
+  d <- walk()
+  p <- ggplot(d, aes(x, y)) + geom_line_fast(n_bins = 100)
+  expect_warning(ld <- layer_data(p), "unreduced")
+  expect_identical(ld, layer_data(ggplot(d, aes(x, y)) + geom_line()))  # correct, just slow
+  expect_no_warning(ld2 <- layer_data(p))                               # idempotent
+  expect_identical(ld2, ld)
+  pp <- ggplot(d, aes(x, y)) + geom_point_fast()
+  expect_no_warning(g1 <- layer_grob(pp)[[1]])
+  expect_s3_class(g1, "ggfast_density_raster")
+  expect_no_warning(g2 <- layer_grob(pp)[[1]])
+  expect_s3_class(g2, "ggfast_density_raster")
+  f <- tempfile(fileext = ".png"); ragg::agg_png(f, 600, 400)
+  expect_no_error(print(pp)); dev.off()
+  ggfast:::compat_reset()
+})

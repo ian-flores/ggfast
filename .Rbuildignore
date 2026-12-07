@@ -1,0 +1,17 @@
+^src/\.cargo$
+^src/vendor$
+^src/rust/vendor$
+^src/rust/target$
+^src/Makevars$
+^src/Makevars\.win$
+^bench$
+^\.github$
+^_pkgdown\.yml$
+^docs$
+^pkgdown$
+^.*\.Rproj$
+^\.Rproj\.user$
+^README\.Rmd$
+^tests/testthat/_problems$
+^tests/testthat/Rplots\.pdf$
+^tests/testthat/testthat-problems\.rds$

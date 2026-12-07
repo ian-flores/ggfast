@@ -1,0 +1,13 @@
+R pid 62723
+1796669969 free=34% rss_kb=500720 cur=[START gen_line 1796669967 ]
+1796669971 free=33% rss_kb=492928 cur=[START gen_line 1796669967 ]
+1796669973 free=35% rss_kb=1015104 cur=[START gen_line 1796669967 ]
+1796669975 free=44% rss_kb=1600048 cur=[START j_line_fast_layer 1796669973 ]
+1796669977 free=44% rss_kb=1327136 cur=[START gen_scatter 1796669975 ]
+1796669979 free=40% rss_kb=1719216 cur=[START gen_scatter 1796669975 ]
+1796669981 free=33% rss_kb=962384 cur=[START gen_scatter 1796669975 ]
+1796669983 free=33% rss_kb=856944 cur=[START gen_scatter 1796669975 ]
+1796669985 free=34% rss_kb=733408 cur=[START gen_scatter 1796669975 ]
+1796669987 free=35% rss_kb=795952 cur=[START gen_scatter 1796669975 ]
+1796669989 free=39% rss_kb=1509344 cur=[START k_point_fast_layer 1796669989 ]
+1796669991 free=44% rss_kb=2141440 cur=[START k3_point_fast_colour 1796669990 ]

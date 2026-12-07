@@ -1,0 +1,26 @@
+test_that("thread cap: CRAN-style env signals give at most 2 threads", {
+  withr::local_options(ggfast.threads = NULL)
+  withr::local_envvar(OMP_THREAD_LIMIT = NA, "_R_CHECK_LIMIT_CORES_" = "TRUE")
+  expect_identical(ggfast:::default_threads(), 2L)
+  withr::local_envvar("_R_CHECK_LIMIT_CORES_" = "false")
+  expect_identical(ggfast:::default_threads(), 0L)
+  withr::local_envvar(OMP_THREAD_LIMIT = "2")
+  expect_identical(ggfast:::default_threads(), 2L)
+  withr::local_options(ggfast.threads = 3)
+  expect_identical(ggfast:::default_threads(), 3L)
+})
+
+test_that("ggfast_threads() sets the rayon pool size used by the kernels", {
+  old <- ggfast_threads()
+  on.exit(ggfast_threads(old), add = TRUE)
+  expect_identical(ggfast_threads(2), 2L)
+  expect_identical(ggfast:::pool_threads_raw(), 2L)
+  expect_identical(ggfast_threads(1), 1L)
+  expect_identical(ggfast:::pool_threads_raw(), 1L)
+  # results do not depend on the thread count
+  set.seed(1); x <- rnorm(3e6); y <- rnorm(3e6)
+  a <- bin2d(x, y, -4, 4, -4, 4, 300, 200, parallel = TRUE)
+  ggfast_threads(2)
+  expect_identical(bin2d(x, y, -4, 4, -4, 4, 300, 200, parallel = TRUE), a)
+  expect_identical(ggfast_threads(0), parallel::detectCores())
+})

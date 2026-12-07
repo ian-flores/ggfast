@@ -1,0 +1,1 @@
+visual guard 1e6 m=4: mad_all 0.712252, mad_ink 21.5192, any-channel 0.0099719

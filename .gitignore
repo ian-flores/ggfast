@@ -1,0 +1,27 @@
+# R / RStudio
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+.DS_Store
+
+# Build and check artefacts
+*.tar.gz
+*.Rcheck/
+docs/
+
+# Compiled code and Rust build output (configure/Makevars generated)
+*.o
+*.so
+*.dll
+src/Makevars
+src/Makevars.win
+src/.cargo/
+src/vendor/
+src/rust/vendor/
+src/rust/target/
+
+# testthat leftovers
+tests/testthat/_problems/
+tests/testthat/Rplots.pdf
+tests/testthat/testthat-problems.rds
