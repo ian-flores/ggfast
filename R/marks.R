@@ -490,20 +490,24 @@ mark_col_layer <- function(l, geom) {
 
 # The stock geoms the marks switch takes over, with their image-drawing
 # children for switched layers (no messages: a panel the image cannot draw
-# is drawn as the stock layer).
+# is drawn as the stock layer). The stock geoms are looked up in ggplot2
+# when a layer is added: the copies a built package holds are not
+# identical() to them.
 mark_auto_geoms <- list(
-  list(ggplot2::GeomSegment, mark_segment_geom(ggplot2::GeomSegment, NULL, NULL)),
-  list(ggplot2::GeomSpoke, mark_segment_geom(ggplot2::GeomSpoke, NULL, NULL)),
-  list(ggplot2::GeomRug, mark_rug_geom(NULL, NULL)),
-  list(ggplot2::GeomRect, mark_rect_geom(ggplot2::GeomRect, NULL, NULL)),
-  list(ggplot2::GeomTile, mark_rect_geom(ggplot2::GeomTile, NULL, NULL)),
-  list(ggplot2::GeomCol, mark_rect_geom(ggplot2::GeomCol, NULL, NULL)),
-  list(ggplot2::GeomBar, mark_rect_geom(ggplot2::GeomBar, NULL, NULL)))
+  GeomSegment = mark_segment_geom(ggplot2::GeomSegment, NULL, NULL),
+  GeomSpoke = mark_segment_geom(ggplot2::GeomSpoke, NULL, NULL),
+  GeomRug = mark_rug_geom(NULL, NULL),
+  GeomRect = mark_rect_geom(ggplot2::GeomRect, NULL, NULL),
+  GeomTile = mark_rect_geom(ggplot2::GeomTile, NULL, NULL),
+  GeomCol = mark_rect_geom(ggplot2::GeomCol, NULL, NULL),
+  GeomBar = mark_rect_geom(ggplot2::GeomBar, NULL, NULL))
 
 # The image geom for a plain layer's geom (stat identity), or NULL.
 mark_auto_geom <- function(l) {
   if (!identical(l$stat, ggplot2::StatIdentity)) return(NULL)
-  for (g in mark_auto_geoms) if (identical(l$geom, g[[1]])) return(g[[2]])
+  for (nm in names(mark_auto_geoms)) {
+    if (identical(l$geom, getExportedValue("ggplot2", nm))) return(mark_auto_geoms[[nm]])
+  }
   NULL
 }
 

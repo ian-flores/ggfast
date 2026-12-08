@@ -734,10 +734,10 @@ compat_marks_probe <- function() {
     g <- ggplot2::layer_grob(p)[[1]]
     g
   }
-  d <- data.frame(x = c(1, 2, 4, NA), y = c(1, 3, 2, 2), x2 = c(1.5, 3, 5, 2),
-                  y2 = c(2, 4, 2.5, 3), g = c("a", "b", "a", "b"))
+  d <- data.frame(x = c(1, 2, 4, NA), y = c(1, 3, 2, 2), bx = c(1.5, 3, 5, 2),
+                  by = c(2, 4, 2.5, 3), g = c("a", "b", "a", "b"))
   # rects
-  p <- ggplot2::ggplot(d[1:3, ], ggplot2::aes(xmin = x, xmax = x2, ymin = y, ymax = y2, fill = g))
+  p <- ggplot2::ggplot(d[1:3, ], ggplot2::aes(xmin = x, xmax = bx, ymin = y, ymax = by, fill = g))
   s <- grob1(p + ggplot2::geom_rect(alpha = 0.5))
   f <- grob1(p + geom_rect_fast(alpha = 0.5))$x
   if (!inherits(s, "rect") || !identical(s$just, c("left", "top"))) stop("geom_rect() grob")
@@ -747,7 +747,7 @@ compat_marks_probe <- function() {
   same_col(s$gp$fill, f, "rect fills")
   if (!all(is.na(s$gp$col))) stop("geom_rect() border")
   # segments (a missing x is removed with the stock warning)
-  p <- ggplot2::ggplot(d, ggplot2::aes(x, y, xend = x2, yend = y2, colour = g))
+  p <- ggplot2::ggplot(d, ggplot2::aes(x, y, xend = bx, yend = by, colour = g))
   s <- suppressWarnings(grob1(p + ggplot2::geom_segment(alpha = 0.5, linewidth = 2)))
   f <- suppressWarnings(grob1(p + geom_segment_fast(alpha = 0.5, linewidth = 2)))$x
   if (!inherits(s, "segments")) stop("geom_segment() grob")
