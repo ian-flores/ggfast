@@ -1,0 +1,25 @@
+# scatter features benchmark 20261207-194631 
+R R version 4.5.2 (2025-10-31) | ggplot2 4.0.5 | ggfast 0.1.0 | ragg 1.5.0 | threads 10 
+n = 1e+06, load average before: 6.14 5.09 4.77
+  colour_continuous  n=1e+06  fast  median    0.289 s  min    0.276  max    0.345  (3 runs)
+  colour_continuous  n=1e+06  stock median    4.393 s  min    4.376  max    4.505  (3 runs)
+  colour_continuous  n=1e+06  speedup 15x  same colourbar TRUE
+  alpha              n=1e+06  fast  median    0.182 s  min    0.176  max    0.182  (3 runs)
+  alpha              n=1e+06  stock median    4.127 s  min    4.088  max    4.155  (3 runs)
+  alpha              n=1e+06  speedup 23x  pixels: max diff 6, mean 0.596, within 3: 0.9211
+  size_alpha         n=1e+06  fast  median    0.181 s  min    0.176  max    0.183  (3 runs)
+  size_alpha         n=1e+06  stock median    6.568 s  min    6.252  max    6.599  (3 runs)
+  size_alpha         n=1e+06  speedup 36x  pixels: max diff 4, mean 0.500, within 3: 0.9992
+n = 1e+06, load average after: 4.70 4.86 4.70
+n = 1e+07, load average before: 4.70 4.86 4.70
+  colour_continuous  n=1e+07  fast  median    0.428 s  min    0.376  max    0.466  (3 runs)
+  colour_continuous  n=1e+07  stock median   43.820 s  min   43.820  max   43.820  (1 runs)
+  colour_continuous  n=1e+07  speedup 102x  same colourbar TRUE
+  alpha              n=1e+07  fast  median    0.478 s  min    0.460  max    0.599  (3 runs)
+  alpha              n=1e+07  stock median   40.394 s  min   40.394  max   40.394  (1 runs)
+  alpha              n=1e+07  speedup 85x  pixels: max diff 6, mean 0.994, within 3: 0.8161
+  size_alpha         n=1e+07  fast  median    0.553 s  min    0.539  max    0.613  (3 runs)
+  size_alpha         n=1e+07  stock median   61.998 s  min   61.998  max   61.998  (1 runs)
+  size_alpha         n=1e+07  speedup 112x  pixels: max diff 5, mean 0.684, within 3: 0.9993
+n = 1e+07, load average after: 3.43 4.45 4.57
+wrote bench/results/scatter_features_20261207-194631.csv 

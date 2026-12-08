@@ -156,7 +156,10 @@ test_that("decision table: points", {
   expect_true(swapped(base + geom_point() + coord_flip()))
   expect_true(swapped(base + geom_point() + facet_wrap(~k)))
   expect_false(swapped(ggplot(d[1:5000, ], aes(x, y)) + geom_point()))      # below threshold
-  expect_false(swapped(ggplot(d, aes(x, y, colour = z)) + geom_point()))    # continuous colour
+  expect_true(swapped(ggplot(d, aes(x, y, colour = z)) + geom_point()))     # continuous colour
+  expect_false(swapped(ggplot(d, aes(x, y, colour = z)) + geom_point(alpha = 0.5)))
+  expect_false(swapped(ggplot(d, aes(x, y, colour = as.Date("2020-01-01") + seq_along(z))) +
+                         geom_point()))                                     # date colour
   many <- transform(d, m = factor(seq_len(nrow(d)) %% 65))
   expect_false(swapped(ggplot(many, aes(x, y, colour = m)) + geom_point())) # > 64 levels
   for (a in c("size", "shape", "alpha", "stroke", "fill")) {
@@ -166,11 +169,22 @@ test_that("decision table: points", {
   expect_false(swapped(ggplot(d, aes(x, y, label = f)) + geom_point()))    # other aesthetic
   expect_false(swapped(ggplot(d, aes(k, y)) + geom_point()))               # discrete x
   expect_false(swapped(base + geom_point() + coord_polar()))
-  # not wrapped: set aesthetics, other positions and stats, other geoms
-  set <- list(size = 2, shape = 3, alpha = 0.5, stroke = 1, fill = "red", colour = "red")
-  for (a in names(set)) {
-    l <- do.call(geom_point, set[a])
-    expect_identical((base + l)@layers[[1]], l, label = paste("set", a))
+  # set size / alpha / stroke / shapes 16, 19, 20, "." (with a colour or a
+  # discrete colour mapping): switched
+  ok <- list(list(size = 2), list(alpha = 0.5), list(stroke = 1), list(shape = 16),
+             list(shape = "."), list(size = 3, alpha = 0.2, colour = "red"),
+             list(shape = "circle small", alpha = NA))
+  for (a in ok) {
+    expect_true(swapped(base + do.call(geom_point, a)), label = paste(names(a), collapse = " "))
+  }
+  expect_true(swapped(ggplot(d, aes(x, y, colour = k)) + geom_point(size = 2, alpha = 0.3)))
+  # not wrapped: other shapes, fill or colour alone, vectors, other
+  # positions and stats, other geoms
+  set <- list(list(shape = 3), list(shape = 21, alpha = 0.5), list(fill = "red"),
+              list(colour = "red"), list(size = -1), list(alpha = 2), list(size = 1:2 / 2))
+  for (a in set) {
+    l <- do.call(geom_point, a)
+    expect_identical((base + l)@layers[[1]], l, label = paste("set", names(a), collapse = " "))
   }
   for (l in list(geom_jitter(), geom_point(position = "jitter"), geom_count(),
                  geom_point(stat = "unique"), geom_point_fast(), geom_point_raster())) {
@@ -222,6 +236,23 @@ test_that("an enabled geom_point() draws the same pixels as geom_point_fast()", 
   local_enabled(point_rows = 1e4)
   expect_identical(png_bytes(ggplot(d, aes(x, y)) + geom_point()), explicit)
   expect_identical(png_bytes(ggplot(d, aes(x, y, colour = k)) + geom_point()), explicit_col)
+})
+
+test_that("an enabled geom_point() with a continuous colour or set alpha draws as the fast layer", {
+  d <- cloud_data()
+  pz <- function(l) ggplot(d, aes(x, y, colour = z)) + l
+  pa <- function(l) ggplot(d, aes(x, y, colour = k)) + l
+  explicit_z <- png_bytes(pz(geom_point_fast()))
+  explicit_a <- png_bytes(pa(geom_point_fast(size = 2, alpha = 0.3)))
+  stock_a <- png_bytes(pa(geom_point(size = 2, alpha = 0.3)))
+  local_enabled(point_rows = 1e4)
+  expect_identical(png_bytes(pz(geom_point())), explicit_z)
+  expect_identical(png_bytes(pa(geom_point(size = 2, alpha = 0.3))), explicit_a)
+  expect_false(identical(explicit_a, stock_a))  # rounding differs from ragg's
+  # not switched: drawn by ggplot2 exactly
+  stock_21 <- png_bytes(pa(geom_point(shape = 21, alpha = 0.3)))
+  ggfast_disable()
+  expect_identical(png_bytes(pa(geom_point(shape = 21, alpha = 0.3))), stock_21)
 })
 
 test_that("facets and groups match the explicit fast layers", {

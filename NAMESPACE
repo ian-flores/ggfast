@@ -2,6 +2,7 @@
 
 S3method(makeContent,ggfast_density_raster)
 S3method(makeContent,ggfast_fast_raster)
+S3method(makeContent,ggfast_point_draw)
 S3method(makeContent,ggfast_probe)
 export(GeomPointFast)
 export(GeomPointRaster)

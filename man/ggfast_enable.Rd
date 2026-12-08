@@ -78,9 +78,11 @@ that \code{geom_area()} keeps its defaults \code{stat_align()} and
 \code{position_stack()} (or uses \code{position_identity()});
 \item the positions are continuous and the coord is linear
 (\code{coord_cartesian()}, \code{coord_flip()}, \code{coord_fixed()});
-\item for points, nothing is set (as in \code{geom_point(size = 2)}) and the only
-mapped aesthetics are x, y, \code{group} and a discrete \code{colour} with at
-most 64 levels;
+\item for points, the only mapped aesthetics are x, y, \code{group} and \code{colour}
+(discrete with at most 64 levels, or numeric), and either nothing is
+set, or \code{size}, \code{alpha}, \code{shape} (16, 19, 20 or \code{"."}) or \code{stroke} is
+set, optionally with a constant \code{colour} (a numeric \code{colour} only when
+nothing is set; \code{geom_point(colour = "red")} alone is not switched);
 \item for binned layers, the geom and stat are those of \code{geom_histogram()},
 \code{geom_bin_2d()} or \code{geom_hex()}, or of \code{stat_bin()}, \code{stat_bin_2d()} or
 \code{stat_bin_hex()} with their default geoms (any position, coord and
@@ -100,8 +102,13 @@ Everything else is left alone.
 The switches change the picture by different amounts. The line-family
 swaps keep every bucket's extremes (paths: every point within 0.35 px),
 so the drawing looks nearly the same (see the "Not pixel-identical"
-sections of each layer). The point swap draws counts per pixel instead
-of points: one raster per panel with a "count" legend. The binned swaps
+sections of each layer). The point swap depends on the layer: with
+nothing set it draws counts per pixel instead of points (one raster per
+panel with a "count" legend); with a numeric colour, the mean colour
+value per pixel through the plot's colour scale (same colourbar); with
+size, alpha, shape or stroke set, the points themselves as ragg draws
+them (within a few levels of 255 per pixel, see \code{\link[=geom_point_fast]{geom_point_fast()}}).
+The binned swaps
 draw the same bars, tiles and hexagons as ggplot2 (see the "Same output"
 sections of each layer). Turn any family off with its argument, e.g.
 \code{points = FALSE}.
@@ -170,9 +177,13 @@ ggplot(walk, aes(x, abs(y))) +
 ggplot(walk, aes(y)) +
   geom_histogram(bins = 40)
 
-# Not plain (size is set): drawn by geom_point()
+# Alpha set: drawn by geom_point_fast(), the points themselves
+ggplot(walk, aes(x, y)) +
+  geom_point(alpha = 0.1)
+
+# Not plain (shape 21 is not drawn by the fast layer): drawn by geom_point()
 ggplot(walk[1:2000, ], aes(x, y)) +
-  geom_point(size = 0.5)
+  geom_point(shape = 21)
 
 ggfast_disable()
 \dontshow{ggplot2::theme_set(.old_theme)}

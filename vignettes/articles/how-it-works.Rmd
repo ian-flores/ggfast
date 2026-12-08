@@ -176,9 +176,61 @@ in linear light so that two colours do not average to a muddy dark
 count sets its opacity through an `alpha` scale, which gives the second,
 `count`, legend.
 
-A point becomes one unit of a count, so it no longer has a size, a shape
-or its own transparency. Those mappings, and continuous colour, are
-ignored with a warning.
+## Scatter plots: a continuous colour
+
+With `colour` mapped to a numeric variable there is nothing to count: the
+picture should show the variable. The layer keeps the transformed
+positions and colour values of the build, and gives ggplot2 the rows
+holding the x and y extremes and the smallest and largest colour value,
+so the colour scale trains on the same range as with `geom_point()` and
+draws the same colourbar. When the panel is drawn, the layer reads the
+panel's position on the device, puts a grid of one cell per device pixel
+over it and, in Rust, takes per cell the mean (or minimum, maximum, or
+the value of the last row, `colour_fun`) of the colour values of the
+points in it. Those summaries go through the plot's own colour scale,
+the object ggplot2 trained during the build, so limits, `oob`,
+transformations, binned scales and `na.value` act as they do on
+`geom_point()`'s points.
+
+Two choices decide the picture. The summary is taken in the scale's
+transformed space, where ggplot2 does its own computing: on a log10 scale
+the mean colour is that of the geometric mean. Missing values (and values
+the scale's `oob` censors) do not enter the summary; a pixel holding only
+missing values gets `na.value`. And a point counts in one pixel only,
+while `geom_point()` draws a disc a few pixels across: the image is that
+of `geom_point(shape = ".")`, which `colour_fun = "last"` reproduces pixel
+for pixel at 72 dpi.
+
+## Scatter plots: points with size and alpha
+
+With `size`, `alpha`, `shape` or `stroke` set, the layer draws the points
+themselves, again into one image per panel with one cell per device pixel
+and again when the panel is drawn, so the cells are the device's pixels.
+It draws each point as ragg does. ragg draws a circle as a polygon, with 4
+to 64 vertices depending on the radius, fills it, then strokes its outline
+with round joins, compositing fill and stroke separately; the stroke is
+why translucent points have a slightly darker rim. The layer computes the
+exact area of the filled polygon and of the stroke inside each pixel, for
+32 by 32 positions of the centre within a pixel (16 by 16 for points over
+24 px in radius), and stamps those tables for every point.
+
+Points are composited in data order with source-over, in floating point.
+For one colour that is the closed form `1 - prod(1 - alpha * coverage)`,
+which for `n` points fully covering a pixel is `1 - (1 - alpha)^n`. For
+several colours the order is kept too, by drawing horizontal bands of the
+image in parallel, each band going through its points in data order. ragg
+instead rounds every pixel to 8 bits after each point, which makes dense
+translucent regions stop short of their exact value (200 points with
+`alpha = 0.01` reach 213 of 255 levels of ink in ragg, 231 here, exactly
+231.1 in theory). Apart from that and anti-aliased edges, the two agree:
+no pixel inside the panel differs by more than 14 levels in the tests,
+and the total ink of isolated points by at most 0.11 percent. Pixels on
+the panel's edge can differ more, because ragg clips each point there
+separately and the image only once.
+
+Mapped sizes, alphas and shapes are drawn by `geom_point()` itself: every
+point would need its own footprint, and an alpha scale would have to be
+evaluated for every row.
 
 ## Measuring the panel
 
@@ -288,8 +340,12 @@ small inputs one thread is faster; see the
 * **Stacked areas** are reduced only when the groups share their x values
   and have one sign; other stacks, and `position_fill()`, are drawn in
   full.
-* **Scatter aesthetics.** Only x, y and a discrete colour with up to 64
-  levels are used.
+* **Scatter aesthetics.** The count image uses x, y and a discrete colour
+  with up to 64 levels; a numeric colour gives a per-pixel summary; set
+  `size`, `alpha`, `shape` (16, 19, 20, `"."`) and `stroke` give the
+  points themselves. Mapped `size`, `alpha`, `shape`, `stroke` or `fill`,
+  other shapes, and a numeric colour with a set `size` or `alpha` are
+  drawn by `geom_point()` itself, with a message.
 * **Binned layers and weights.** Sums of non-integer weights are added in
   a different order than in ggplot2 (which adds in extended precision on
   x86), so they can differ in the last digits. Counts and integer weights

@@ -2428,8 +2428,802 @@ fn hexbin_raw(
     list!(n = cnt, s = sum).into_robj()
 }
 
+// ---------------------------------------------------------------------------
+// Scatter drawing at device resolution (geom_point_fast(): continuous
+// colour, and constant size / alpha / shape / stroke). Both kernels work in
+// raster-local device pixels: u to the right, v down, pixel (c, r) covering
+// [c, c + 1] x [r, r + 1].
+// ---------------------------------------------------------------------------
+
+const NO_CELL: u32 = u32::MAX;
+
+/// Affine map from transformed data (x, y) to raster-local device pixels,
+/// plus the panel edges in the same coordinates (infinite positions are put
+/// on the panel edge, as ggplot2 squishes them).
+#[derive(Clone, Copy)]
+struct DevMap {
+    c0: f64,
+    cx: f64,
+    cy: f64,
+    d0: f64,
+    dx: f64,
+    dy: f64,
+    el: f64,
+    er: f64,
+    et: f64,
+    eb: f64,
+}
+
+#[inline(always)]
+fn lin(c0: f64, cx: f64, cy: f64, x: f64, y: f64) -> f64 {
+    // skip zero terms so that an infinite coordinate does not give 0 * Inf
+    let mut s = c0;
+    if cx != 0.0 {
+        s += cx * x;
+    }
+    if cy != 0.0 {
+        s += cy * y;
+    }
+    s
+}
+
+#[inline(always)]
+fn to_edge(u: f64, lo: f64, hi: f64) -> Option<f64> {
+    if u.is_nan() {
+        None
+    } else if u == f64::INFINITY {
+        Some(hi)
+    } else if u == f64::NEG_INFINITY {
+        Some(lo)
+    } else {
+        Some(u)
+    }
+}
+
+impl DevMap {
+    fn from_slice(a: &[f64]) -> DevMap {
+        if a.len() != 10 {
+            throw_r_error("device map needs 10 values");
+        }
+        DevMap {
+            c0: a[0],
+            cx: a[1],
+            cy: a[2],
+            d0: a[3],
+            dx: a[4],
+            dy: a[5],
+            el: a[6].min(a[7]),
+            er: a[6].max(a[7]),
+            et: a[8].min(a[9]),
+            eb: a[8].max(a[9]),
+        }
+    }
+    #[inline(always)]
+    fn map(&self, x: f64, y: f64) -> Option<(f64, f64)> {
+        if x.is_nan() || y.is_nan() {
+            return None;
+        }
+        let u = to_edge(lin(self.c0, self.cx, self.cy, x, y), self.el, self.er)?;
+        let v = to_edge(lin(self.d0, self.dx, self.dy, x, y), self.et, self.eb)?;
+        Some((u, v))
+    }
+}
+
+#[inline(always)]
+fn in_panel(panel: &[i32], which: i32, i: usize) -> bool {
+    panel.is_empty() || panel[i] == which
+}
+
+/// Per device pixel summary of z over the points whose position falls in
+/// the pixel (one panel: rows with panel == which_panel, or all rows when
+/// panel is empty). map: 10 values (see DevMap). fun: 0 mean, 1 min, 2 max
+/// (over finite z), 3 last (z of the last row in data order; with
+/// skip_missing only rows with finite z count). A pixel with points but no
+/// finite z gets the z of its last such row (NA, NaN or +-Inf), so the
+/// colour scale maps it as ggplot2 maps that value. Returns
+/// list(value = w * h doubles, count = w * h ints), row-major, top row first.
+/// Rows are accumulated in data order on one thread (the per-row pixel
+/// lookup runs in parallel), so sums do not depend on the thread count.
+/// @noRd
+#[extendr]
+fn bin_value_raw(
+    x: &[f64],
+    y: &[f64],
+    panel: &[i32],
+    which_panel: i32,
+    z: &[f64],
+    map: &[f64],
+    w: i32,
+    h: i32,
+    fun: i32,
+    skip_missing: bool,
+    parallel: bool,
+) -> Robj {
+    let n = x.len();
+    if y.len() != n || z.len() != n || (!panel.is_empty() && panel.len() != n) {
+        throw_r_error("length mismatch");
+    }
+    if !(0..=3).contains(&fun) {
+        throw_r_error("fun must be 0 to 3");
+    }
+    let dm = DevMap::from_slice(map);
+    let (w, h) = (w.max(0) as usize, h.max(0) as usize);
+    let nc = w * h;
+    if nc as u64 >= NO_CELL as u64 {
+        throw_r_error("raster too large");
+    }
+    let cell_of = |i: usize| -> u32 {
+        if !in_panel(panel, which_panel, i) {
+            return NO_CELL;
+        }
+        match dm.map(x[i], y[i]) {
+            Some((u, v)) => {
+                let (fu, fv) = (u.floor(), v.floor());
+                // a point exactly on the far edge (an infinite position on
+                // an integer panel edge) belongs to the last pixel
+                let cu = if fu == w as f64 && u == fu {
+                    fu - 1.0
+                } else {
+                    fu
+                };
+                let cv = if fv == h as f64 && v == fv {
+                    fv - 1.0
+                } else {
+                    fv
+                };
+                if cu < 0.0 || cv < 0.0 || cu >= w as f64 || cv >= h as f64 {
+                    NO_CELL
+                } else {
+                    (cv as usize * w + cu as usize) as u32
+                }
+            }
+            None => NO_CELL,
+        }
+    };
+    let cells: Vec<u32> = if parallel && n > (1 << 18) {
+        with_pool(|| (0..n).into_par_iter().map(cell_of).collect())
+    } else {
+        (0..n).map(cell_of).collect()
+    };
+    let mut cnt = vec![0i32; nc];
+    let mut nfin = vec![0i32; nc];
+    let init = match fun {
+        1 => f64::INFINITY,
+        2 => f64::NEG_INFINITY,
+        _ => 0.0,
+    };
+    let mut acc = vec![init; nc];
+    let mut last = vec![NO_CELL; nc];
+    let mut last_miss = vec![NO_CELL; nc];
+    for (i, &c) in cells.iter().enumerate() {
+        if c == NO_CELL {
+            continue;
+        }
+        let c = c as usize;
+        cnt[c] += 1;
+        let zi = z[i];
+        if zi.is_finite() {
+            nfin[c] += 1;
+            match fun {
+                0 => acc[c] += zi,
+                1 => {
+                    if zi < acc[c] {
+                        acc[c] = zi
+                    }
+                }
+                2 => {
+                    if zi > acc[c] {
+                        acc[c] = zi
+                    }
+                }
+                _ => last[c] = i as u32,
+            }
+        } else {
+            last_miss[c] = i as u32;
+            if fun == 3 && !skip_missing {
+                last[c] = i as u32;
+            }
+        }
+    }
+    // R's NA_real_: a NaN with payload 1954 in the low word
+    let na = f64::from_bits(0x7FF0_0000_0000_07A2);
+    let value: Vec<f64> = (0..nc)
+        .map(|c| {
+            if cnt[c] == 0 {
+                return na;
+            }
+            if fun == 3 {
+                return if last[c] != NO_CELL {
+                    z[last[c] as usize]
+                } else {
+                    na
+                };
+            }
+            if nfin[c] > 0 {
+                if fun == 0 {
+                    acc[c] / nfin[c] as f64
+                } else {
+                    acc[c]
+                }
+            } else if last_miss[c] != NO_CELL {
+                z[last_miss[c] as usize]
+            } else {
+                na
+            }
+        })
+        .collect();
+    list!(value = value, count = cnt).into_robj()
+}
+
+/// Area of the polygon (vertices in order) inside the unit pixel
+/// [px, px + 1] x [py, py + 1] (Sutherland-Hodgman clip, then shoelace).
+fn poly_pixel_area(poly: &[(f64, f64)], px: f64, py: f64, buf: &mut [Vec<(f64, f64)>; 2]) -> f64 {
+    let clips: [(usize, f64, bool); 4] = [
+        (0, px, true),
+        (0, px + 1.0, false),
+        (1, py, true),
+        (1, py + 1.0, false),
+    ];
+    buf[0].clear();
+    buf[0].extend_from_slice(poly);
+    for &(axis, lim, keep_above) in clips.iter() {
+        let (src, dst) = {
+            let (a, b) = buf.split_at_mut(1);
+            (&a[0], &mut b[0])
+        };
+        dst.clear();
+        let m = src.len();
+        if m == 0 {
+            break;
+        }
+        let inside = |p: (f64, f64)| {
+            let c = if axis == 0 { p.0 } else { p.1 };
+            if keep_above {
+                c >= lim
+            } else {
+                c <= lim
+            }
+        };
+        for k in 0..m {
+            let cur = src[k];
+            let prev = src[(k + m - 1) % m];
+            let (ci, pi) = (inside(cur), inside(prev));
+            if ci != pi {
+                let (a0, a1) = if axis == 0 {
+                    (prev.0, cur.0)
+                } else {
+                    (prev.1, cur.1)
+                };
+                let t = (lim - a0) / (a1 - a0);
+                dst.push((prev.0 + t * (cur.0 - prev.0), prev.1 + t * (cur.1 - prev.1)));
+            }
+            if ci {
+                dst.push(cur);
+            }
+        }
+        buf.swap(0, 1);
+    }
+    let p = &buf[0];
+    let m = p.len();
+    if m < 3 {
+        return 0.0;
+    }
+    let mut s = 0.0;
+    for k in 0..m {
+        let (a, b) = (p[k], p[(k + 1) % m]);
+        s += a.0 * b.1 - b.0 * a.1;
+    }
+    (s * 0.5).abs()
+}
+
+/// Number of vertices ragg (1.5) uses for a circle of radius r device
+/// pixels (AggDevice::drawCircle), and the radius after its clamp.
+fn ragg_circle(r: f64) -> (f64, usize) {
+    if r < 1.0 {
+        (r.max(0.5), 4)
+    } else if r < 2.5 {
+        (r, 8)
+    } else if r < 5.0 {
+        (r, 16)
+    } else if r < 10.0 {
+        (r, 32)
+    } else if r < 20.0 {
+        (r, 64)
+    } else {
+        // agg::ellipse::calc_num_steps() with approximation scale 1
+        let da = (r / (r + 0.125)).acos() * 2.0;
+        (
+            r,
+            ((2.0 * std::f64::consts::PI / da).round() as usize).max(3),
+        )
+    }
+}
+
+fn regular_polygon(cx: f64, cy: f64, r: f64, n: usize) -> Vec<(f64, f64)> {
+    (0..n)
+        .map(|k| {
+            let a = k as f64 / n as f64 * 2.0 * std::f64::consts::PI;
+            (cx + a.cos() * r, cy + a.sin() * r)
+        })
+        .collect()
+}
+
+/// Outline of the polygon offset outwards by d with round joins drawn the
+/// way agg::math_stroke::calc_arc() does (approximation scale 1).
+fn offset_round(poly: &[(f64, f64)], d: f64) -> Vec<(f64, f64)> {
+    let m = poly.len();
+    let mut out = Vec::new();
+    let da = (d / (d + 0.125)).acos() * 2.0;
+    for k in 0..m {
+        let prev = poly[(k + m - 1) % m];
+        let cur = poly[k];
+        let next = poly[(k + 1) % m];
+        // outward normals of the edges into and out of this vertex (the
+        // polygon is counter-clockwise in (u, v) with v down = clockwise on
+        // screen; the normal sign is chosen to point away from the centre)
+        let n1 = edge_normal(prev, cur);
+        let n2 = edge_normal(cur, next);
+        let a1 = n1.1.atan2(n1.0);
+        let mut a2 = n2.1.atan2(n2.0);
+        if a2 < a1 {
+            a2 += 2.0 * std::f64::consts::PI;
+        }
+        let steps = ((a2 - a1) / da) as usize;
+        let step = (a2 - a1) / (steps + 1) as f64;
+        out.push((cur.0 + n1.0 * d, cur.1 + n1.1 * d));
+        for s in 1..=steps {
+            let a = a1 + step * s as f64;
+            out.push((cur.0 + a.cos() * d, cur.1 + a.sin() * d));
+        }
+        out.push((cur.0 + n2.0 * d, cur.1 + n2.1 * d));
+    }
+    out
+}
+
+fn edge_normal(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+    let (ex, ey) = (b.0 - a.0, b.1 - a.1);
+    let len = (ex * ex + ey * ey).sqrt();
+    // vertices run with increasing angle (counter-clockwise in a y-up
+    // frame); (ey, -ex) points outwards then
+    (ey / len, -ex / len)
+}
+
+/// Per-pixel coverage tables of one point footprint for q x q sub-pixel
+/// positions of the centre: fill (cf) and stroke (cs) area fractions for
+/// the (2k + 1)^2 pixels around the pixel holding the centre.
+struct Footprint {
+    k: i64,
+    q: usize,
+    cf: Vec<f32>,
+    cs: Vec<f32>,
+}
+
+impl Footprint {
+    fn side(&self) -> usize {
+        (2 * self.k + 1) as usize
+    }
+}
+
+fn circle_footprint(r_in: f64, lw: f64, parallel: bool) -> Footprint {
+    let (r, nv) = ragg_circle(r_in);
+    let d = if lw > 0.0 { lw / 2.0 } else { 0.0 };
+    let reach = r + d;
+    let k = (reach.ceil() as i64) + 1;
+    let side = (2 * k + 1) as usize;
+    // sub-pixel positions per axis: centre error at most 1 / (2q) px
+    let q = if k <= 24 {
+        32
+    } else if k <= 48 {
+        16
+    } else {
+        8
+    };
+    let cosn = (std::f64::consts::PI / nv as f64).cos();
+    let apothem = r * cosn;
+    let a_in = apothem - d;
+    let one_phase = |ph: usize| -> (Vec<f32>, Vec<f32>) {
+        let (qu, qv) = (ph % q, ph / q);
+        let cx = (qu as f64 + 0.5) / q as f64;
+        let cy = (qv as f64 + 0.5) / q as f64;
+        let fill = regular_polygon(cx, cy, r, nv);
+        let outer = if d > 0.0 {
+            offset_round(&fill, d)
+        } else {
+            Vec::new()
+        };
+        let inner = if d > 0.0 && a_in > 0.0 {
+            regular_polygon(cx, cy, a_in / cosn, nv)
+        } else {
+            Vec::new()
+        };
+        let mut buf: [Vec<(f64, f64)>; 2] = [Vec::new(), Vec::new()];
+        let mut cf = vec![0f32; side * side];
+        let mut cs = vec![0f32; side * side];
+        for j in 0..side {
+            for i in 0..side {
+                let px = i as f64 - k as f64;
+                let py = j as f64 - k as f64;
+                // nearest and farthest distance from the centre to the pixel
+                let nx = (cx.clamp(px, px + 1.0) - cx).abs();
+                let ny = (cy.clamp(py, py + 1.0) - cy).abs();
+                let near = (nx * nx + ny * ny).sqrt();
+                let fx = (cx - px).abs().max((cx - px - 1.0).abs());
+                let fy = (cy - py).abs().max((cy - py - 1.0).abs());
+                let far = (fx * fx + fy * fy).sqrt();
+                let area = |poly: &Vec<(f64, f64)>,
+                            rin: f64,
+                            rout: f64,
+                            b: &mut [Vec<(f64, f64)>; 2]|
+                 -> f64 {
+                    if poly.is_empty() || near >= rout {
+                        0.0
+                    } else if far <= rin {
+                        1.0
+                    } else {
+                        poly_pixel_area(poly, px, py, b)
+                    }
+                };
+                let f = area(&fill, apothem, r, &mut buf);
+                cf[j * side + i] = f as f32;
+                if d > 0.0 {
+                    let o = area(&outer, apothem + d, r + d, &mut buf);
+                    let inn = if inner.is_empty() {
+                        0.0
+                    } else {
+                        area(&inner, a_in, a_in / cosn, &mut buf)
+                    };
+                    cs[j * side + i] = (o - inn).clamp(0.0, 1.0) as f32;
+                }
+            }
+        }
+        (cf, cs)
+    };
+    let phases: Vec<(Vec<f32>, Vec<f32>)> = if parallel {
+        with_pool(|| (0..q * q).into_par_iter().map(one_phase).collect())
+    } else {
+        (0..q * q).map(one_phase).collect()
+    };
+    let mut cf = Vec::with_capacity(q * q * side * side);
+    let mut cs = Vec::with_capacity(q * q * side * side);
+    for (a, b) in phases {
+        cf.extend_from_slice(&a);
+        cs.extend_from_slice(&b);
+    }
+    Footprint { k, q, cf, cs }
+}
+
+/// Coverage tables of one footprint, for tests: list(k, q, cf, cs) with the
+/// tables for phase (qu, qv) at offset (qv * q + qu) * side^2, row-major.
+/// @noRd
+#[extendr]
+fn point_footprint_raw(r: f64, lw: f64) -> Robj {
+    let fp = circle_footprint(r, lw, false);
+    let cf: Vec<f64> = fp.cf.iter().map(|&v| v as f64).collect();
+    let cs: Vec<f64> = fp.cs.iter().map(|&v| v as f64).collect();
+    list!(k = fp.k as i32, q = fp.q as i32, cf = cf, cs = cs).into_robj()
+}
+
+#[inline(always)]
+fn level_of(code: &[i32], cmin: i32, lut: &[i32], na_level: i32, i: usize) -> i32 {
+    if code.is_empty() {
+        return 1;
+    }
+    let c = code[i];
+    if c == i32::MIN {
+        na_level
+    } else {
+        let k = c as i64 - cmin as i64;
+        if k < 0 || k as usize >= lut.len() {
+            0
+        } else {
+            lut[k as usize]
+        }
+    }
+}
+
+/// Draws the points of one panel as ragg draws them and returns the
+/// row-major nativeRaster (w x h ints, top row first, straight alpha).
+/// shape: 0 = circle of radius r device pixels (ragg's polygon) filled and,
+/// when lw > 0, stroked with width lw (two passes, each composited, as
+/// ragg does); 1 = rectangle "." of half-size dot_half snapped to whole
+/// pixels (ragg's snap_rect). Colour per row: level from code / cmin / lut /
+/// na_level (as bin2d_levels_var_raw; empty code = level 1); rgba: 4 values
+/// 0-1 per level (straight colour, alpha). Points are composited with
+/// source-over in data order per pixel, in floating point (ragg rounds to
+/// 8 bits after every point). origin: device pixel of the raster's top-left
+/// corner (for the snapping of "."). Rows are split into bands drawn in
+/// parallel; each band draws its points in data order.
+/// @noRd
+#[extendr]
+fn stamp_points_raw(
+    x: &[f64],
+    y: &[f64],
+    panel: &[i32],
+    which_panel: i32,
+    code: &[i32],
+    cmin: i32,
+    lut: &[i32],
+    na_level: i32,
+    rgba: &[f64],
+    map: &[f64],
+    w: i32,
+    h: i32,
+    origin: &[f64],
+    shape: i32,
+    r: f64,
+    lw: f64,
+    dot_half: f64,
+    parallel: bool,
+) -> Robj {
+    let n = x.len();
+    if y.len() != n
+        || (!panel.is_empty() && panel.len() != n)
+        || (!code.is_empty() && code.len() != n)
+    {
+        throw_r_error("length mismatch");
+    }
+    let nl = rgba.len() / 4;
+    if nl == 0 || rgba.len() != 4 * nl || origin.len() != 2 {
+        throw_r_error("bad colours or origin");
+    }
+    let dm = DevMap::from_slice(map);
+    let (w, h) = (w.max(0) as usize, h.max(0) as usize);
+    let single = nl == 1;
+    let ch = if single { 1 } else { 4 };
+    let mut buf = vec![0f32; w * h * ch];
+    if w == 0 || h == 0 {
+        return Vec::<i32>::new().into_robj();
+    }
+    let fp = if shape == 0 {
+        Some(circle_footprint(r, lw, parallel))
+    } else {
+        None
+    };
+    let reach: i64 = match &fp {
+        Some(f) => f.k,
+        None => dot_half.ceil() as i64 + 1,
+    };
+    let use_par = parallel && n > (1 << 14);
+    let nthreads = if use_par {
+        with_pool(rayon::current_num_threads).max(1)
+    } else {
+        1
+    };
+    let nbands = (nthreads * 4).min(h).max(1);
+    let band_rows = h.div_ceil(nbands);
+    let nbands = h.div_ceil(band_rows);
+    // bucket the rows of this panel by the bands their footprint touches,
+    // keeping data order within each band
+    let bucket = |lo: usize, hi: usize| -> Vec<Vec<u32>> {
+        let mut b: Vec<Vec<u32>> = vec![Vec::new(); nbands];
+        for i in lo..hi {
+            if !in_panel(panel, which_panel, i) {
+                continue;
+            }
+            if let Some((u, v)) = dm.map(x[i], y[i]) {
+                let (iu, iv) = (u.floor() as i64, v.floor() as i64);
+                if iu + reach < 0
+                    || iu - reach >= w as i64
+                    || iv + reach < 0
+                    || iv - reach >= h as i64
+                {
+                    continue;
+                }
+                let r0 = (iv - reach).max(0) as usize / band_rows;
+                let r1 = ((iv + reach).min(h as i64 - 1)) as usize / band_rows;
+                for bb in b.iter_mut().take(r1 + 1).skip(r0) {
+                    bb.push(i as u32);
+                }
+            }
+        }
+        b
+    };
+    let lists: Vec<Vec<u32>> = if use_par {
+        let chunk = n.div_ceil(nthreads * 4).max(1 << 14);
+        let starts: Vec<usize> = (0..n).step_by(chunk).collect();
+        let parts: Vec<Vec<Vec<u32>>> = with_pool(|| {
+            starts
+                .par_iter()
+                .map(|&s| bucket(s, (s + chunk).min(n)))
+                .collect()
+        });
+        (0..nbands)
+            .map(|bi| {
+                let mut v = Vec::with_capacity(parts.iter().map(|p| p[bi].len()).sum());
+                for p in parts.iter() {
+                    v.extend_from_slice(&p[bi]);
+                }
+                v
+            })
+            .collect()
+    } else {
+        bucket(0, n)
+    };
+    let cols: Vec<[f32; 4]> = (0..nl)
+        .map(|l| {
+            [
+                rgba[4 * l] as f32,
+                rgba[4 * l + 1] as f32,
+                rgba[4 * l + 2] as f32,
+                rgba[4 * l + 3] as f32,
+            ]
+        })
+        .collect();
+    let (ox, oy) = (origin[0], origin[1]);
+    let draw_band = |bi: usize, rows: &mut [f32]| {
+        let row0 = (bi * band_rows) as i64;
+        let nrows = (rows.len() / (w * ch)) as i64;
+        let row1 = row0 + nrows; // exclusive
+        let mut blend = |pix: usize, o: f32, c: &[f32; 4]| {
+            if o <= 0.0 {
+                return;
+            }
+            if single {
+                let a = &mut rows[pix];
+                *a += o * (1.0 - *a);
+            } else {
+                let p = &mut rows[4 * pix..4 * pix + 4];
+                let t = 1.0 - o;
+                p[0] = p[0] * t + c[0] * o;
+                p[1] = p[1] * t + c[1] * o;
+                p[2] = p[2] * t + c[2] * o;
+                p[3] = p[3] * t + o;
+            }
+        };
+        for &iu32 in lists[bi].iter() {
+            let i = iu32 as usize;
+            let lv = level_of(code, cmin, lut, na_level, i);
+            if lv < 1 || lv as usize > nl {
+                continue;
+            }
+            let c = &cols[lv as usize - 1];
+            let a = c[3];
+            if a <= 0.0 {
+                continue;
+            }
+            let (u, v) = match dm.map(x[i], y[i]) {
+                Some(p) => p,
+                None => continue,
+            };
+            match &fp {
+                Some(f) => {
+                    let (iu, iv) = (u.floor(), v.floor());
+                    let q = f.q;
+                    let qu = (((u - iu) * q as f64) as usize).min(q - 1);
+                    let qv = (((v - iv) * q as f64) as usize).min(q - 1);
+                    let side = f.side();
+                    let base = (qv * q + qu) * side * side;
+                    let (iu, iv) = (iu as i64, iv as i64);
+                    let j0 = (iv - f.k).max(row0);
+                    let j1 = (iv + f.k).min(row1 - 1);
+                    let i0 = (iu - f.k).max(0);
+                    let i1 = (iu + f.k).min(w as i64 - 1);
+                    if j0 > j1 || i0 > i1 {
+                        continue;
+                    }
+                    for jj in j0..=j1 {
+                        let krow = base + ((jj - iv + f.k) as usize) * side;
+                        let prow = ((jj - row0) as usize) * w;
+                        for ii in i0..=i1 {
+                            let kk = krow + (ii - iu + f.k) as usize;
+                            let (cf, cs) = (f.cf[kk], f.cs[kk]);
+                            if cf == 0.0 && cs == 0.0 {
+                                continue;
+                            }
+                            // fill pass then stroke pass, same colour
+                            let o = 1.0 - (1.0 - a * cf) * (1.0 - a * cs);
+                            blend(prow + ii as usize, o, c);
+                        }
+                    }
+                }
+                None => {
+                    // ragg snaps the rectangle to whole device pixels
+                    let (dx, dy) = (u + ox, v + oy);
+                    let c0 = (dx - dot_half).round() - ox;
+                    let c1 = (dx + dot_half).round() - ox;
+                    let r0 = (dy - dot_half).round() - oy;
+                    let r1 = (dy + dot_half).round() - oy;
+                    let i0 = (c0 as i64).max(0);
+                    let i1 = (c1 as i64).min(w as i64);
+                    let j0 = (r0 as i64).max(row0);
+                    let j1 = (r1 as i64).min(row1);
+                    for jj in j0..j1 {
+                        let prow = ((jj - row0) as usize) * w;
+                        for ii in i0..i1 {
+                            blend(prow + ii as usize, a, c);
+                        }
+                    }
+                }
+            }
+        }
+    };
+    let chunk_len = band_rows * w * ch;
+    if use_par {
+        with_pool(|| {
+            buf.par_chunks_mut(chunk_len)
+                .enumerate()
+                .for_each(|(bi, rows)| draw_band(bi, rows))
+        });
+    } else {
+        for (bi, rows) in buf.chunks_mut(chunk_len).enumerate() {
+            draw_band(bi, rows);
+        }
+    }
+    let to8 = |v: f32| -> u32 { (v * 255.0).round().clamp(0.0, 255.0) as u32 };
+    let out: Vec<i32> = if single {
+        let c = cols[0];
+        let rgb = to8(c[0]) | (to8(c[1]) << 8) | (to8(c[2]) << 16);
+        buf.iter()
+            .map(|&a| {
+                let a8 = to8(a);
+                if a8 == 0 {
+                    0
+                } else {
+                    (rgb | (a8 << 24)) as i32
+                }
+            })
+            .collect()
+    } else {
+        buf.chunks(4)
+            .map(|p| {
+                let a8 = to8(p[3]);
+                if a8 == 0 {
+                    0
+                } else {
+                    let inv = 1.0 / p[3];
+                    (to8(p[0] * inv)
+                        | (to8(p[1] * inv) << 8)
+                        | (to8(p[2] * inv) << 16)
+                        | (a8 << 24)) as i32
+                }
+            })
+            .collect()
+    };
+    out.into_robj()
+}
+
+/// Packed nativeRaster ints for colour strings "#RRGGBB" / "#RRGGBBAA"
+/// (NA string -> 0, transparent). Other strings (colour names) give NA, for
+/// the caller to convert with col2rgb().
+/// @noRd
+#[extendr]
+fn hex_colours_native_raw(x: Strings) -> Robj {
+    let hexv = |b: u8| -> Option<u32> {
+        match b {
+            b'0'..=b'9' => Some((b - b'0') as u32),
+            b'a'..=b'f' => Some((b - b'a' + 10) as u32),
+            b'A'..=b'F' => Some((b - b'A' + 10) as u32),
+            _ => None,
+        }
+    };
+    let byte = |s: &[u8], k: usize| -> Option<u32> { Some(hexv(s[k])? * 16 + hexv(s[k + 1])?) };
+    let out: Vec<Option<i32>> = x
+        .iter()
+        .map(|s| {
+            if s.is_na() {
+                return Some(0);
+            }
+            let b: &str = s.as_ref();
+            let b = b.as_bytes();
+            if b.first() != Some(&b'#') || (b.len() != 7 && b.len() != 9) {
+                return None;
+            }
+            let r = byte(b, 1)?;
+            let g = byte(b, 3)?;
+            let bl = byte(b, 5)?;
+            let a = if b.len() == 9 { byte(b, 7)? } else { 255 };
+            Some((r | (g << 8) | (bl << 16) | (a << 24)) as i32)
+        })
+        .collect();
+    out.into_robj()
+}
+
 extendr_module! {
     mod ggfast;
+    fn bin_value_raw;
+    fn point_footprint_raw;
+    fn stamp_points_raw;
+    fn hex_colours_native_raw;
     fn m4_indices_raw;
     fn bin2d_raw;
     fn bin2d_par_raw;

@@ -15,6 +15,24 @@ test_that("canary: contract probe passes on this ggplot2", {
   canary(ggfast:::compat_ok(), paste("probe:", ggfast:::.ggfast_state$why %||% ""))
 })
 
+test_that("canary C12: the scale list seen in setup_layer() is trained and maps as ggplot2", {
+  ggfast:::compat_reset()
+  canary(ggfast:::compat_draw_ok(), paste("C12:", ggfast:::.ggfast_state$draw_why %||% ""))
+})
+
+test_that("C12 failing: continuous colour and set alpha draw with geom_point()", {
+  ggfast:::compat_reset()
+  on.exit(ggfast:::compat_reset())
+  local_mocked_bindings(compat_draw_probe = function() stop("simulated"), .package = "ggfast")
+  d <- data.frame(x = rnorm(500), y = rnorm(500), z = runif(500))
+  expect_message(ld <- layer_data(ggplot(d, aes(x, y, colour = z)) + geom_point_fast()),
+                 "does not behave as expected")
+  expect_identical(nrow(ld), 500L)
+  expect_message(ld <- layer_data(ggplot(d, aes(x, y)) + geom_point_fast(alpha = 0.5)),
+                 "does not behave as expected")
+  expect_identical(nrow(ld), 500L)
+})
+
 test_that("canary C1/C2: setup_layer gets (data, plot) before scale training", {
   rec <- new.env(); rec$order <- character()
   StatRec <- ggproto("StatRec", Stat, required_aes = c("x", "y"),

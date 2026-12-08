@@ -11,5 +11,5 @@ utils::globalVariables(c("b", "i", ".N", "x", "y", "bx", "by"))
 utils::globalVariables(c("count", ".ggfast_x", ".ggfast_y", ".ggfast_count",
                          ".ggfast_panel", ".ggfast_token", ".ggfast_colour",
                          ".ggfast_level", ".ggfast_total"))
-# columns of the probe data in bins_probe()
-utils::globalVariables(c("g", "w"))
+# columns of the probe data in bins_probe() and compat_draw_probe()
+utils::globalVariables(c("g", "w", "z"))

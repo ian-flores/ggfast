@@ -22,9 +22,11 @@
 #'   `position_stack()` (or uses `position_identity()`);
 #' * the positions are continuous and the coord is linear
 #'   (`coord_cartesian()`, `coord_flip()`, `coord_fixed()`);
-#' * for points, nothing is set (as in `geom_point(size = 2)`) and the only
-#'   mapped aesthetics are x, y, `group` and a discrete `colour` with at
-#'   most 64 levels;
+#' * for points, the only mapped aesthetics are x, y, `group` and `colour`
+#'   (discrete with at most 64 levels, or numeric), and either nothing is
+#'   set, or `size`, `alpha`, `shape` (16, 19, 20 or `"."`) or `stroke` is
+#'   set, optionally with a constant `colour` (a numeric `colour` only when
+#'   nothing is set; `geom_point(colour = "red")` alone is not switched);
 #' * for binned layers, the geom and stat are those of `geom_histogram()`,
 #'   `geom_bin_2d()` or `geom_hex()`, or of `stat_bin()`, `stat_bin_2d()` or
 #'   `stat_bin_hex()` with their default geoms (any position, coord and
@@ -43,8 +45,13 @@
 #' The switches change the picture by different amounts. The line-family
 #' swaps keep every bucket's extremes (paths: every point within 0.35 px),
 #' so the drawing looks nearly the same (see the "Not pixel-identical"
-#' sections of each layer). The point swap draws counts per pixel instead
-#' of points: one raster per panel with a "count" legend. The binned swaps
+#' sections of each layer). The point swap depends on the layer: with
+#' nothing set it draws counts per pixel instead of points (one raster per
+#' panel with a "count" legend); with a numeric colour, the mean colour
+#' value per pixel through the plot's colour scale (same colourbar); with
+#' size, alpha, shape or stroke set, the points themselves as ragg draws
+#' them (within a few levels of 255 per pixel, see [geom_point_fast()]).
+#' The binned swaps
 #' draw the same bars, tiles and hexagons as ggplot2 (see the "Same output"
 #' sections of each layer). Turn any family off with its argument, e.g.
 #' `points = FALSE`.
@@ -130,9 +137,13 @@
 #' ggplot(walk, aes(y)) +
 #'   geom_histogram(bins = 40)
 #'
-#' # Not plain (size is set): drawn by geom_point()
+#' # Alpha set: drawn by geom_point_fast(), the points themselves
+#' ggplot(walk, aes(x, y)) +
+#'   geom_point(alpha = 0.1)
+#'
+#' # Not plain (shape 21 is not drawn by the fast layer): drawn by geom_point()
 #' ggplot(walk[1:2000, ], aes(x, y)) +
-#'   geom_point(size = 0.5)
+#'   geom_point(shape = 21)
 #'
 #' ggfast_disable()
 #' \dontshow{ggplot2::theme_set(.old_theme)}
@@ -271,8 +282,21 @@ auto_kind <- function(l) {
   if (identical(g, ggplot2::GeomPath) && isTRUE(.auto$paths)) return("paths")
   if (identical(g, ggplot2::GeomRibbon) && isTRUE(.auto$areas)) return("ribbons")
   if (identical(g, ggplot2::GeomPoint) && isTRUE(.auto$points) &&
-      !length(l$aes_params)) return("points")
+      auto_point_params_ok(l$aes_params)) return("points")
   NULL
+}
+
+# Set constants of a geom_point() layer that the fast layer draws exactly:
+# none, or size / alpha / shape / stroke (each a value it supports) with
+# optionally a constant colour. A constant colour or fill alone is left to
+# geom_point() (the count image would not use it).
+auto_point_params_ok <- function(params) {
+  if (!length(params)) return(TRUE)
+  nm <- names(params)
+  ink <- intersect(nm, point_ink_aes)
+  length(ink) > 0L && all(nm %in% c(point_ink_aes, "colour", "fill")) &&
+    all(vapply(ink, function(a) point_param_ok(a, params[[a]]), TRUE)) &&
+    (is.null(params$colour) || length(params$colour) == 1L)
 }
 
 # A continuous position: numbers, dates, times; not factors or text.
@@ -304,10 +328,19 @@ auto_eligible <- function(self, data, plot, kind) {
     pos <- intersect(names(m), c("x", "y", "xmin", "xmax", "ymin", "ymax"))
     xy <- all(vapply(pos, function(a) auto_continuous(eval_mapped(m[[a]], data), n), TRUE))
     col <- TRUE
-    if (xy && kind == "points" && !is.null(m$colour)) {
+    if (xy && kind == "points" && !is.null(m$colour) && is.null(self$aes_params$colour)) {
       cv <- eval_mapped(m$colour, data)
-      nlev <- if (is.factor(cv)) nlevels(cv) else length(unique(cv))
-      col <- length(cv) == n && is_discrete_vec(cv) && nlev <= 64L
+      ink <- length(intersect(names(self$aes_params), point_ink_aes)) > 0L
+      col <- if (length(cv) != n) {
+        FALSE
+      } else if (is_discrete_vec(cv)) {
+        nlev <- if (is.factor(cv)) nlevels(cv) else length(unique(cv))
+        nlev <= 64L
+      } else {
+        # continuous colour: drawn as a per-pixel summary, only without set
+        # size / alpha / shape / stroke
+        !ink && (is.double(cv) || is.integer(cv)) && !is.object(cv)
+      }
     }
     xy && col
   }, error = function(e) FALSE)
@@ -343,8 +376,8 @@ auto_wrap <- function(layer, kind) {
   }
   store <- new.env(parent = emptyenv())
   compat_extend_layer(layer, NULL,
-    ggfast_auto = "points", ggfast_swapped = FALSE,
-    bins = "panel", parallel = TRUE, blend = "linear",
+    ggfast_auto = "points", ggfast_swapped = FALSE, ggfast_mode = NULL,
+    bins = "panel", parallel = TRUE, blend = "linear", colour_fun = "mean",
     geom = GeomPointAutoStock,
     geom_params = list(na.rm = layer$geom_params$na.rm %||% FALSE,
                        ggfast_store = store),
@@ -354,13 +387,15 @@ auto_wrap <- function(layer, kind) {
       self$ggfast_swapped <- FALSE
       if (!auto_eligible(self, data, plot, "points")) return(data)
       mapping <- self$computed_mapping
-      self$geom <- GeomPointAutoFast
-      out <- tryCatch(point_fast_reduce(self, data, plot, store), error = auto_failed)
-      if (is.null(out)) {
-        self$geom <- GeomPointAutoStock
+      out <- tryCatch(point_fast_reduce(self, data, plot, store, quiet = TRUE),
+                      error = auto_failed)
+      if (is.null(out) || identical(self$ggfast_mode, "stock")) {
         self$computed_mapping <- mapping
         return(data)
       }
+      # count images use the fast defaults and legend keys; continuous
+      # colour and set size / alpha keep geom_point()'s
+      if (self$ggfast_mode %in% c("count", "colour")) self$geom <- GeomPointAutoFast
       self$ggfast_swapped <- TRUE
       out
     })

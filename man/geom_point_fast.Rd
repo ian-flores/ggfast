@@ -4,7 +4,7 @@
 \name{GeomPointFast}
 \alias{GeomPointFast}
 \alias{geom_point_fast}
-\title{Scatter layer binned to a count raster before ggplot2 sees the data}
+\title{Scatter layer for big data, drawn as one image per panel}
 \usage{
 geom_point_fast(
   mapping = NULL,
@@ -12,6 +12,7 @@ geom_point_fast(
   ...,
   bins = "panel",
   blend = c("linear", "srgb"),
+  colour_fun = c("mean", "min", "max", "last"),
   parallel = TRUE,
   show.legend = NA,
   inherit.aes = TRUE
@@ -87,7 +88,12 @@ device \code{"panel"} behaves like \code{"estimate"}.}
 count-weighted mean and re-encodes; \code{"srgb"} averages the sRGB values
 directly (darker, muddier mixtures).}
 
-\item{parallel}{Use the rayon kernel for binning.}
+\item{colour_fun}{With a continuous \code{colour} mapping: the summary of the
+colour variable per pixel, \code{"mean"} (default), \code{"min"}, \code{"max"} or
+\code{"last"} (the last row in data order, what overplotting shows). See the
+section "Continuous colour".}
+
+\item{parallel}{Use the rayon kernels (binning and drawing).}
 
 \item{show.legend}{logical. Should this layer be included in the legends?
 \code{NA}, the default, includes if any aesthetics are mapped.
@@ -101,15 +107,26 @@ but unobserved levels are omitted.}
 with the plot's default aesthetics (as in ggplot2 layers).}
 }
 \description{
-Evaluates x, y and facet variables on the raw data, bins each panel in
-Rust, and hands ggplot2 a tiny layer: per panel, one row per distinct
-count value (so the \code{fill} scale trains on the counts and builds an exact
-count -> colour table) plus the rows holding the x / y extremes (so the
-position scales train on the data range). The count grids are stashed on
-the layer and drawn as one raster per panel.
+Evaluates x, y, colour and facet variables on the raw data in Rust and
+hands ggplot2 a tiny layer (the rows holding the x / y extremes, plus the
+values the legends need), so ggplot2's per-row work is skipped. Each panel
+is drawn as one image. What the image shows depends on the call:
 }
 \details{
-Details and limits:
+\itemize{
+\item Nothing set and no colour mapped: the number of points in each pixel,
+through the \code{fill} scale, with a "count" legend.
+\item A discrete \code{colour}: per-colour counts blended in each pixel, with a
+colour legend and a "count" legend.
+\item A continuous \code{colour}: per pixel, a summary of the colour variable over
+the points in that pixel (see \code{colour_fun}), through the plot's colour
+scale, with the same colourbar as \code{\link[ggplot2:geom_point]{ggplot2::geom_point()}}.
+\item \code{size}, \code{alpha}, \code{shape} or \code{stroke} set as constants (optionally with a
+constant or discrete colour): the points themselves, drawn as ragg draws
+them, with the same legend as \code{geom_point()}.
+}
+
+Details and limits (count images):
 \itemize{
 \item Use \verb{scale_fill_*()} to colour counts (e.g.
 \code{scale_fill_viridis_c(trans = "log10")}); the legend title is "count".
@@ -120,9 +137,9 @@ colour legend. The cell's total count is mapped to \code{alpha} through a
 normal continuous alpha scale, which gives a "count" legend. Unless the
 user adds an alpha scale (with \code{transform} and \code{range} arguments to
 \code{scale_alpha_continuous()}), the layer adds one named "count" with a
-log10 transform and range 0.3 to 1. At most 64 levels. Continuous colour,
-size, alpha, shape and fill mappings are
-ignored with a warning.
+log10 transform and range 0.3 to 1. At most 64 levels (more: the colour
+is ignored with a warning). A constant \code{colour} alone does not change
+the count image.
 \item Bins: see \code{bins}. When measuring panels, other layers of the plot are
 included as they are if their data has at most 1e5 rows; otherwise
 with an evenly spaced 1e4-row sample plus the rows holding each numeric
@@ -142,6 +159,117 @@ falls back to binning at draw time with \code{\link[=geom_point_raster]{geom_poi
 count legend), with one warning per session.
 }
 }
+\section{Continuous colour}{
+
+With \code{aes(colour = z)} and \code{z} numeric, each device pixel shows a summary
+of \code{z} over the points whose position falls in that pixel, mapped through
+the plot's colour scale when the panel is drawn. The scale is the one
+\code{geom_point()} would use (the default, or the one you add), trained on the
+range of \code{z}, so the colourbar, breaks, labels, limits, \code{oob},
+transformations (e.g. \code{scale_colour_viridis_c(transform = "log10")}),
+binned scales and \code{na.value} are the same as with \code{geom_point()}.
+
+\code{colour_fun} chooses the summary:
+\itemize{
+\item \code{"mean"} (default): the mean of \code{z} in the pixel.
+\item \code{"min"}, \code{"max"}: the smallest or largest value.
+\item \code{"last"}: the value of the last row (in data order) in the pixel, which
+is what overplotting shows: \code{geom_point()} draws rows in order and the
+last one ends on top.
+}
+
+The mean is a different picture from \code{geom_point()}'s. With many points
+per pixel, \code{geom_point()} shows whichever point was drawn last, which
+depends on the row order of the data and hides every other value in
+that pixel; the mean shows all of them and does not change when the rows
+are shuffled. That is usually the more honest picture of a dense
+scatter. Use \code{"last"} to reproduce \code{geom_point()}'s choice.
+
+Summaries are taken in the colour scale's transformed space, where
+ggplot2 itself works (stats see transformed values too): with a log10
+colour scale the mean is the mean of \code{log10(z)}, i.e. the colour of the
+geometric mean. Values outside the scale limits go through the scale's
+\code{oob} first, as in \code{geom_point()}: censored ones become missing.
+
+Missing values: rows whose transformed \code{z} is \code{NA}, \code{NaN} or infinite do
+not enter the mean, min or max. A pixel whose points are all missing gets
+the scale's \code{na.value} (as \code{geom_point()} draws them); a pixel with some
+missing and some finite values shows the summary of the finite ones. For
+\code{"last"}, the last row decides, missing or not, except that when
+\code{na.value} is \code{NA} (missing points not drawn) the last finite row does.
+
+Pixels: one per device pixel, measured when the panel is drawn (\code{bins}
+does not apply). Each point counts in exactly one pixel, the one holding
+its position; the image is opaque wherever a pixel has points. A
+\code{geom_point()} point covers several pixels (about 5 px across at the
+default size and 72 dpi), so the fast image looks thinner: it is the
+image of \code{geom_point(shape = ".")} at 72 dpi, which it reproduces pixel
+for pixel with \code{colour_fun = "last"}.
+}
+
+\section{Size, alpha and shape}{
+
+With \code{size}, \code{alpha}, \code{shape} or \code{stroke} set as constants, every point
+is drawn as ragg draws it, into one image per panel with a cell per
+device pixel: shape 19 (the default) is ragg's polygon for a circle of
+radius \code{0.375 * fontsize} (with \code{fontsize = size * .pt + stroke * .stroke / 2} as in \code{geom_point()}, converted at the device resolution) with as
+many vertices as ragg uses, filled and then stroked with width
+\code{stroke * .stroke / 2} (each pass composited, as ragg does); shape 16 is
+the same circle without the stroke; shape 20 uses radius
+\code{0.25 * fontsize}; shape \code{"."} is ragg's pixel-snapped square of
+0.01 inches (at least one pixel). Anti-aliased coverage is computed
+exactly per pixel, with the point centre placed in 1/32 pixel steps
+(1/16 above 24 px radius).
+
+Colour and alpha: as in \code{geom_point()}, \code{alpha} replaces the colour's
+alpha. Points are composited in data order with source-over, per pixel,
+in floating point. For one colour this is exactly the closed form
+\code{1 - prod(1 - alpha * coverage)} (\code{1 - (1 - alpha)^n} for \code{n} points
+covering a pixel). With a discrete colour the order of the rows is kept
+too, so several colours in one pixel mix as they do with \code{geom_point()}.
+The difference from ragg is rounding: ragg rounds every pixel to 8 bits
+after each point, so in dense pixels its result stops short of the exact
+value, while this layer rounds once. Measured ink on one pixel (0-255):
+50 points with \code{alpha = 0.1} give 251 in ragg, 254 here (exact 253.8);
+200 points with \code{alpha = 0.01} give 213 in ragg, 231 here (exact 231.1).
+
+Measured against \code{geom_point()} rendered by ragg at 72, 150 and 300 dpi
+(largest difference of any colour channel, 0-255, over the panel's
+pixels): isolated points of sizes 0.5 to 8, shapes 16, 19 and 20, with
+and without alpha differ by at most 14 (at most 10 below 24 px radius),
+and their total ink by at most 0.11 percent; 1e6 normally distributed points
+with \code{alpha = 0.1} by at most 5 (mean 0.5), with three colours and
+\code{alpha = 0.2} by at most 7 (mean 0.5). Shape \code{"."} matches exactly.
+Pixels on the panel's edge can differ more: ragg clips each point there
+separately, the image is clipped once.
+
+Positions outside the position scales' limits go through the scale's
+\code{oob} (censored rows are dropped, as \code{geom_point()} drops them), infinite
+positions are drawn on the panel edge, missing positions are dropped
+(without ggplot2's "Removed rows" warning).
+}
+
+\section{Drawn with geom_point() instead}{
+
+These cases are drawn by \code{geom_point()} itself (the full data, the same
+picture and speed), with a message saying why:
+\itemize{
+\item a mapped \code{size}, \code{alpha}, \code{shape}, \code{stroke} or \code{fill};
+\item a continuous colour together with a set \code{size}, \code{alpha}, \code{shape} or
+\code{stroke};
+\item a set shape other than 16, 19, 20 and \code{"."}, or a negative or missing
+size or stroke;
+\item a colour mapping that is neither numeric nor discrete (e.g. dates);
+\item more than 64 colour levels with size or alpha set;
+\item a non-linear coord with a continuous colour or set size or alpha;
+\item a theme whose default point shape is not one of the above (decided
+when the panel is drawn).
+}
+
+The layer keeps the rows of its two most recent builds for drawing; an
+older built plot is drawn without the layer (with a message).
+}
+
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(
@@ -186,6 +314,25 @@ ggplot(pts, aes(x, y)) +
 # A fixed, coarse grid instead of one bin per pixel
 ggplot(pts, aes(x, y)) +
   geom_point_fast(bins = c(40, 30))
+
+# A continuous colour: the mean of z over the points in each pixel
+pts$z <- pts$x * pts$y
+ggplot(pts, aes(x, y, colour = z)) +
+  geom_point_fast()
+
+# The last row in each pixel, as overplotting shows it, on a log scale
+pts$w <- exp(pts$y)
+ggplot(pts, aes(x, y, colour = w)) +
+  geom_point_fast(colour_fun = "last") +
+  scale_colour_viridis_c(transform = "log10")
+
+# Size and alpha set: the points themselves, drawn as ragg draws them
+ggplot(pts, aes(x, y)) +
+  geom_point_fast(size = 0.8, alpha = 0.05)
+
+# With a discrete colour, mixed in data order like geom_point()
+ggplot(pts, aes(x, y, colour = cluster)) +
+  geom_point_fast(size = 2, alpha = 0.1)
 \dontshow{ggplot2::theme_set(.old_theme)}
 }
 \keyword{datasets}

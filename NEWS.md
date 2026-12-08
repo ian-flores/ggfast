@@ -1,5 +1,34 @@
 # ggfast 0.1.0
 
+* `geom_point_fast()` draws two more kinds of scatter plot, each into one
+  image per panel with a cell per device pixel, measured when the panel is
+  drawn:
+  * A numeric `colour` mapping: per pixel, the mean (or, with the new
+    argument `colour_fun`, the minimum, maximum or last row) of the colour
+    variable over the points in the pixel, through the plot's colour
+    scale, so the colourbar, limits, `oob`, transformations and `na.value`
+    are those of `geom_point()`. Summaries are taken in the scale's
+    transformed space; missing values do not enter them. With
+    `colour_fun = "last"` the image is pixel for pixel that of
+    `geom_point(shape = ".")` at 72 dpi.
+  * `size`, `alpha`, `shape` (16, 19, 20 or `"."`) or `stroke` set as
+    constants, with a constant or discrete colour: the points themselves,
+    drawn as ragg draws them (its polygon for the circle, fill and stroke
+    composited separately) and composited in data order in floating point.
+    Measured against `geom_point()` no pixel inside the panel differs by
+    more than 14 of 255 levels; ragg's 8-bit rounding after every point is
+    the main difference in dense translucent regions.
+
+  At 10 million rows they drew 85 to 112 times faster than `geom_point()`.
+  Mapped `size`, `alpha`, `shape`, `stroke` or `fill`, other shapes, a
+  numeric colour together with a set size or alpha, and colours that are
+  neither numeric nor discrete are now drawn by `geom_point()` itself,
+  with a message (mapped size, alpha and shape were ignored with a warning
+  before).
+* `ggfast_enable()` also switches `geom_point()` layers with a numeric
+  `colour` mapping, or with `size`, `alpha`, `shape` (16, 19, 20, `"."`) or
+  `stroke` set, to these modes.
+
 * Three binned layers that give the same layer data as their ggplot2
   counterparts and count in Rust: `geom_histogram_fast()`,
   `geom_bin_2d_fast()` and `geom_hex_fast()` (which does not need the

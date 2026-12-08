@@ -24,6 +24,7 @@ big     <- do.call(rbind, lapply(1:3, function(i)
 colmode <- res("char_colour_20261207-141153_summary.csv")
 family  <- res("line_family_20261207-165554.csv")
 binned  <- res("bins_20261207-181216.csv")
+scatter <- res("scatter_features_20261207-194631.csv")
 
 fmt_s <- function(v) ifelse(is.na(v), "", ifelse(v >= 10, sprintf("%.1f s", v),
                                                   sprintf("%.2f s", v)))
@@ -106,6 +107,45 @@ ggplot(d, aes(n, median_s, colour = layer, linetype = kind)) +
     labs(x = "rows", y = "seconds (log scale)", colour = NULL,
          linetype = NULL)
 ```
+
+### Continuous colour, alpha and size
+
+`geom_point_fast()` with a numeric colour (the mean per pixel), with
+`alpha = 0.1`, and with `size = 3, alpha = 0.2`, against the same
+`geom_point()` calls, on normal x and y with colour `x * y` plus noise.
+For alpha and size, "largest pixel difference" and "mean" compare the
+two images over the panel (largest difference of any colour channel, 0 to
+255, per pixel), and "within 3" is the share of pixels that differ by at
+most 3 levels. With a numeric colour the two layers draw different
+pictures (the mean per pixel against the last point drawn), so only the
+colourbar is compared: it was identical.
+
+```{r scatter-features-table}
+sf_lab <- c(colour_continuous = "continuous colour", alpha = "alpha = 0.1",
+            size_alpha = "size = 3, alpha = 0.2")
+sf_row <- function(cl, n) {
+    f <- scatter[scatter$cell == cl & scatter$n == n, ]
+    st <- f[f$layer == "stock", ]; fa <- f[f$layer == "fast", ]
+    data.frame(layer = sf_lab[[cl]], rows = fmt_n(n),
+               `geom_point()` = paste0(fmt_s(st$median_s), if (st$runs == 1) " *" else ""),
+               `geom_point_fast()` = fmt_s(fa$median_s),
+               `times faster` = fmt_x(st$median_s / fa$median_s),
+               `largest pixel difference` = if (is.na(fa$px_max_diff)) "" else
+                   sprintf("%.0f", fa$px_max_diff),
+               mean = if (is.na(fa$px_mean_diff)) "" else sprintf("%.2f", fa$px_mean_diff),
+               `within 3` = if (is.na(fa$px_within3)) "" else
+                   sprintf("%.1f%%", 100 * fa$px_within3),
+               check.names = FALSE)
+}
+sf_tab <- do.call(rbind, lapply(names(sf_lab), function(cl)
+    do.call(rbind, lapply(sort(unique(scatter$n)), function(n) sf_row(cl, n)))))
+stopifnot(all(scatter$same_colourbar[scatter$cell == "colour_continuous"]))
+knitr::kable(sf_tab, align = c("l", "l", "r", "r", "r", "r", "r", "r"), row.names = FALSE)
+```
+
+\* One render: at 40 to 60 seconds the benchmark does not repeat it.
+The machine was not idle: the load average was between 3.4 and 6.1
+during these runs (recorded in the results file).
 
 ## Steps, ribbons, areas and paths
 

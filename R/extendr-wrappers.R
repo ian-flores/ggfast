@@ -5,6 +5,45 @@
 #' @useDynLib ggfast, .registration = TRUE
 NULL
 
+#' Per device pixel summary of z over the points whose position falls in
+#' the pixel (one panel: rows with panel == which_panel, or all rows when
+#' panel is empty). map: 10 values (see DevMap). fun: 0 mean, 1 min, 2 max
+#' (over finite z), 3 last (z of the last row in data order; with
+#' skip_missing only rows with finite z count). A pixel with points but no
+#' finite z gets the z of its last such row (NA, NaN or +-Inf), so the
+#' colour scale maps it as ggplot2 maps that value. Returns
+#' list(value = w * h doubles, count = w * h ints), row-major, top row first.
+#' Rows are accumulated in data order on one thread (the per-row pixel
+#' lookup runs in parallel), so sums do not depend on the thread count.
+#' @noRd
+bin_value_raw <- function(x, y, panel, which_panel, z, map, w, h, fun, skip_missing, parallel) .Call(wrap__bin_value_raw, x, y, panel, which_panel, z, map, w, h, fun, skip_missing, parallel)
+
+#' Coverage tables of one footprint, for tests: list(k, q, cf, cs) with the
+#' tables for phase (qu, qv) at offset (qv * q + qu) * side^2, row-major.
+#' @noRd
+point_footprint_raw <- function(r, lw) .Call(wrap__point_footprint_raw, r, lw)
+
+#' Draws the points of one panel as ragg draws them and returns the
+#' row-major nativeRaster (w x h ints, top row first, straight alpha).
+#' shape: 0 = circle of radius r device pixels (ragg's polygon) filled and,
+#' when lw > 0, stroked with width lw (two passes, each composited, as
+#' ragg does); 1 = rectangle "." of half-size dot_half snapped to whole
+#' pixels (ragg's snap_rect). Colour per row: level from code / cmin / lut /
+#' na_level (as bin2d_levels_var_raw; empty code = level 1); rgba: 4 values
+#' 0-1 per level (straight colour, alpha). Points are composited with
+#' source-over in data order per pixel, in floating point (ragg rounds to
+#' 8 bits after every point). origin: device pixel of the raster's top-left
+#' corner (for the snapping of "."). Rows are split into bands drawn in
+#' parallel; each band draws its points in data order.
+#' @noRd
+stamp_points_raw <- function(x, y, panel, which_panel, code, cmin, lut, na_level, rgba, map, w, h, origin, shape, r, lw, dot_half, parallel) .Call(wrap__stamp_points_raw, x, y, panel, which_panel, code, cmin, lut, na_level, rgba, map, w, h, origin, shape, r, lw, dot_half, parallel)
+
+#' Packed nativeRaster ints for colour strings "#RRGGBB" / "#RRGGBBAA"
+#' (NA string -> 0, transparent). Other strings (colour names) give NA, for
+#' the caller to convert with col2rgb().
+#' @noRd
+hex_colours_native_raw <- function(x) .Call(wrap__hex_colours_native_raw, x)
+
 #' M4 decimation indices (Rust kernel, raw). Use the R wrapper m4_indices().
 #' @noRd
 m4_indices_raw <- function(x, y, n_bins) .Call(wrap__m4_indices_raw, x, y, n_bins)

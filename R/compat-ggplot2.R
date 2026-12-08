@@ -56,6 +56,18 @@
 #     at every build the stat checks each stand-in row's values
 #     (bins_verify()). Fields read from a user scale: $limits (NULL when not
 #     set) and $na.value (C4).
+#  C12 (geom_point_fast() with a continuous colour or set size / alpha)
+#     The ScalesList in plot@scales that setup_layer() receives (C1) is the
+#     object ggplot_build() later adds default scales to, trains and sets
+#     palettes on (it is not copied after setup_layer()), so the colour
+#     scale can be looked up in it when the panel is drawn
+#     (ScalesList$get_scales(), C3). A scale's $map(x) maps transformed
+#     values as map_df() does, $get_limits() gives its limits in
+#     transformed space, $oob(x, range =) is its out-of-bounds function and
+#     $na.value its colour for missing values (fields and methods listed in
+#     the Scale-class docs; only the identity of the list is undocumented).
+#     Checked once per session by compat_draw_ok(); if it fails, those
+#     layers draw with geom_point() (one message).
 #  geom_area_fast() also relies on stat_align() leaving a panel with one
 #  group unchanged and aligning several groups at the union of their x
 #  values (documented behaviour); the band-boundary tests in
@@ -321,6 +333,68 @@ compat_hook_probe <- function() {
   rec$hit <- FALSE
   try(ggplot2::update_ggplot(obj, ggplot2::ggplot(), "probe"), silent = TRUE)
   stopifnot(!isTRUE(rec$hit))
+  TRUE
+}
+
+# --- scales at draw time (C12) ----------------------------------------------
+
+compat_scales_list <- function(plot) compat_guard("plot@scales", plot@scales)
+
+compat_list_scale <- function(scales, aes) {
+  compat_guard("ScalesList$get_scales()", scales$get_scales(aes))
+}
+
+compat_scale_map <- function(sc, x) compat_guard("Scale$map()", sc$map(x))
+
+compat_scale_get_limits <- function(sc) compat_guard("Scale$get_limits()", sc$get_limits())
+
+compat_scale_oob <- function(sc, x, range) {
+  compat_guard("Scale$oob()", sc$oob(x, range = range))
+}
+
+compat_scale_na_value <- function(sc) compat_guard("Scale$na.value", sc$na.value)
+
+compat_draw_ok <- function() {
+  if (!is.null(.ggfast_state$draw_ok)) return(.ggfast_state$draw_ok)
+  ok <- tryCatch(compat_draw_probe(), error = function(e) {
+    .ggfast_state$draw_why <- conditionMessage(e)
+    FALSE
+  })
+  .ggfast_state$draw_ok <- isTRUE(ok)
+  .ggfast_state$draw_ok
+}
+
+# C12: the scale list seen in setup_layer() is the one trained by the build;
+# its colour scale maps (after its oob) exactly as the stock layer data; a
+# default colour scale added later by ggplot2 is found in it too; a position
+# scale's oob censors.
+compat_draw_probe <- function() {
+  if (!compat_ok()) stop(.ggfast_state$why %||% "ggplot2 contract check failed")
+  rec <- new.env()
+  base <- ggplot2::layer(geom = ggplot2::GeomPoint, stat = ggplot2::StatIdentity,
+                         position = "identity", params = list(na.rm = TRUE))
+  probe <- compat_extend_layer(base, "GgfastDrawProbe",
+    setup_layer = function(self, data, plot) {
+      out <- ggplot2::ggproto_parent(base, self)$setup_layer(data, plot)
+      rec$scales <- plot@scales
+      out
+    })
+  d <- data.frame(x = 1:5, y = 1:5, z = c(1, 10, 100, NA, 5))
+  p <- ggplot2::ggplot(d, ggplot2::aes(x, y, colour = z)) + probe +
+    ggplot2::scale_colour_continuous(transform = "log10", limits = c(1, 50))
+  b <- ggplot2::ggplot_build(p)
+  sc <- rec$scales$get_scales("colour")
+  stopifnot(identical(sc, b$plot@scales$get_scales("colour")))
+  got <- sc$map(sc$oob(log10(d$z), range = sc$get_limits()))
+  stopifnot(identical(got, b$data[[1]]$colour), identical(got[3], sc$na.value))
+  p2 <- ggplot2::ggplot(d, ggplot2::aes(x, y, colour = z)) + probe +
+    ggplot2::scale_x_continuous(limits = c(2, 4))
+  b2 <- ggplot2::ggplot_build(p2)
+  sc2 <- rec$scales$get_scales("colour")
+  stopifnot(!is.null(sc2), identical(sc2, b2$plot@scales$get_scales("colour")),
+            identical(sc2$map(d$z), b2$data[[1]]$colour))
+  sx <- rec$scales$get_scales("x")
+  stopifnot(identical(sx$oob(c(1, 3, 5), range = c(2, 4)), c(NA, 3, NA)))
   TRUE
 }
 
