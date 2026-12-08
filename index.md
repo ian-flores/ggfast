@@ -57,6 +57,16 @@ ggplot(pts, aes(x, y)) + geom_point_fast()   # after
 ggplot(pts, aes(x, y, colour = g)) + geom_point_fast()
 ```
 
+To use the fast layers in existing code without editing it, turn on the
+switch for the session:
+
+``` r
+
+ggfast_enable()    # geom_line() and geom_point() above 100,000 rows now use the fast layers
+ggplot(walk, aes(x, y)) + geom_line()
+ggfast_disable()   # back to plain ggplot2
+```
+
 ## How much faster
 
 Seconds to draw 10 million rows to a 1600 x 1000 PNG on an Apple M1 Pro

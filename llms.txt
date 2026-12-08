@@ -57,6 +57,16 @@ ggplot(pts, aes(x, y)) + geom_point_fast()   # after
 ggplot(pts, aes(x, y, colour = g)) + geom_point_fast()
 ```
 
+To use the fast layers in existing code without editing it, turn on the
+switch for the session:
+
+``` r
+
+ggfast_enable()    # geom_line() and geom_point() above 100,000 rows now use the fast layers
+ggplot(walk, aes(x, y)) + geom_line()
+ggfast_disable()   # back to plain ggplot2
+```
+
 ## How much faster
 
 Seconds to draw 10 million rows to a 1600 x 1000 PNG on an Apple M1 Pro
@@ -118,6 +128,20 @@ plot, with one warning.
 License: MIT.
 
 # Package index
+
+## Use it everywhere
+
+Switch plain
+[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+and
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+layers to the fast layers, without editing code.
+
+- [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  [`ggfast_disable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  [`ggfast_enabled()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  : Use ggfast for every big line and scatter plot, without changing any
+  code
 
 ## Fast layers
 

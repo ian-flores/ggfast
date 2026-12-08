@@ -208,6 +208,71 @@ ggplot(pts, aes(x, y)) +
 from the device size. It saves a few tens of milliseconds per plot, but
 the grid may not line up with the pixels exactly.
 
+## Everywhere at once: `ggfast_enable()`
+
+[`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+switches plain
+[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+and
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+layers to the fast layers when they have more than 100,000 rows, for the
+rest of the session. Code that calls
+[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+and
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
+yours or a package’s, then needs no changes:
+
+``` r
+
+ggfast_enable()
+#> ggfast is on for: geom_line() above 100,000 rows, geom_point() above 100,000 rows. Turn it off with ggfast_disable().
+ggplot(walk, aes(x, y)) + geom_line()                     # geom_line_fast()
+```
+
+![The million-point random walk and the three clusters, drawn with
+geom_line() and geom_point() while ggfast_enable() is on: they look like
+the geom_line_fast() and geom_point_fast() plots
+above.](ggfast_files/figure-html/enable-1.png)
+
+``` r
+
+ggplot(pts, aes(x, y, colour = cluster)) + geom_point()   # geom_point_fast()
+```
+
+![The million-point random walk and the three clusters, drawn with
+geom_line() and geom_point() while ggfast_enable() is on: they look like
+the geom_line_fast() and geom_point_fast() plots
+above.](ggfast_files/figure-html/enable-2.png)
+
+``` r
+
+ggfast_disable()
+```
+
+Only plain layers are switched: `GeomLine` or `GeomPoint` with the
+identity stat and position, continuous x and y and a linear coord. For
+points, nothing may be set (`geom_point(size = 2)` is left alone) and
+the only mapped aesthetics may be x, y, `group` and a discrete `colour`.
+Everything else is drawn by ggplot2 as usual, and so is every layer at
+or below the threshold.
+
+The line swap barely changes the picture; the point swap draws counts
+instead of points. Switch them separately with
+`ggfast_enable(points = FALSE)` or `ggfast_enable(lines = FALSE)`, and
+set the thresholds with `line_rows` and `point_rows`. To have the switch
+on in every session, add `ggfast::ggfast_enable(quiet = TRUE)` to your
+`.Rprofile`.
+
+[`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+does not replace any ggplot2 function. It registers a method of
+ggplot2’s
+[`update_ggplot()`](https://ggplot2.tidyverse.org/reference/update_ggplot.html),
+which `+` calls to add a layer to a plot, and
+[`ggfast_disable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+removes it. Layers added before
+[`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+ran are not switched.
+
 ## Threads
 
 The counting and sorting code runs on several threads.

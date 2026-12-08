@@ -1,5 +1,19 @@
 # Package index
 
+## Use it everywhere
+
+Switch plain
+[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+and
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+layers to the fast layers, without editing code.
+
+- [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  [`ggfast_disable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  [`ggfast_enabled()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  : Use ggfast for every big line and scatter plot, without changing any
+  code
+
 ## Fast layers
 
 Use these in place of

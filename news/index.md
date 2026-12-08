@@ -9,6 +9,24 @@
   [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
   (one count raster per panel, with a count legend, discrete colour
   blending and exact per-panel pixel grids).
+- [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  and
+  [`ggfast_disable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  switch plain
+  [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+  and
+  [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+  layers with more than 100,000 rows to
+  [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
+  and
+  [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
+  for the session, so existing code needs no edits.
+  [`ggfast_enabled()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  reports the state. Lines and points switch separately (`lines`,
+  `points`) with their own row thresholds. The switch registers a method
+  of ggplot2’s
+  [`update_ggplot()`](https://ggplot2.tidyverse.org/reference/update_ggplot.html)
+  for layers and removes it again; no ggplot2 function is replaced.
 - Relies on ggplot2 4.0 internals behind a compat layer with canary
   tests; falls back to slower but correct paths with one warning if they
   change.

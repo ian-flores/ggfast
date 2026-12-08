@@ -219,11 +219,50 @@ panel size from the device size. It saves a few tens of milliseconds per
 plot, but the grid may not line up with the pixels exactly.</p>
 </div>
 <div class="section level2">
+<h2 id="everywhere-at-once-ggfast_enable">Everywhere at once: <code>ggfast_enable()</code><a class="anchor" aria-label="anchor" href="#everywhere-at-once-ggfast_enable"></a>
+</h2>
+<p><code><a href="../reference/ggfast_enable.html">ggfast_enable()</a></code> switches plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>
+and <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> layers to the fast layers when they have
+more than 100,000 rows, for the rest of the session. Code that calls
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>, yours or a
+package’s, then needs no changes:</p>
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/ggfast_enable.html">ggfast_enable</a></span><span class="op">(</span><span class="op">)</span></span>
+<span><span class="co">#&gt; ggfast is on for: geom_line() above 100,000 rows, geom_point() above 100,000 rows. Turn it off with ggfast_disable().</span></span>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="op">)</span>                     <span class="co"># geom_line_fast()</span></span></code></pre></div>
+<p><img src="ggfast_files/figure-html/enable-1.png" class="r-plt" alt="The million-point random walk and the three clusters, drawn with geom_line() and geom_point() while ggfast_enable() is on: they look like the geom_line_fast() and geom_point_fast() plots above." width="100%"></p>
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, colour <span class="op">=</span> <span class="va">cluster</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span><span class="op">)</span>   <span class="co"># geom_point_fast()</span></span></code></pre></div>
+<p><img src="ggfast_files/figure-html/enable-2.png" class="r-plt" alt="The million-point random walk and the three clusters, drawn with geom_line() and geom_point() while ggfast_enable() is on: they look like the geom_line_fast() and geom_point_fast() plots above." width="100%"></p>
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/ggfast_enable.html">ggfast_disable</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<p>Only plain layers are switched: <code>GeomLine</code> or
+<code>GeomPoint</code> with the identity stat and position, continuous x
+and y and a linear coord. For points, nothing may be set
+(<code>geom_point(size = 2)</code> is left alone) and the only mapped
+aesthetics may be x, y, <code>group</code> and a discrete
+<code>colour</code>. Everything else is drawn by ggplot2 as usual, and
+so is every layer at or below the threshold.</p>
+<p>The line swap barely changes the picture; the point swap draws counts
+instead of points. Switch them separately with
+<code>ggfast_enable(points = FALSE)</code> or
+<code>ggfast_enable(lines = FALSE)</code>, and set the thresholds with
+<code>line_rows</code> and <code>point_rows</code>. To have the switch
+on in every session, add
+<code>ggfast::ggfast_enable(quiet = TRUE)</code> to your
+<code>.Rprofile</code>.</p>
+<p><code><a href="../reference/ggfast_enable.html">ggfast_enable()</a></code> does not replace any ggplot2 function.
+It registers a method of ggplot2’s <code><a href="https://ggplot2.tidyverse.org/reference/update_ggplot.html" class="external-link">update_ggplot()</a></code>, which
+<code>+</code> calls to add a layer to a plot, and
+<code><a href="../reference/ggfast_enable.html">ggfast_disable()</a></code> removes it. Layers added before
+<code><a href="../reference/ggfast_enable.html">ggfast_enable()</a></code> ran are not switched.</p>
+</div>
+<div class="section level2">
 <h2 id="threads">Threads<a class="anchor" aria-label="anchor" href="#threads"></a>
 </h2>
 <p>The counting and sorting code runs on several threads.
 <code><a href="../reference/ggfast_threads.html">ggfast_threads()</a></code> reports or sets how many:</p>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/ggfast_threads.html">ggfast_threads</a></span><span class="op">(</span><span class="op">)</span>    <span class="co"># current number</span></span>
 <span><span class="fu"><a href="../reference/ggfast_threads.html">ggfast_threads</a></span><span class="op">(</span><span class="fl">4</span><span class="op">)</span>   <span class="co"># use 4 threads</span></span>
 <span><span class="fu"><a href="../reference/ggfast_threads.html">ggfast_threads</a></span><span class="op">(</span><span class="fl">0</span><span class="op">)</span>   <span class="co"># use all cores</span></span></code></pre></div>
