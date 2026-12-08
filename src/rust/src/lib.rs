@@ -3411,6 +3411,408 @@ fn hexbin_raw(
 }
 
 // ---------------------------------------------------------------------------
+// Density layers (geom_density_fast, geom_density_2d_fast)
+//
+// The passes over all rows of stats::density() and MASS::kde2d(): sums and
+// order statistics for the bandwidth, R's linear binning (BinDist) and the
+// Gaussian product kernel sums on the kde2d grid. Everything else (the FFT
+// convolution, interpolation, contours) is done in R by R's own code. Rows
+// are visited through segments as in the binned-layer kernels. Work is split
+// into fixed chunks whose partial results are combined in chunk order, so
+// the results do not depend on the number of threads.
+// ---------------------------------------------------------------------------
+
+/// The segments of `ranges` cut into pieces of at most `chunk` positions.
+fn density_pieces(ranges: &[i32], chunk: usize) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for p in ranges.chunks(2) {
+        if p.len() < 2 || p[0] < 0 || p[1] <= p[0] {
+            continue;
+        }
+        let (mut s, e) = (p[0] as usize, p[1] as usize);
+        while s < e {
+            let t = (s + chunk).min(e);
+            out.push((s, t));
+            s = t;
+        }
+    }
+    out
+}
+
+/// Runs `f` on every piece (in parallel if asked) and returns the results in
+/// piece order.
+fn density_map<I: Sync, T: Send, F: Fn(&I) -> T + Sync>(
+    items: &[I],
+    parallel: bool,
+    f: F,
+) -> Vec<T> {
+    if parallel && items.len() > 1 {
+        with_pool(|| items.par_iter().map(&f).collect())
+    } else {
+        items.iter().map(f).collect()
+    }
+}
+
+const DENSITY_CHUNK: usize = 1 << 16;
+
+#[inline(always)]
+fn density_row(perm: &[i32], k: usize) -> usize {
+    if perm.is_empty() {
+        k
+    } else {
+        perm[k] as usize
+    }
+}
+
+/// Over the rows whose x is finite and within lo..hi: list(n, s, min, max,
+/// first, wmin, wbad), where s is the sum of (w_i or c) / div, first the x
+/// of the first such row in row order, wmin the smallest weight and wbad the
+/// number of weights that are not finite.
+/// @noRd
+#[extendr]
+fn density_sums_raw(
+    x: &[f64],
+    w: &[f64],
+    perm: &[i32],
+    ranges: &[i32],
+    lo: f64,
+    hi: f64,
+    c: f64,
+    div: f64,
+    parallel: bool,
+) -> Robj {
+    if !w.is_empty() && w.len() != x.len() {
+        throw_r_error("length mismatch");
+    }
+    check_segments(perm, ranges, x.len());
+    let pieces = density_pieces(ranges, DENSITY_CHUNK);
+    // (n, s, min, max, first row, first x, wmin, wbad)
+    type Acc = (f64, f64, f64, f64, usize, f64, f64, f64);
+    let parts: Vec<Acc> = density_map(&pieces, parallel, |seg| {
+        let mut a: Acc = (
+            0.0,
+            0.0,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            usize::MAX,
+            f64::NAN,
+            f64::INFINITY,
+            0.0,
+        );
+        for k in seg.0..seg.1 {
+            let i = density_row(perm, k);
+            let v = x[i];
+            if !(v.is_finite() && lo <= v && v <= hi) {
+                continue;
+            }
+            a.0 += 1.0;
+            let wi = if w.is_empty() { c } else { w[i] };
+            a.1 += wi / div;
+            if v < a.2 {
+                a.2 = v;
+            }
+            if v > a.3 {
+                a.3 = v;
+            }
+            if i < a.4 {
+                a.4 = i;
+                a.5 = v;
+            }
+            if !wi.is_finite() {
+                a.7 += 1.0;
+            } else if wi < a.6 {
+                a.6 = wi;
+            }
+        }
+        a
+    });
+    let mut t: Acc = (
+        0.0,
+        0.0,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        usize::MAX,
+        f64::NAN,
+        f64::INFINITY,
+        0.0,
+    );
+    for a in parts {
+        t.0 += a.0;
+        t.1 += a.1;
+        t.2 = t.2.min(a.2);
+        t.3 = t.3.max(a.3);
+        if a.4 < t.4 {
+            t.4 = a.4;
+            t.5 = a.5;
+        }
+        t.6 = t.6.min(a.6);
+        t.7 += a.7;
+    }
+    list!(
+        n = t.0,
+        s = t.1,
+        min = t.2,
+        max = t.3,
+        first = t.5,
+        wmin = t.6,
+        wbad = t.7
+    )
+    .into_robj()
+}
+
+/// Over the rows whose x is finite and within lo..hi: list(n, var, ord),
+/// var as R's var() computes it (mean refined by a second pass, then the
+/// sum of squared deviations over n - 1) and ord the order statistics at
+/// the 1-based positions `pos` (the values of sort(x) there).
+/// @noRd
+#[extendr]
+fn density_moments_raw(
+    x: &[f64],
+    perm: &[i32],
+    ranges: &[i32],
+    lo: f64,
+    hi: f64,
+    pos: &[f64],
+    parallel: bool,
+) -> Robj {
+    check_segments(perm, ranges, x.len());
+    let pieces = density_pieces(ranges, DENSITY_CHUNK);
+    let keep = |v: f64| v.is_finite() && lo <= v && v <= hi;
+    let parts: Vec<Vec<f64>> = density_map(&pieces, parallel, |seg| {
+        (seg.0..seg.1)
+            .map(|k| x[density_row(perm, k)])
+            .filter(|&v| keep(v))
+            .collect()
+    });
+    let mut vals: Vec<f64> = Vec::with_capacity(parts.iter().map(|p| p.len()).sum());
+    for p in &parts {
+        vals.extend_from_slice(p);
+    }
+    let n = vals.len();
+    let var = if n < 2 {
+        f64::NAN
+    } else {
+        let nf = n as f64;
+        let sum_by = |f: &(dyn Fn(f64) -> f64 + Sync)| -> f64 {
+            let ps: Vec<f64> = density_map(&parts, parallel, |p: &Vec<f64>| {
+                p.iter().fold(0.0, |s, &v| s + f(v))
+            });
+            ps.into_iter().fold(0.0, |s, v| s + v)
+        };
+        let mut mean = sum_by(&|v| v) / nf;
+        if mean.is_finite() {
+            let m0 = mean;
+            mean = m0 + sum_by(&|v| v - m0) / nf;
+        }
+        sum_by(&|v| (v - mean) * (v - mean)) / (nf - 1.0)
+    };
+    let mut ord = Vec::with_capacity(pos.len());
+    for &p in pos {
+        if !(p >= 1.0 && p <= n as f64) {
+            ord.push(f64::NAN);
+            continue;
+        }
+        let k = p as usize - 1;
+        let (_, v, _) = vals.select_nth_unstable_by(k, |a, b| a.total_cmp(b));
+        ord.push(*v);
+    }
+    list!(n = n as f64, var = var, ord = ord).into_robj()
+}
+
+/// R's BinDist (stats/src/massdist.c): linear binning of the rows whose x is
+/// finite and within blo..bhi onto n grid points spanning lo..up, in a
+/// vector of 2n (the upper half is zero). A row's weight is c (w empty) or
+/// (w_i / div1) / div2, the arithmetic of compute_density().
+/// @noRd
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn density_bindist_raw(
+    x: &[f64],
+    w: &[f64],
+    perm: &[i32],
+    ranges: &[i32],
+    blo: f64,
+    bhi: f64,
+    c: f64,
+    div1: f64,
+    div2: f64,
+    lo: f64,
+    up: f64,
+    n: i32,
+    parallel: bool,
+) -> Robj {
+    if !w.is_empty() && w.len() != x.len() {
+        throw_r_error("length mismatch");
+    }
+    if n < 2 {
+        throw_r_error("n must be at least 2");
+    }
+    check_segments(perm, ranges, x.len());
+    let n = n as usize;
+    let ixmax = n as i64 - 2;
+    let xdelta = (up - lo) / (n - 1) as f64;
+    let pieces = density_pieces(ranges, DENSITY_CHUNK);
+    let parts: Vec<Vec<f64>> = density_map(&pieces, parallel, |seg| {
+        let mut y = vec![0f64; 2 * n];
+        for k in seg.0..seg.1 {
+            let i = density_row(perm, k);
+            let v = x[i];
+            if !(v.is_finite() && blo <= v && v <= bhi) {
+                continue;
+            }
+            let wi = if w.is_empty() {
+                c
+            } else {
+                (w[i] / div1) / div2
+            };
+            let xpos = (v - lo) / xdelta;
+            let fl = xpos.floor();
+            // (int) floor(xpos) in C; out-of-range values never index
+            if !(fl > -2.0 && fl < (ixmax + 2) as f64) {
+                continue;
+            }
+            let ix = fl as i64;
+            let fx = xpos - ix as f64;
+            if 0 <= ix && ix <= ixmax {
+                y[ix as usize] += wi * (1.0 - fx);
+                y[ix as usize + 1] += wi * fx;
+            } else if ix == -1 {
+                y[0] += wi * fx;
+            } else if ix == ixmax + 1 {
+                y[ix as usize] += wi * (1.0 - fx);
+            }
+        }
+        y
+    });
+    let mut y = vec![0f64; 2 * n];
+    for p in parts {
+        for (a, b) in y.iter_mut().zip(p.iter()) {
+            *a += *b;
+        }
+    }
+    y.into_robj()
+}
+
+/// R's dnorm(x) (nmath/dnorm.c, mean 0, sd 1, without MATHLIB_FAST_dnorm).
+#[inline(always)]
+fn r_dnorm(x: f64) -> f64 {
+    const M_1_SQRT_2PI: f64 = 0.398_942_280_401_432_7;
+    if x.is_nan() {
+        return x;
+    }
+    let x = x.abs();
+    if x >= 2.0 * f64::MAX.sqrt() {
+        return 0.0;
+    }
+    if x < 5.0 {
+        return M_1_SQRT_2PI * (-0.5 * x * x).exp();
+    }
+    if x > dnorm_zero() {
+        return 0.0;
+    }
+    let x1 = (x * 65536.0).round_ties_even() / 65536.0;
+    let x2 = x - x1;
+    M_1_SQRT_2PI * ((-0.5 * x1 * x1).exp() * ((-0.5 * x2 - x1) * x2).exp())
+}
+
+/// sqrt(-2 * M_LN2 * (DBL_MIN_EXP + 1 - DBL_MANT_DIG)): beyond it dnorm() is 0.
+#[inline(always)]
+fn dnorm_zero() -> f64 {
+    (-2.0 * std::f64::consts::LN_2 * (f64::MIN_EXP as f64 + 1.0 - f64::MANTISSA_DIGITS as f64))
+        .sqrt()
+}
+
+/// The grid points g[a..b] where dnorm((g - v) / h) can be non-zero: g is
+/// increasing, so (g - v) / h is too (h > 0).
+fn kde_window(g: &[f64], v: f64, h: f64) -> (usize, usize) {
+    let cut = dnorm_zero() + 1.0;
+    let a = g.partition_point(|&gi| (gi - v) / h < -cut);
+    let b = g.partition_point(|&gi| (gi - v) / h <= cut);
+    (a, b.max(a))
+}
+
+/// MASS::kde2d()'s sums: for grid point (gx_i, gy_j), at position
+/// i + j * length(gx) of the result, the sum over rows of
+/// dnorm((gx_i - x) / h1) * dnorm((gy_j - y) / h2), the kernel values as
+/// R computes them (outer(gx, x, "-") / h, then dnorm()); kde2d divides by
+/// n * h1 * h2 afterwards. Rows with a non-finite x or y are skipped.
+/// @noRd
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn kde2d_raw(
+    x: &[f64],
+    y: &[f64],
+    perm: &[i32],
+    ranges: &[i32],
+    gx: &[f64],
+    gy: &[f64],
+    h1: f64,
+    h2: f64,
+    parallel: bool,
+) -> Robj {
+    if y.len() != x.len() {
+        throw_r_error("length mismatch");
+    }
+    // increasing grids (NaN fails the test) and positive bandwidths
+    let increasing =
+        |g: &[f64]| g.iter().all(|v| v.is_finite()) && g.windows(2).all(|p| p[0] <= p[1]);
+    if gx.is_empty() || gy.is_empty() || !increasing(gx) || !increasing(gy) {
+        throw_r_error("bad grid");
+    }
+    if !(h1.is_finite() && h2.is_finite() && h1 > 0.0 && h2 > 0.0) {
+        throw_r_error("bad bandwidth");
+    }
+    check_segments(perm, ranges, x.len());
+    let (nx, ny) = (gx.len(), gy.len());
+    let pieces = density_pieces(ranges, DENSITY_CHUNK);
+    // per piece: z with x varying slowest (rows of ny), added up in order
+    let parts: Vec<Vec<f64>> = density_map(&pieces, parallel, |seg| {
+        let mut z = vec![0f64; nx * ny];
+        let mut ay = vec![0f64; ny];
+        for k in seg.0..seg.1 {
+            let i = density_row(perm, k);
+            let (xi, yi) = (x[i], y[i]);
+            if !(xi.is_finite() && yi.is_finite()) {
+                continue;
+            }
+            let (ja, jb) = kde_window(gy, yi, h2);
+            if ja == jb {
+                continue;
+            }
+            for j in ja..jb {
+                ay[j] = r_dnorm((gy[j] - yi) / h2);
+            }
+            let (ia, ib) = kde_window(gx, xi, h1);
+            for ii in ia..ib {
+                let a = r_dnorm((gx[ii] - xi) / h1);
+                if a == 0.0 {
+                    continue;
+                }
+                let row = &mut z[ii * ny + ja..ii * ny + jb];
+                for (zv, bv) in row.iter_mut().zip(&ay[ja..jb]) {
+                    *zv += a * *bv;
+                }
+            }
+        }
+        z
+    });
+    let mut z = vec![0f64; nx * ny];
+    for p in parts {
+        for (a, b) in z.iter_mut().zip(p.iter()) {
+            *a += *b;
+        }
+    }
+    // column-major for R: x varying fastest
+    let mut out = vec![0f64; nx * ny];
+    for i in 0..nx {
+        for j in 0..ny {
+            out[i + j * nx] = z[i * ny + j];
+        }
+    }
+    out.into_robj()
+}
+
+// ---------------------------------------------------------------------------
 // Scatter drawing at device resolution (geom_point_fast(): continuous
 // colour, and constant size / alpha / shape / stroke). Both kernels work in
 // raster-local device pixels: u to the right, v down, pixel (c, r) covering
@@ -4604,4 +5006,8 @@ extendr_module! {
     fn bin1d_raw;
     fn bin2d_cells_raw;
     fn hexbin_raw;
+    fn density_sums_raw;
+    fn density_moments_raw;
+    fn density_bindist_raw;
+    fn kde2d_raw;
 }

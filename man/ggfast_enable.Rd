@@ -16,13 +16,15 @@ ggfast_enable(
   areas = lines,
   paths = lines,
   bins = TRUE,
-  bin_rows = 1e+05
+  bin_rows = 1e+05,
+  density = TRUE,
+  density_rows = 1e+05
 )
 
 ggfast_disable()
 
 ggfast_enabled(
-  layer = c("any", "lines", "points", "steps", "areas", "paths", "bins")
+  layer = c("any", "lines", "points", "steps", "areas", "paths", "bins", "density")
 )
 }
 \arguments{
@@ -48,8 +50,14 @@ areas or points.}
 \item{bin_rows}{Use the fast path only for binned layers with more rows
 than this.}
 
+\item{density}{Switch \code{geom_density()}, \code{geom_density_2d()} and
+\code{geom_density_2d_filled()} layers, and other layers with their stats.}
+
+\item{density_rows}{Use the fast path only for density layers with more
+rows than this.}
+
 \item{layer}{Which switch to report: \code{"any"}, \code{"lines"}, \code{"points"},
-\code{"steps"}, \code{"areas"}, \code{"paths"} or \code{"bins"}.}
+\code{"steps"}, \code{"areas"}, \code{"paths"}, \code{"bins"} or \code{"density"}.}
 }
 \value{
 \code{ggfast_enable()} and \code{ggfast_disable()} return, invisibly, the
@@ -63,8 +71,11 @@ draw through \code{\link[=geom_line_fast]{geom_line_fast()}}, \code{\link[=geom_
 \code{\link[=geom_ribbon_fast]{geom_ribbon_fast()}}, \code{\link[=geom_path_fast]{geom_path_fast()}} and \code{\link[=geom_point_fast]{geom_point_fast()}}, and
 plain \code{geom_histogram()}, \code{geom_freqpoly()}, \code{geom_bin_2d()} and
 \code{geom_hex()} layers bin through \code{\link[=geom_histogram_fast]{geom_histogram_fast()}},
-\code{\link[=geom_freqpoly_fast]{geom_freqpoly_fast()}}, \code{\link[=geom_bin_2d_fast]{geom_bin_2d_fast()}} and \code{\link[=geom_hex_fast]{geom_hex_fast()}}, when
-their data is big, for the rest of the session. Your own code and every
+\code{\link[=geom_freqpoly_fast]{geom_freqpoly_fast()}}, \code{\link[=geom_bin_2d_fast]{geom_bin_2d_fast()}} and \code{\link[=geom_hex_fast]{geom_hex_fast()}}, and
+plain \code{geom_density()}, \code{geom_density_2d()} and \code{geom_density_2d_filled()}
+layers compute through \code{\link[=geom_density_fast]{geom_density_fast()}}, \code{\link[=geom_density_2d_fast]{geom_density_2d_fast()}}
+and \code{\link[=geom_density_2d_filled_fast]{geom_density_2d_filled_fast()}}, when their data is big, for the rest
+of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. \code{ggfast_disable()} turns it off.
 }
@@ -93,13 +104,21 @@ switched);
 (any position, coord and arguments). A layer with \code{stat = "bin"} is
 only ever switched as a binned layer, never as a line or point layer;
 \code{geom_hex()} is switched only if the hexbin package is installed, so
-that a plot that fails without it still fails.
+that a plot that fails without it still fails;
+\item for density layers, the stat is that of \code{geom_density()} (drawn as a
+density, area, line, path, step or points, e.g. \code{stat_density()} or
+\code{geom_line(stat = "density")}), \code{geom_density_2d()} or
+\code{geom_density_2d_filled()} (drawn with their default geoms, or as
+tiles, raster or points), with any position, coord and arguments. A
+layer with a density stat is never switched as a line, area or point
+layer; the 2D layers are switched only if MASS is installed.
 }
 
 Whether a switched layer then uses the fast path is decided each time
 the plot is built: only if the switch is still on and the layer has
 more than \code{line_rows} (lines, steps, areas, ribbons and paths),
-\code{point_rows} (points) or \code{bin_rows} (binned layers) rows. Otherwise it is
+\code{point_rows} (points), \code{bin_rows} (binned layers) or \code{density_rows}
+(density layers) rows. Otherwise it is
 drawn exactly as ggplot2 draws it, without a message; compare
 \code{nrow(layer_data(p))} with the rows of your data to see whether a layer
 was reduced. A stacked \code{geom_area()} that cannot be reduced exactly (see
@@ -119,7 +138,9 @@ themselves as ragg draws them, each in its own colour (within a few
 levels of 255 per pixel, see \code{\link[=geom_point_fast]{geom_point_fast()}}).
 The binned swaps
 draw the same bars, tiles and hexagons as ggplot2 (see the "Same output"
-sections of each layer). Turn any family off with its argument, e.g.
+sections of each layer); the density swaps the same curves and contours
+up to rounding (within 1e-9 of each column's largest value, see
+\code{\link[=geom_density_fast]{geom_density_fast()}}). Turn any family off with its argument, e.g.
 \code{points = FALSE}.
 
 The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):

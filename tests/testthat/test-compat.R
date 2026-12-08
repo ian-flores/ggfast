@@ -254,3 +254,36 @@ test_that("binned layers: breaks that differ from ggplot2's send the group to gg
   expect_identical(ld, layer_data(ggplot(d, aes(x)) + geom_histogram(bins = 3)))
   expect_identical(ggfast:::bins_last_build(l)$stock, 1L)
 })
+
+# ---- C14: the density layers --------------------------------------------------
+
+test_that("canary C14: the fast density stats give ggplot2's layer data", {
+  ggfast:::compat_reset()
+  for (k in c("density", "density2d", "density2d_filled")) {
+    canary(ggfast:::dens_ok(k), paste("C14 probe:", ggfast:::.ggfast_state$dens_why %||% ""))
+  }
+  canary(identical(names(formals(environment(StatDensity$compute_group)$f)),
+                   c("data", "scales", "bw", "adjust", "kernel", "n", "trim", "na.rm",
+                     "bounds", "flipped_aes")),
+         "C14 (StatDensity$compute_group arguments)")
+  canary(identical(names(formals(environment(StatDensity2d$compute_group)$f)),
+                   c("data", "scales", "na.rm", "h", "adjust", "n", "...")),
+         "C14 (StatDensity2d$compute_group arguments)")
+  canary(identical(names(formals(getS3method("density", "default")))[1:6],
+                   c("x", "bw", "adjust", "kernel", "weights", "window")),
+         "C14 (stats::density.default arguments)")
+  ggfast:::compat_reset()
+})
+
+test_that("density layers: stock layers when the probe fails", {
+  ggfast:::compat_reset()
+  local({
+    local_mocked_bindings(dens_ok = function(kind) FALSE)
+    expect_warning(l <- geom_density_fast(), "slower fallback")
+    expect_identical(l$stat, StatDensity)
+    expect_no_warning(l2 <- geom_density_2d_fast())
+    expect_identical(l2$stat, StatDensity2d)
+    expect_identical(geom_density_2d_filled_fast()$stat, StatDensity2dFilled)
+  })
+  ggfast:::compat_reset()
+})

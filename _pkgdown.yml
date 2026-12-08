@@ -67,6 +67,13 @@ reference:
   - geom_freqpoly_fast
   - geom_bin_2d_fast
   - geom_hex_fast
+- title: Densities
+  desc: >
+    Drop-ins that give the layer data of the ggplot2 layers up to rounding,
+    with the passes over every row in Rust.
+  contents:
+  - geom_density_fast
+  - geom_density_2d_fast
 - title: Lower-level layers
   desc: >
     Layers that reduce later, while ggplot2 builds or draws the plot. They

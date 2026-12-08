@@ -223,6 +223,27 @@ in extended precision on x86), so they can differ in the last digits.
 Counts and integer weights are exact. How this is checked is under
 [Compatibility and fallbacks](#compatibility-and-fallbacks).
 
+## Densities
+
+`geom_density_fast()` reduces the data before ggplot2 sees it exactly as
+the binned layers do, so the scales train on the same range. Its stat
+then runs the steps of `stats::density()` that `stat_density()` calls:
+the bandwidth rule (the variance and quartiles for `"nrd0"` and `"nrd"`
+are computed in Rust; the other rules are R's own functions on a copy of
+the values), the weights, the linear binning of every row onto the 2n
+grid (R's BinDist, in Rust), and then, in R, the same FFT convolution
+with the kernel, interpolation to the `n` output points and reflection
+at `bounds`. `geom_density_2d_fast()` and `geom_density_2d_filled_fast()`
+compute `MASS::kde2d()`'s sums, the Gaussian kernel of every row at every
+grid point, in Rust, skipping grid points where R's `dnorm()` is exactly
+zero, and hand the grid to ggplot2's contour code.
+
+**Guarantee:** the layer data equals ggplot2's up to rounding: within
+1e-9 of each numeric column's largest value, checked by the tests and by
+the probe at the start of each session. The terms are the same; they are
+added in a different order, which changes the last bits (about 1e-14 of
+the largest value, measured at up to 10 million rows).
+
 ## Scatter plots
 
 A scatter plot has no axis to bucket along, and a million discs drawn on
