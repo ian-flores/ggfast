@@ -23,6 +23,12 @@ bin_value_raw <- function(x, y, panel, which_panel, z, map, w, h, fun, skip_miss
 #' @noRd
 point_footprint_raw <- function(r, lw) .Call(wrap__point_footprint_raw, r, lw)
 
+#' Coverage of one point drawn by PointRaster, for tests: list(k, cf, cs)
+#' with the (2k + 1)^2 fill and stroke coverages around the pixel holding
+#' the centre (u, v), row-major (as one phase of point_footprint_raw()).
+#' @noRd
+point_raster_raw <- function(u, v, r, lw) .Call(wrap__point_raster_raw, u, v, r, lw)
+
 #' Draws the points of one panel as ragg draws them and returns the
 #' row-major nativeRaster (w x h ints, top row first, straight alpha).
 #' shape: 0 = circle of radius r device pixels (ragg's polygon) filled and,
@@ -35,8 +41,16 @@ point_footprint_raw <- function(r, lw) .Call(wrap__point_footprint_raw, r, lw)
 #' 8 bits after every point). origin: device pixel of the raster's top-left
 #' corner (for the snapping of "."). Rows are split into bands drawn in
 #' parallel; each band draws its points in data order.
+#' Per-row aesthetics (each empty = not used): colid, the 1-based colour of
+#' each row in rgba (0 or NA = not drawn; replaces the levels); alpha, the
+#' alpha of each row (replaces the colour's alpha after rounding to 8 bits
+#' as ggplot2::alpha() does; NaN keeps it); rad, the circle radius of each
+#' row in device pixels (replaces r; non-finite = not drawn). With rad,
+#' the panel's distinct radii get footprint tables when there are at most
+#' MAX_TABLES of them (and the tables fit in TABLE_BYTES); otherwise every
+#' point is rasterised at its exact centre and radius (PointRaster).
 #' @noRd
-stamp_points_raw <- function(x, y, panel, which_panel, code, cmin, lut, na_level, rgba, map, w, h, origin, shape, r, lw, dot_half, parallel) .Call(wrap__stamp_points_raw, x, y, panel, which_panel, code, cmin, lut, na_level, rgba, map, w, h, origin, shape, r, lw, dot_half, parallel)
+stamp_points_raw <- function(x, y, panel, which_panel, code, cmin, lut, na_level, rgba, map, w, h, origin, shape, r, lw, dot_half, colid, alpha, rad, parallel) .Call(wrap__stamp_points_raw, x, y, panel, which_panel, code, cmin, lut, na_level, rgba, map, w, h, origin, shape, r, lw, dot_half, colid, alpha, rad, parallel)
 
 #' Packed nativeRaster ints for colour strings "#RRGGBB" / "#RRGGBBAA"
 #' (NA string -> 0, transparent). Other strings (colour names) give NA, for

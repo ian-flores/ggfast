@@ -41,16 +41,31 @@ point_param_ok <- function(name, v) {
     TRUE)
 }
 
-# Which mode a build of geom_point_fast() uses. Returns list(mode, why, cv).
-# mode: "count", "colour" (existing count rasters), "value", "ink", or
-# "stock" (draw with geom_point(); why says what is not supported).
+# Which mode a build of geom_point_fast() uses. Returns list(mode, why, cv,
+# ckind, per). mode: "count", "colour" (existing count rasters), "value",
+# "ink", or "stock" (draw with geom_point(); why says what is not
+# supported). ckind: the kind of the colour mapping ("none", "discrete",
+# "continuous"); per: the values of a mapped size and / or alpha.
 point_mode <- function(self, m, data, n) {
   set <- names(self$aes_params)
   m <- m[setdiff(names(m), set)]  # set constants win over mappings, as in ggplot2
-  mapped <- intersect(names(m), c(point_ink_aes, "fill"))
+  mapped <- intersect(names(m), c("shape", "stroke", "fill"))
   if (length(mapped)) {
     return(list(mode = "stock", why = paste0("It does not draw a mapped ",
                                              paste(mapped, collapse = ", "), ".")))
+  }
+  # a mapped size or alpha: discrete, or plain numbers
+  per <- list()
+  for (a in intersect(c("size", "alpha"), names(m))) {
+    v <- eval_mapped(m[[a]], data)
+    if (length(v) == 1L) v <- rep(v, n)
+    ok <- length(v) == n &&
+      (is_discrete_vec(v) || ((is.double(v) || is.integer(v)) && !is.object(v)))
+    if (!ok) {
+      return(list(mode = "stock", why = paste0("It does not draw a mapped ", a,
+                                               " of class ", class(v)[1], ".")))
+    }
+    per[[a]] <- v
   }
   ink <- intersect(set, point_ink_aes)
   kind <- "none"
@@ -72,11 +87,9 @@ point_mode <- function(self, m, data, n) {
                                                paste(bad, collapse = ", "),
                                                " (shapes 16, 19, 20 and \".\" only).")))
     }
-    if (kind == "continuous") {
-      return(list(mode = "stock", why = paste0("It does not draw a continuous colour with ",
-                                               paste(ink, collapse = ", "), " set.")))
-    }
-    return(list(mode = "ink", cv = if (kind == "discrete") cv))
+  }
+  if (length(ink) || length(per)) {
+    return(list(mode = "ink", cv = if (kind != "none") cv, ckind = kind, per = per))
   }
   if (kind == "continuous") return(list(mode = "value", cv = cv))
   list(mode = if (kind == "discrete") "colour" else "count", cv = cv)
@@ -137,17 +150,18 @@ point_draw_reduce <- function(self, data, plot, store, mode) {
               parallel = isTRUE(self$parallel))
   colour <- NULL
   level <- NULL
-  if (mode$mode == "value") {
+  extra <- list()
+  if (mode$mode == "value" || identical(mode$ckind, "continuous")) {
     cv <- mode$cv
-    trc <- scale_trans(plot, "colour")
-    zt <- as.double(if (is.null(trc)) cv else trc$transform(cv))
-    zr <- range2d_grouped_raw(zt, zt, integer(), 1L)
-    ext <- as.integer(zr[5:6])
-    zvals <- if (ext[1] > 0L) cv[ext] else cv[c(NA_integer_, NA_integer_)]
-    colour <- rep(list(zvals), G)
-    rec$z <- zt
-    rec$zrange <- zr[1:2]
-    rec$fun <- self$colour_fun %||% "mean"
+    con <- point_continuous(plot, "colour", cv)
+    colour <- rep(list(con$vals), G)
+    if (mode$mode == "value") {
+      rec$z <- con$vt
+      rec$zrange <- con$range
+      rec$fun <- self$colour_fun %||% "mean"
+    } else {
+      rec$cz <- con$vt
+    }
     rec$scales <- compat_scales_list(plot)
   } else if (!is.null(mode$cv)) {
     lev <- colour_levels(mode$cv, n)
@@ -159,7 +173,24 @@ point_draw_reduce <- function(self, data, plot, store, mode) {
     level <- rep(list(present), G)
     rec$lev <- lev[c("code", "cmin", "lut", "na_level", "L")]
   }
-  out <- tiny_frame_draw(data, r, G, x_raw, y_raw, m, colour, level)
+  # mapped size / alpha: the values their scales train on go into the tiny
+  # layer; the rows' values (transformed, or level codes) are kept to be
+  # mapped through the trained scales at draw time
+  for (a in names(mode$per)) {
+    v <- mode$per[[a]]
+    if (is_discrete_vec(v)) {
+      lev <- colour_levels(v, n)
+      present <- levels_present(lev)
+      extra[[a]] <- list(vals = lev$level_values[present], ids = present)
+      rec$per[[a]] <- list(lev = lev[c("code", "cmin", "lut", "na_level", "L")])
+    } else {
+      con <- point_continuous(plot, a, v)
+      extra[[a]] <- list(vals = con$vals, ids = NULL)
+      rec$per[[a]] <- list(vt = con$vt)
+      rec$scales <- compat_scales_list(plot)
+    }
+  }
+  out <- tiny_frame_draw(data, r, G, x_raw, y_raw, m, colour, level, extra)
   # build token: lets several built-but-not-drawn plots share one layer
   store$last_draw <- NULL
   store$counter <- (store$counter %||% 0L) + 1L
@@ -169,28 +200,45 @@ point_draw_reduce <- function(self, data, plot, store, mode) {
   # keep the per-row vectors of the two newest builds only
   heavy <- names(store$builds)[vapply(store$builds, function(b) !is.null(b$x), TRUE)]
   for (k in utils::head(heavy, -2L)) {
-    store$builds[[k]][c("x", "y", "pid", "z", "lev", "scales")] <- list(NULL)
+    store$builds[[k]][c("x", "y", "pid", "z", "cz", "lev", "per", "scales")] <- list(NULL)
     store$builds[[k]]$dropped <- TRUE
   }
+  # per-row values mapped at draw time, kept for the builds that keep rows
+  store$mapped <- store$mapped[intersect(names(store$mapped), utils::tail(heavy, 2L))]
   if (nrow(out)) out$.ggfast_token <- token
-  self$computed_mapping <- if (!is.null(colour)) {
-    ggplot2::aes(x = .ggfast_x, y = .ggfast_y, colour = .ggfast_colour,
-                 ggfast_level = .ggfast_level, ggfast_panel = .ggfast_panel,
-                 ggfast_token = .ggfast_token)
-  } else {
-    ggplot2::aes(x = .ggfast_x, y = .ggfast_y, ggfast_panel = .ggfast_panel,
-                 ggfast_token = .ggfast_token)
+  cols <- c(x = ".ggfast_x", y = ".ggfast_y", ggfast_panel = ".ggfast_panel",
+            ggfast_token = ".ggfast_token")
+  if (!is.null(colour)) cols <- c(cols, colour = ".ggfast_colour", ggfast_level = ".ggfast_level")
+  for (a in names(extra)) {
+    cols[c(a, paste0("ggfast_", a, "_level"))] <- paste0(".ggfast_", c(a, paste0(a, "_level")))
   }
+  self$computed_mapping <- ggplot2::aes(!!!rlang::syms(cols))
   attr(out, "layout") <- lay
   out
+}
+
+# A continuous colour, size or alpha mapping: values transformed by the
+# plot's scale for that aesthetic (if it has a transformation), and the two
+# rows holding the extremes of the transformed values (what the scale trains
+# on; missing values when none is finite).
+point_continuous <- function(plot, aes, v) {
+  tr <- scale_trans(plot, aes)
+  vt <- as.double(if (is.null(tr)) v else tr$transform(v))
+  zr <- range2d_grouped_raw(vt, vt, integer(), 1L)
+  ext <- as.integer(zr[5:6])
+  vals <- if (ext[1] > 0L) v[ext] else v[c(NA_integer_, NA_integer_)]
+  list(vt = vt, range = zr[1:2], vals = vals)
 }
 
 # Tiny layer data for the draw modes: per panel the rows holding the x / y
 # extremes (position scales train on the data range) and one row per colour
 # value the colour scale has to see (colour[[g]], with its level ids in
-# level[[g]]). Carries the original columns of a representative row so facet
+# level[[g]]). extra: per mapped size / alpha, list(vals, ids) of the values
+# its scale trains on (ids: level ids, NULL when continuous), the same in
+# every panel. Carries the original columns of a representative row so facet
 # expressions evaluate.
-tiny_frame_draw <- function(data, r, G, x_raw, y_raw, m, colour = NULL, level = NULL) {
+tiny_frame_draw <- function(data, r, G, x_raw, y_raw, m, colour = NULL, level = NULL,
+                            extra = list()) {
   rows <- vector("list", G)
   for (g in seq_len(G)) {
     if (r[5, g] == 0 && r[7, g] == 0) next
@@ -199,7 +247,7 @@ tiny_frame_draw <- function(data, r, G, x_raw, y_raw, m, colour = NULL, level = 
     if (r[5, g] == 0) r[5:6, g] <- r[7, g]
     if (r[7, g] == 0) r[7:8, g] <- r[5, g]
     cg <- colour[[g]]
-    k <- max(2L, length(cg))
+    k <- max(2L, length(cg), vapply(extra, function(e) length(e$vals), 0L))
     sm <- data[rep.int(as.integer(r[5, g]), k), , drop = FALSE]
     ix <- c(r[5, g], r[6, g], rep.int(r[5, g], k - 2L))
     iy <- c(r[7, g], r[8, g], rep.int(r[7, g], k - 2L))
@@ -209,6 +257,12 @@ tiny_frame_draw <- function(data, r, G, x_raw, y_raw, m, colour = NULL, level = 
       pick <- c(seq_along(cg), rep.int(1L, k - length(cg)))
       sm$.ggfast_colour <- cg[pick]
       sm$.ggfast_level <- if (is.null(level)) NA_integer_ else level[[g]][pick]
+    }
+    for (a in names(extra)) {
+      e <- extra[[a]]
+      pick <- c(seq_along(e$vals), rep.int(1L, k - length(e$vals)))
+      sm[[paste0(".ggfast_", a)]] <- e$vals[pick]
+      sm[[paste0(".ggfast_", a, "_level")]] <- if (is.null(e$ids)) NA_integer_ else e$ids[pick]
     }
     sm$.ggfast_panel <- g
     rows[[g]] <- sm
@@ -220,6 +274,10 @@ tiny_frame_draw <- function(data, r, G, x_raw, y_raw, m, colour = NULL, level = 
     out$.ggfast_y <- with_label(out$.ggfast_y, rlang::as_label(m$y))
     if (!is.null(out$.ggfast_colour)) {
       out$.ggfast_colour <- with_label(out$.ggfast_colour, rlang::as_label(m$colour))
+    }
+    for (a in names(extra)) {
+      nm <- paste0(".ggfast_", a)
+      out[[nm]] <- with_label(out[[nm]], rlang::as_label(m[[a]]))
     }
   }
   out
@@ -249,25 +307,40 @@ point_draw_panel <- function(st, data, panel_params, coord, store) {
     d1 <- data[1, , drop = FALSE]
     shape <- point_shape_code(d1$shape)
     size <- d1$size; stroke <- d1$stroke
-    ok <- !is.na(shape) && is.numeric(size) && is.finite(size) && size >= 0 &&
-      is.numeric(stroke) && is.finite(stroke) && stroke >= 0
+    size_mapped <- !is.null(st$per$size)
+    alpha_mapped <- !is.null(st$per$alpha)
+    x$token <- data$ggfast_token[1]
+    # per-level values of a discrete size / alpha (as mapped in the tiny rows)
+    for (aa in names(st$per)) {
+      id <- data[[paste0("ggfast_", aa, "_level")]]
+      if (is.null(st$per[[aa]]$lev) || is.null(id)) next
+      tab <- rep(NA_real_, st$per[[aa]]$lev$L)
+      k <- !is.na(id)
+      tab[id[k]] <- data[[aa]][k]
+      x[[paste0(aa, "_tab")]] <- tab
+    }
+    ok <- !is.na(shape) && is.numeric(stroke) && is.finite(stroke) && stroke >= 0 &&
+      (size_mapped || (is.numeric(size) && is.finite(size) && size >= 0))
     if (!ok) {
       inform_once("point_ink_theme", paste(
         "geom_point_fast() drew a panel with geom_point(): the point shape, size or",
         "stroke from the theme is not one it draws (shapes 16, 19, 20 and \".\")."))
-      return(point_stock_grob(st, data, panel_params, coord))
+      return(point_stock_grob(st, x, data, panel_params, coord))
     }
-    # colour per level (data rows carry one level each; single colour: row 1)
+    # colour per level (data rows carry one level each; single colour: row 1);
+    # a mapped alpha is applied per row instead
     lv <- data$ggfast_level
     nl <- if (is.null(lv) || all(is.na(lv))) 1L else as.integer(st$lev$L)
     rgba <- matrix(0, 4L, nl)
     keep <- if (nl == 1L) 1L else which(!duplicated(lv) & !is.na(lv))
-    cols <- ggplot2::alpha(data$colour[keep], data$alpha[keep])
+    cols <- ggplot2::alpha(data$colour[keep], if (alpha_mapped) NA else data$alpha[keep])
     m8 <- grDevices::col2rgb(cols, alpha = TRUE) / 255
     rgba[, if (nl == 1L) 1L else lv[keep]] <- m8
     x$rgba <- as.double(rgba)
+    x$alpha <- if (alpha_mapped) NA else d1$alpha
     x$shape <- shape
-    x$fontsize <- size * ggplot2::.pt + stroke * ggplot2::.stroke / 2
+    x$stroke_pt <- stroke * ggplot2::.stroke / 2
+    x$fontsize <- if (!size_mapped) size * ggplot2::.pt + x$stroke_pt
     x$lwd <- stroke * ggplot2::.stroke / 2
   }
   grid::gTree(x = x, name = "ggfast_point_fast", cl = "ggfast_point_draw")
@@ -275,7 +348,7 @@ point_draw_panel <- function(st, data, panel_params, coord, store) {
 
 # Stock geom_point() drawing of one panel from the kept rows (used when the
 # theme's shape / size / stroke cannot be drawn in ink mode).
-point_stock_grob <- function(st, data, panel_params, coord) {
+point_stock_grob <- function(st, a, data, panel_params, coord) {
   if (is.null(st$x)) return(grid::nullGrob())
   g <- data$ggfast_panel[1]
   idx <- if (length(st$pid)) which(st$pid == g) else seq_along(st$x)
@@ -288,7 +361,49 @@ point_stock_grob <- function(st, data, panel_params, coord) {
     tab[data$ggfast_level[ok]] <- data$colour[ok]
     d1$colour <- tab[lvl]
   }
+  rows <- point_rows(st, a)
+  if (!is.null(rows$colid)) {
+    id <- rows$colid[idx]
+    d1$colour <- rows$pal[ifelse(id > 0L, id, NA_integer_)]
+  }
+  for (aa in names(st$per)) d1[[aa]] <- rows[[aa]][idx]
   ggplot2::GeomPoint$draw_panel(d1, panel_params, coord)
+}
+
+# Per-row colour, size and alpha of an ink build, mapped through the trained
+# scales once per build (cached in the layer's store): colid (1-based index
+# into pal, the distinct colours; 0 = missing colour, not drawn) for a
+# continuous colour; size and alpha (doubles) when mapped. Continuous values
+# go through the scale's map() (its oob, limits and na.value apply as for
+# geom_point()); discrete ones use the level values the tiny rows were
+# mapped to.
+point_rows <- function(st, a) {
+  store <- a$store
+  key <- as.character(a$token)
+  if (is.environment(store) && !is.null(store$mapped[[key]])) return(store$mapped[[key]])
+  out <- list()
+  if (!is.null(st$cz)) {
+    cols <- compat_scale_map(compat_list_scale(st$scales, "colour"), st$cz)
+    u <- unique(cols)
+    id <- match(cols, u)
+    miss <- which(is.na(u))
+    if (length(miss)) id[id == miss] <- 0L
+    out$colid <- id
+    out$pal <- u
+  }
+  for (aa in names(st$per)) {
+    p <- st$per[[aa]]
+    out[[aa]] <- if (!is.null(p$vt)) {
+      as.double(compat_scale_map(compat_list_scale(st$scales, aa), p$vt))
+    } else {
+      as.double(a[[paste0(aa, "_tab")]][row_levels(p$lev, seq_along(st$x))])
+    }
+  }
+  if (is.environment(store)) {
+    if (is.null(store$mapped)) store$mapped <- list()
+    store$mapped[[key]] <- out
+  }
+  out
 }
 
 # Level index (1..L, NA = not drawn) of the given rows.
@@ -384,10 +499,26 @@ point_value_native <- function(st, g, map, w, h) {
 point_ink_native <- function(st, a, g, map, w, h, origin, dpi) {
   lev <- st$lev
   code <- if (is.null(lev)) integer() else lev$code
+  rows <- point_rows(st, a)
   rgba <- a$rgba
   if (is.null(lev)) rgba <- rgba[1:4]
+  colid <- integer()
+  if (!is.null(rows$colid)) {
+    # a continuous colour: one colour per distinct mapped value
+    pal <- if (is.na(a$alpha)) rows$pal else ggplot2::alpha(rows$pal, a$alpha)
+    rgba <- as.double(grDevices::col2rgb(pal, alpha = TRUE) / 255)
+    colid <- rows$colid
+    code <- integer()
+  }
   shape <- a$shape
-  r <- switch(shape, c16 = , c19 = 0.375, c20 = 0.25, 0) * a$fontsize / 72 * dpi
+  fac <- switch(shape, c16 = , c19 = 0.375, c20 = 0.25, 0)
+  rad <- double()
+  r <- 0
+  if (!is.null(rows$size)) {
+    if (shape != "dot") rad <- fac * (rows$size * ggplot2::.pt + a$stroke_pt) / 72 * dpi
+  } else {
+    r <- fac * a$fontsize / 72 * dpi
+  }
   lw <- if (shape %in% c("c19", "c20")) a$lwd * dpi / 96 else 0
   dot <- max(0.5, 0.005 * dpi)
   stamp_points_raw(st$x, st$y, st$pid, g, code,
@@ -395,5 +526,7 @@ point_ink_native <- function(st, a, g, map, w, h, origin, dpi) {
                    if (is.null(lev)) integer() else as.integer(lev$lut),
                    if (is.null(lev)) 0L else as.integer(lev$na_level),
                    rgba, map, w, h, as.double(origin),
-                   if (shape == "dot") 1L else 0L, r, lw, dot, isTRUE(st$parallel))
+                   if (shape == "dot") 1L else 0L, r, lw, dot,
+                   colid, if (is.null(rows$alpha)) double() else rows$alpha, rad,
+                   isTRUE(st$parallel))
 }

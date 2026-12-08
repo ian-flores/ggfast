@@ -284,11 +284,21 @@ ggplot(pts[1:20000, ], aes(x, y, colour = cluster)) +
   geom_point_fast(size = 2, alpha = 0.3)
 ```
 
+Mapped `size` and `alpha` work too, and so does a numeric colour with
+`size` or `alpha` set: each point is drawn in its own colour, size and
+alpha, as `geom_point()` draws it, and the legends are those of
+`geom_point()`:
+
+```{r size-mapped}
+ggplot(pts[1:20000, ], aes(x, y, colour = x * y, size = abs(y))) +
+  geom_point_fast(alpha = 0.3)
+```
+
 Against `geom_point()` drawn by ragg, no pixel inside the panel differed
 by more than 14 of 255 levels in the tests. Shapes 16, 19 (the default),
-20 and `"."` are drawn this way. Mapped `size`, `alpha` or `shape`, other
-shapes, and a numeric colour together with a set `size` or `alpha` are
-drawn by `geom_point()` itself, with a message saying so.
+20 and `"."` are drawn this way. Mapped `shape`, `stroke` or `fill` and
+other shapes are drawn by `geom_point()` itself, with a message saying
+so.
 
 ## Facets
 

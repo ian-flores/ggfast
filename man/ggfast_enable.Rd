@@ -80,11 +80,12 @@ that \code{geom_area()} keeps its defaults \code{stat_align()} and
 \code{position_stack()} (or uses \code{position_identity()});
 \item the positions are continuous and the coord is linear
 (\code{coord_cartesian()}, \code{coord_flip()}, \code{coord_fixed()});
-\item for points, the only mapped aesthetics are x, y, \code{group} and \code{colour}
-(discrete with at most 64 levels, or numeric), and either nothing is
-set, or \code{size}, \code{alpha}, \code{shape} (16, 19, 20 or \code{"."}) or \code{stroke} is
-set, optionally with a constant \code{colour} (a numeric \code{colour} only when
-nothing is set; \code{geom_point(colour = "red")} alone is not switched);
+\item for points, the only mapped aesthetics are x, y, \code{group}, \code{colour}
+(discrete with at most 64 levels, or numeric), \code{size} and \code{alpha}
+(discrete or numeric), and either nothing is set, or \code{size}, \code{alpha},
+\code{shape} (16, 19, 20 or \code{"."}) or \code{stroke} is set, optionally with a
+constant \code{colour} (\code{geom_point(colour = "red")} alone is not
+switched);
 \item for binned layers, the geom and stat are those of \code{geom_histogram()},
 \code{geom_freqpoly()}, \code{geom_bin_2d()} or \code{geom_hex()}, or of \code{stat_bin()},
 \code{stat_bin_2d()} or \code{stat_bin_hex()} with their default geoms, or of
@@ -110,8 +111,9 @@ sections of each layer). The point swap depends on the layer: with
 nothing set it draws counts per pixel instead of points (one raster per
 panel with a "count" legend); with a numeric colour, the mean colour
 value per pixel through the plot's colour scale (same colourbar); with
-size, alpha, shape or stroke set, the points themselves as ragg draws
-them (within a few levels of 255 per pixel, see \code{\link[=geom_point_fast]{geom_point_fast()}}).
+size, alpha, shape or stroke set or size or alpha mapped, the points
+themselves as ragg draws them, each in its own colour (within a few
+levels of 255 per pixel, see \code{\link[=geom_point_fast]{geom_point_fast()}}).
 The binned swaps
 draw the same bars, tiles and hexagons as ggplot2 (see the "Same output"
 sections of each layer). Turn any family off with its argument, e.g.

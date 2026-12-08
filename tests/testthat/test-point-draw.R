@@ -400,18 +400,235 @@ test_that("ink mode on large random data stays within measured bounds", {
   expect_gt(mean(dd <= 3), 0.95)
 })
 
+# ---- continuous colour with discs; mapped size and alpha ---------------------
+
+test_that("one point rasterised on its own equals the footprint tables", {
+  # PointRaster (per-row radii) and circle_footprint() compute the same
+  # exact areas; at a table's sub-pixel position they agree to float
+  # rounding
+  for (r in c(0.7, 1.7, 3.3, 7.2, 12.5, 23.4)) for (lw in c(0, 0.9, 2.5)) {
+    fp <- ggfast:::point_footprint_raw(r, lw)
+    q <- fp$q; side <- 2 * fp$k + 1
+    for (ph in c(0, 17, q * q - 1)) {
+      u <- (ph %% q + 0.5) / q; v <- (ph %/% q + 0.5) / q
+      pr <- ggfast:::point_raster_raw(u, v, r, lw)
+      off <- ph * side^2 + seq_len(side^2)
+      expect_identical(pr$k, fp$k)
+      expect_lt(max(abs(pr$cf - fp$cf[off]), abs(pr$cs - fp$cs[off])), 1e-4)
+    }
+  }
+})
+
+# n points with a mapped size: one size per point (more than 16 distinct
+# radii: each point rasterised at its exact centre and radius) or a
+# discrete size (few radii: footprint tables)
+sized_check <- function(d, res, sh, a, kind, shift = 0) {
+  wh <- round(c(3.5, 2.5) * res)
+  th <- th_panel + theme(plot.margin = margin(5.5 + shift, 5.5 + shift * 0.7, 5.5 + shift,
+                                              5.5 + shift))
+  m <- if (kind == "cont") aes(x, y, size = s) else aes(x, y, size = g)
+  sc <- if (kind == "cont") scale_size_identity() else
+    scale_size_manual(values = c(a = 0.7, b = 3.1, c = 7.5))
+  A <- render_arr(ggplot(d, m) + geom_point(shape = sh, alpha = a) + sc + th, wh[1], wh[2], res)
+  B <- render_arr(ggplot(d, m) + geom_point_fast(shape = sh, alpha = a) + sc + th,
+                  wh[1], wh[2], res)
+  info <- paste("res", res, "shape", sh, "alpha", a, kind, "shift", shift)
+  # measured (macOS, 72 / 150 / 300 dpi, two panel offsets): at most 3 for
+  # points rasterised on their own (exact centre), at most 13 with the
+  # tables (centre in 1/32 px steps, as for a set size)
+  expect_lte(max(interior_diff(A, B)), if (kind == "cont") 8 else 24, label = info)
+  inkA <- sum(1 - A[, , 2]); inkB <- sum(1 - B[, , 2])
+  expect_lt(abs(inkA - inkB) / inkA, 0.01, label = info)
+}
+
+test_that("mapped size: isolated points of sizes 0.5 to 8 match geom_point()", {
+  set.seed(3)
+  d <- data.frame(x = runif(30), y = runif(30), s = seq(0.5, 8, length.out = 30),
+                  g = factor(rep(c("a", "b", "c"), 10)))
+  sized_check(d, 72, 19, 0.3, "cont")
+  sized_check(d, 72, 19, 1, "disc")
+  skip_on_cran()
+  for (res in c(72, 150, 300)) for (sh in c(19, 16, 20)) for (a in c(1, 0.3)) {
+    for (kind in c("cont", "disc")) sized_check(d, res, sh, a, kind, shift = if (a == 1) 0 else 0.4)
+  }
+})
+
+test_that("mapped alpha: overlapping points composite in data order with their own alpha", {
+  ink_at_centre <- function(layer) {
+    p <- ggplot(data.frame(x = 0.5, y = 0.5), aes(x, y)) + layer +
+      scale_x_continuous(limits = c(0, 1), expand = c(0, 0)) +
+      scale_y_continuous(limits = c(0, 1), expand = c(0, 0)) +
+      scale_alpha_identity() +
+      theme_void() + theme(plot.margin = margin(0, 0, 0, 0))
+    img <- render_arr(p, 201, 201)
+    255 * (1 - img[101, 101, 1])
+  }
+  pts <- data.frame(x = 0.5, y = 0.5, a = c(0.1, 0.5, 0.25, 0.8, 0.05))
+  fast <- ink_at_centre(geom_point_fast(aes(alpha = a), data = pts, size = 4, colour = "black"))
+  stock <- ink_at_centre(geom_point(aes(alpha = a), data = pts, size = 4, colour = "black"))
+  exact <- 255 * (1 - prod(1 - round(pts$a * 255) / 255))
+  expect_lte(abs(fast - exact), 1)
+  expect_lte(abs(stock - exact), 4)
+})
+
+test_that("continuous colour with set alpha / size: discs in each point's own colour", {
+  centre <- function(layer) {
+    p <- ggplot(data.frame(x = 0.5, y = 0.5), aes(x, y)) + layer +
+      scale_colour_gradient(low = "#FF0000", high = "#0000FF", guide = "none") +
+      scale_x_continuous(limits = c(0, 1), expand = c(0, 0)) +
+      scale_y_continuous(limits = c(0, 1), expand = c(0, 0)) +
+      theme_void() + theme(plot.margin = margin(0, 0, 0, 0))
+    255 * render_arr(p, 201, 201)[101, 101, 1:3]
+  }
+  for (z in list(c(0, 1, 0.5), c(1, 0, 0.2), c(0.5, 0.5, 1))) {
+    pts <- data.frame(x = 0.5, y = 0.5, z = z)
+    fast <- centre(geom_point_fast(aes(colour = z), data = pts, alpha = 0.5, size = 4))
+    stock <- centre(geom_point(aes(colour = z), data = pts, alpha = 0.5, size = 4))
+    expect_lte(max(abs(fast - stock)), 2, label = paste(z, collapse = " "))
+  }
+})
+
+test_that("discs on large random data stay within measured bounds; legends equal", {
+  skip_on_cran()
+  set.seed(42)
+  n <- 3e5
+  d <- data.frame(x = rnorm(n), y = rnorm(n), z = rexp(n),
+                  g = factor(sample(c("a", "b", "c"), n, TRUE)))
+  cases <- list(
+    colour_alpha = list(aes(x, y, colour = z), list(alpha = 0.1)),
+    colour_size = list(aes(x, y, colour = z), list(size = 0.8)),
+    size_alpha = list(aes(x, y, size = z), list(alpha = 0.05)),
+    size_discrete_colour = list(aes(x, y, size = g, colour = z), list(alpha = 0.1)),
+    alpha = list(aes(x, y, alpha = z), list(size = 0.5)),
+    alpha_discrete = list(aes(x, y, alpha = g, colour = g), list(size = 0.5)))
+  for (nm in names(cases)) {
+    cs <- cases[[nm]]
+    A <- suppressWarnings(render_arr(ggplot(d, cs[[1]]) + do.call(geom_point, cs[[2]]) +
+                                       th_panel, 1200, 800))
+    pf <- ggplot(d, cs[[1]]) + do.call(geom_point_fast, cs[[2]]) + th_panel
+    B <- suppressWarnings(render_arr(pf, 1200, 800))
+    # everything outside the layer's image (legends, axes) is identical
+    bx <- pf@layers[[1]]$geom_params$ggfast_store$last_raster_box[[1]]
+    inside <- matrix(FALSE, dim(A)[1], dim(A)[2])
+    inside[bx[["rows1"]]:bx[["rows2"]], bx[["cols1"]]:bx[["cols2"]]] <- TRUE
+    expect_identical(A[, , 1:3][rep(!inside, 3)], B[, , 1:3][rep(!inside, 3)], label = nm)
+    dd <- interior_diff(A, B)
+    # measured at 1e6 points, 1600 x 1000 px (macOS): max 7 to 9, mean 0.3
+    # to 1.2 (ragg's per-point 8-bit rounding in overlaps), 89 to 99
+    # percent of pixels within 3
+    expect_lte(max(dd), 16, label = nm)
+    expect_lt(mean(dd), 2, label = nm)
+    expect_gt(mean(dd <= 3), 0.8, label = nm)
+  }
+})
+
+test_that("discs: facets, zoom, flip and panel offsets", {
+  d <- pd_data(1.5e4)
+  d$s <- d$z
+  cases <- list(
+    facets = list(aes(x, y, colour = z, size = s), facet_wrap(~f)),
+    zoom = list(aes(x, y, alpha = z, colour = f), coord_cartesian(xlim = c(-1, 1))),
+    flip = list(aes(x, y, size = f, colour = z), coord_flip()))
+  if (!full_run) cases <- cases["facets"]
+  shifts <- if (full_run) c(0, 0.3, 0.6, 0.9) else c(0, 0.6)
+  for (nm in names(cases)) for (sh in shifts) {
+    cs <- cases[[nm]]
+    th <- th_panel + theme(plot.margin = margin(5.5 + sh, 5.5 + sh * 0.7, 5.5 + sh, 5.5 + sh))
+    A <- suppressWarnings(render_arr(ggplot(d, cs[[1]]) + geom_point(stroke = 0.3) +
+                                       cs[[2]] + th, 700, 450))
+    pb_fast <- ggplot(d, cs[[1]]) + geom_point_fast(stroke = 0.3) + cs[[2]] + th
+    B <- suppressWarnings(render_arr(pb_fast, 700, 450))
+    lab <- paste(nm, "shift", sh)
+    boxes <- pb_fast@layers[[1]]$geom_params$ggfast_store$last_raster_box
+    inside <- matrix(FALSE, dim(A)[1], dim(A)[2])
+    for (bx in boxes) inside[bx[["rows1"]]:bx[["rows2"]], bx[["cols1"]]:bx[["cols2"]]] <- TRUE
+    expect_identical(A[, , 1:3][rep(!inside, 3)], B[, , 1:3][rep(!inside, 3)], label = lab)
+    for (pb in if (nm == "facets") list(c(1, 350), c(351, 700)) else list(c(1, 700))) {
+      dd <- interior_diff(A[, pb[1]:pb[2], ], B[, pb[1]:pb[2], ])
+      expect_lte(max(dd), 24, label = lab)
+      expect_lt(mean(dd), 1, label = lab)
+    }
+  }
+})
+
+test_that("mapped size / alpha scales: limits, oob, transforms, binned, NA", {
+  d <- pd_data(4000)
+  d$z[1:30] <- NA
+  d$g <- factor(sample(c("p", "q", NA), nrow(d), TRUE))
+  cases <- list(
+    size_limits = list(aes(x, y, size = z), scale_size(limits = c(0.2, 2))),
+    size_log = list(aes(x, y, size = z), scale_size(transform = "log10")),
+    size_area = list(aes(x, y, size = z), scale_size_area()),
+    size_binned = list(aes(x, y, size = z), scale_size_binned()),
+    size_na_level = list(aes(x, y, size = g), NULL),
+    alpha_range = list(aes(x, y, alpha = z, colour = f), scale_alpha(range = c(0.2, 0.6))),
+    alpha_limits = list(aes(x, y, alpha = z), scale_alpha(limits = c(0.5, 3))),
+    colour_na_na = list(aes(x, y, colour = z, size = f),
+                        scale_colour_viridis_c(na.value = NA, limits = c(0, 2))))
+  if (!full_run) cases <- cases[c("size_limits", "alpha_limits", "colour_na_na")]
+  for (nm in names(cases)) {
+    cs <- cases[[nm]]
+    A <- suppressWarnings(render_arr(ggplot(d, cs[[1]]) + geom_point() + cs[[2]] + th_panel))
+    pf <- ggplot(d, cs[[1]]) + geom_point_fast() + cs[[2]] + th_panel
+    expect_no_message(B <- suppressWarnings(render_arr(pf)), message = "drew this layer")
+    bx <- pf@layers[[1]]$geom_params$ggfast_store$last_raster_box[[1]]
+    inside <- matrix(FALSE, dim(A)[1], dim(A)[2])
+    inside[bx[["rows1"]]:bx[["rows2"]], bx[["cols1"]]:bx[["cols2"]]] <- TRUE
+    expect_identical(A[, , 1:3][rep(!inside, 3)], B[, , 1:3][rep(!inside, 3)], label = nm)
+    dd <- interior_diff(A, B)
+    expect_lte(max(dd), 24, label = nm)
+    expect_lt(mean(dd), 0.5, label = nm)
+  }
+})
+
+test_that("shape '.' with a mapped size: exact (ragg ignores the size)", {
+  d <- pd_data(3000)
+  A <- render_arr(ggplot(d, aes(x, y, size = z)) + geom_point(shape = ".", alpha = 0.5) + th_panel)
+  B <- render_arr(ggplot(d, aes(x, y, size = z)) + geom_point_fast(shape = ".", alpha = 0.5) +
+                    th_panel)
+  # one 8-bit level: overlapping squares are composited once, not per point
+  expect_lte(max(interior_diff(A, B)), 1 + 1e-9)
+})
+
+test_that("colour_fun with discs: a message, points drawn in data order", {
+  d <- pd_data(2000)
+  expect_message(layer_data(ggplot(d, aes(x, y, colour = z)) +
+                              geom_point_fast(alpha = 0.5, colour_fun = "max")),
+                 "does not use")
+  expect_no_message(layer_data(ggplot(d, aes(x, y, colour = z)) +
+                                 geom_point_fast(alpha = 0.5, colour_fun = "last")))
+  expect_no_message(layer_data(ggplot(d, aes(x, y, colour = z)) + geom_point_fast(alpha = 0.5)))
+})
+
+test_that("mapped size: many sizes (rasterised one by one) and few sizes (tables) agree", {
+  # the same sizes, once as 20 distinct values and once with every value
+  # nudged by 1e-9 per row (all distinct): the two paths differ only by
+  # the tables' 1/32 px centre steps
+  set.seed(9)
+  n <- 4000
+  d <- data.frame(x = rnorm(n), y = rnorm(n), s = sample(seq(1, 5, length.out = 10), n, TRUE))
+  d2 <- d; d2$s <- d2$s + seq_len(n) * 1e-9
+  A <- render_arr(ggplot(d, aes(x, y, size = s)) + geom_point_fast(alpha = 0.3) +
+                    scale_size_identity() + th_panel)
+  B <- render_arr(ggplot(d2, aes(x, y, size = s)) + geom_point_fast(alpha = 0.3) +
+                    scale_size_identity() + th_panel)
+  dd <- interior_diff(A, B)
+  expect_lte(max(dd), 16)
+  expect_lt(mean(dd), 0.3)
+})
+
 # ---- what falls back to geom_point() ----------------------------------------
 
 test_that("unsupported cases are drawn by geom_point() with one message", {
   d <- pd_data(3000)
   d$day <- as.Date("2020-01-01") + seq_len(nrow(d))
   cases <- list(
-    mapped_size = list(aes(x, y, size = z), list()),
-    mapped_alpha = list(aes(x, y, alpha = z), list()),
+    mapped_shape = list(aes(x, y, shape = f), list()),
+    mapped_stroke = list(aes(x, y, stroke = z), list()),
     shape_21 = list(aes(x, y), list(shape = 21, alpha = 0.5)),
-    continuous_and_alpha = list(aes(x, y, colour = z), list(alpha = 0.5)),
+    date_size = list(aes(x, y, size = day), list()),
     date_colour = list(aes(x, y, colour = day), list()))
-  if (!full_run) cases <- cases[c("mapped_size", "continuous_and_alpha")]
+  if (!full_run) cases <- cases[c("mapped_shape", "date_size")]
   for (nm in names(cases)) {
     cs <- cases[[nm]]
     fast <- ggplot(d, cs[[1]]) + do.call(geom_point_fast, cs[[2]])

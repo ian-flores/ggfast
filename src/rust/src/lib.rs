@@ -2752,6 +2752,17 @@ fn regular_polygon(cx: f64, cy: f64, r: f64, n: usize) -> Vec<(f64, f64)> {
 /// Outline of the polygon offset outwards by d with round joins drawn the
 /// way agg::math_stroke::calc_arc() does (approximation scale 1).
 fn offset_round(poly: &[(f64, f64)], d: f64) -> Vec<(f64, f64)> {
+    round_offsets(poly, d)
+        .into_iter()
+        .map(|(k, ox, oy)| (poly[k].0 + ox, poly[k].1 + oy))
+        .collect()
+}
+
+/// The outline of offset_round() as (vertex index, offset) pairs: vertex k
+/// of the polygon plus the offset. The offsets depend on the edge
+/// directions and d only, so they are the same for every centre and radius
+/// of a regular polygon with the same vertex count.
+fn round_offsets(poly: &[(f64, f64)], d: f64) -> Vec<(usize, f64, f64)> {
     let m = poly.len();
     let mut out = Vec::new();
     let da = (d / (d + 0.125)).acos() * 2.0;
@@ -2771,12 +2782,12 @@ fn offset_round(poly: &[(f64, f64)], d: f64) -> Vec<(f64, f64)> {
         }
         let steps = ((a2 - a1) / da) as usize;
         let step = (a2 - a1) / (steps + 1) as f64;
-        out.push((cur.0 + n1.0 * d, cur.1 + n1.1 * d));
+        out.push((k, n1.0 * d, n1.1 * d));
         for s in 1..=steps {
             let a = a1 + step * s as f64;
-            out.push((cur.0 + a.cos() * d, cur.1 + a.sin() * d));
+            out.push((k, a.cos() * d, a.sin() * d));
         }
-        out.push((cur.0 + n2.0 * d, cur.1 + n2.1 * d));
+        out.push((k, n2.0 * d, n2.1 * d));
     }
     out
 }
@@ -2904,6 +2915,231 @@ fn point_footprint_raw(r: f64, lw: f64) -> Robj {
     list!(k = fp.k as i32, q = fp.q as i32, cf = cf, cs = cs).into_robj()
 }
 
+/// Adds the edge p0 -> p1 to an accumulation buffer (rows of `stride`
+/// cells): each cell gets the signed area the edge sweeps in it, so the
+/// running sum along a row is the exact area coverage of the closed
+/// outlines drawn (sign = winding direction). Coordinates are local to the
+/// buffer, non-negative, with one spare column on the right.
+fn acc_edge(acc: &mut [f32], stride: usize, rows: (usize, usize), p0: (f32, f32), p1: (f32, f32)) {
+    if p0.1 == p1.1 {
+        return;
+    }
+    let (dir, p0, p1) = if p0.1 < p1.1 {
+        (1.0f32, p0, p1)
+    } else {
+        (-1.0f32, p1, p0)
+    };
+    let dxdy = (p1.0 - p0.0) / (p1.1 - p0.1);
+    // only buffer rows rows.0..rows.1 are needed
+    let y_start = (p0.1.floor() as usize).max(rows.0);
+    let y_end = (p1.1.ceil() as usize).min(rows.1);
+    if y_start >= y_end {
+        return;
+    }
+    let mut x = p0.0 + dxdy * ((y_start as f32).max(p0.1) - p0.1);
+    for y in y_start..y_end {
+        let ls = y * stride;
+        let dy = ((y + 1) as f32).min(p1.1) - (y as f32).max(p0.1);
+        let xnext = x + dxdy * dy;
+        let d = dy * dir;
+        let (x0, x1) = if x < xnext { (x, xnext) } else { (xnext, x) };
+        let x0f = x0.floor();
+        let x0i = x0f as usize;
+        let x1c = x1.ceil();
+        let x1i = x1c as usize;
+        if x1i <= x0i + 1 {
+            // within one cell: the swept area splits at the mean x
+            let xm = 0.5 * (x + xnext) - x0f;
+            acc[ls + x0i] += d - d * xm;
+            acc[ls + x0i + 1] += d * xm;
+        } else {
+            let s = 1.0 / (x1 - x0);
+            let x0r = x0 - x0f;
+            let a0 = 0.5 * s * (1.0 - x0r) * (1.0 - x0r);
+            let x1r = x1 - x1c + 1.0;
+            let am = 0.5 * s * x1r * x1r;
+            acc[ls + x0i] += d * a0;
+            if x1i == x0i + 2 {
+                acc[ls + x0i + 1] += d * (1.0 - a0 - am);
+            } else {
+                let a1 = s * (1.5 - x0r);
+                acc[ls + x0i + 1] += d * (a1 - a0);
+                for c in acc[ls + x0i + 2..ls + x1i - 1].iter_mut() {
+                    *c += d * s;
+                }
+                let a2 = a1 + (x1i - x0i - 3) as f32 * s;
+                acc[ls + x1i - 1] += d * (1.0 - a2 - am);
+            }
+            acc[ls + x1i] += d * am;
+        }
+        x = xnext;
+    }
+}
+
+/// A closed outline (vertices in order) into an accumulation buffer.
+fn acc_outline(acc: &mut [f32], stride: usize, rows: (usize, usize), pts: &[(f32, f32)]) {
+    let m = pts.len();
+    for k in 0..m {
+        acc_edge(acc, stride, rows, pts[k], pts[(k + 1) % m]);
+    }
+}
+
+/// ragg's circle polygon with nv vertices as a unit polygon (centre 0,
+/// radius 1), and the offsets of its round-joined stroke outline at half
+/// width d (see round_offsets()); shared by every point with this vertex
+/// count.
+struct UnitCircle {
+    unit: Vec<(f64, f64)>,
+    cosn: f64,
+    outer: Vec<(usize, f64, f64)>,
+}
+
+impl UnitCircle {
+    fn new(nv: usize, d: f64) -> UnitCircle {
+        let unit = regular_polygon(0.0, 0.0, 1.0, nv);
+        let outer = if d > 0.0 {
+            round_offsets(&unit, d)
+        } else {
+            Vec::new()
+        };
+        UnitCircle {
+            unit,
+            cosn: (std::f64::consts::PI / nv as f64).cos(),
+            outer,
+        }
+    }
+}
+
+/// Scratch buffers for drawing one point at a time at its exact centre and
+/// radius: fill and stroke accumulation buffers and the outline vertices.
+struct PointRaster {
+    fill: Vec<f32>,
+    stroke: Vec<f32>,
+    pts: Vec<(f32, f32)>,
+    rows: (usize, usize),
+    units: std::collections::HashMap<usize, UnitCircle>,
+}
+
+impl PointRaster {
+    fn new() -> PointRaster {
+        PointRaster {
+            fill: Vec::new(),
+            stroke: Vec::new(),
+            pts: Vec::new(),
+            rows: (0, 0),
+            units: std::collections::HashMap::new(),
+        }
+    }
+
+    /// Rasterises a circle point of radius r_in (before ragg's clamp) with
+    /// stroke half width d, centre (cu, cv) in raster pixels, in raster
+    /// rows rlo..rhi only. Returns the buffer geometry (k, stride, iu, iv):
+    /// cell (i, j) of the buffers (row j, stride cells per row, after the
+    /// row's running sum) covers raster pixel (iu - k + i, iv - k + j), for
+    /// i, j in 0..2k + 1 (rows outside rlo..rhi are zero).
+    fn draw(
+        &mut self,
+        cu: f64,
+        cv: f64,
+        r_in: f64,
+        d: f64,
+        rlo: i64,
+        rhi: i64,
+    ) -> (i64, usize, i64, i64) {
+        let (r, nv) = ragg_circle(r_in);
+        let k = ((r + d).ceil() as i64) + 1;
+        let side = (2 * k + 1) as usize;
+        let stride = side + 2;
+        let need = side * stride;
+        if self.fill.len() < need {
+            self.fill.resize(need, 0.0);
+            self.stroke.resize(need, 0.0);
+        }
+        let (iu, iv) = (cu.floor(), cv.floor());
+        let top = iv as i64 - k;
+        let rows = (
+            (rlo - top).clamp(0, side as i64) as usize,
+            (rhi - top).clamp(0, side as i64) as usize,
+        );
+        self.rows = rows;
+        // centre in buffer coordinates
+        let (lx, ly) = (cu - iu + k as f64, cv - iv + k as f64);
+        let uc = self
+            .units
+            .entry(nv)
+            .or_insert_with(|| UnitCircle::new(nv, d));
+        self.pts.clear();
+        self.pts.extend(
+            uc.unit
+                .iter()
+                .map(|&(ux, uy)| ((lx + ux * r) as f32, (ly + uy * r) as f32)),
+        );
+        acc_outline(&mut self.fill, stride, rows, &self.pts);
+        if d > 0.0 {
+            self.pts.clear();
+            self.pts.extend(uc.outer.iter().map(|&(kk, ox, oy)| {
+                let (ux, uy) = uc.unit[kk];
+                ((lx + ux * r + ox) as f32, (ly + uy * r + oy) as f32)
+            }));
+            acc_outline(&mut self.stroke, stride, rows, &self.pts);
+            let a_in = r * uc.cosn - d;
+            if a_in > 0.0 {
+                // inner outline in the opposite direction: subtracts
+                let ri = a_in / uc.cosn;
+                self.pts.clear();
+                self.pts.extend(
+                    uc.unit
+                        .iter()
+                        .rev()
+                        .map(|&(ux, uy)| ((lx + ux * ri) as f32, (ly + uy * ri) as f32)),
+                );
+                acc_outline(&mut self.stroke, stride, rows, &self.pts);
+            }
+        }
+        // running sums along each row: coverage
+        for j in rows.0..rows.1 {
+            let row = j * stride;
+            let mut sf = 0f32;
+            let mut ss = 0f32;
+            for i in 0..stride {
+                sf += self.fill[row + i];
+                ss += self.stroke[row + i];
+                self.fill[row + i] = sf.abs().min(1.0);
+                self.stroke[row + i] = ss.abs().min(1.0);
+            }
+        }
+        (k, stride, iu as i64, iv as i64)
+    }
+
+    /// Clears the cells used by the last draw().
+    fn clear(&mut self, stride: usize) {
+        let (a, b) = (self.rows.0 * stride, self.rows.1 * stride);
+        self.fill[a..b].fill(0.0);
+        self.stroke[a..b].fill(0.0);
+    }
+}
+
+/// Coverage of one point drawn by PointRaster, for tests: list(k, cf, cs)
+/// with the (2k + 1)^2 fill and stroke coverages around the pixel holding
+/// the centre (u, v), row-major (as one phase of point_footprint_raw()).
+/// @noRd
+#[extendr]
+fn point_raster_raw(u: f64, v: f64, r: f64, lw: f64) -> Robj {
+    let mut pr = PointRaster::new();
+    let d = if lw > 0.0 { lw / 2.0 } else { 0.0 };
+    let (k, stride, _, _) = pr.draw(u, v, r, d, i64::MIN / 4, i64::MAX / 4);
+    let side = (2 * k + 1) as usize;
+    let mut cf = Vec::with_capacity(side * side);
+    let mut cs = Vec::with_capacity(side * side);
+    for j in 0..side {
+        for i in 0..side {
+            cf.push(pr.fill[j * stride + i] as f64);
+            cs.push(pr.stroke[j * stride + i] as f64);
+        }
+    }
+    list!(k = k as i32, cf = cf, cs = cs).into_robj()
+}
+
 #[inline(always)]
 fn level_of(code: &[i32], cmin: i32, lut: &[i32], na_level: i32, i: usize) -> i32 {
     if code.is_empty() {
@@ -2922,6 +3158,42 @@ fn level_of(code: &[i32], cmin: i32, lut: &[i32], na_level: i32, i: usize) -> i3
     }
 }
 
+/// Most footprint tables stamp_points_raw() builds for per-row radii, and
+/// the most memory they may take together.
+const MAX_TABLES: usize = 16;
+const TABLE_BYTES: f64 = 256.0 * 1024.0 * 1024.0;
+
+/// The distinct finite values of v over the rows of one panel when there
+/// are at most `max` of them: (values, per-row index into them, 255 for
+/// rows not in the panel or not finite); None when there are more.
+fn few_distinct(v: &[f64], panel: &[i32], which: i32, max: usize) -> Option<(Vec<f64>, Vec<u8>)> {
+    let mut vals: Vec<f64> = Vec::new();
+    let mut idx = vec![255u8; v.len()];
+    let mut last = (f64::NAN, 255u8);
+    for (i, &vi) in v.iter().enumerate() {
+        if !vi.is_finite() || !in_panel(panel, which, i) {
+            continue;
+        }
+        if vi.to_bits() == last.0.to_bits() {
+            idx[i] = last.1;
+            continue;
+        }
+        let k = match vals.iter().position(|&u| u.to_bits() == vi.to_bits()) {
+            Some(k) => k,
+            None => {
+                if vals.len() >= max {
+                    return None;
+                }
+                vals.push(vi);
+                vals.len() - 1
+            }
+        };
+        idx[i] = k as u8;
+        last = (vi, k as u8);
+    }
+    Some((vals, idx))
+}
+
 /// Draws the points of one panel as ragg draws them and returns the
 /// row-major nativeRaster (w x h ints, top row first, straight alpha).
 /// shape: 0 = circle of radius r device pixels (ragg's polygon) filled and,
@@ -2934,6 +3206,14 @@ fn level_of(code: &[i32], cmin: i32, lut: &[i32], na_level: i32, i: usize) -> i3
 /// 8 bits after every point). origin: device pixel of the raster's top-left
 /// corner (for the snapping of "."). Rows are split into bands drawn in
 /// parallel; each band draws its points in data order.
+/// Per-row aesthetics (each empty = not used): colid, the 1-based colour of
+/// each row in rgba (0 or NA = not drawn; replaces the levels); alpha, the
+/// alpha of each row (replaces the colour's alpha after rounding to 8 bits
+/// as ggplot2::alpha() does; NaN keeps it); rad, the circle radius of each
+/// row in device pixels (replaces r; non-finite = not drawn). With rad,
+/// the panel's distinct radii get footprint tables when there are at most
+/// MAX_TABLES of them (and the tables fit in TABLE_BYTES); otherwise every
+/// point is rasterised at its exact centre and radius (PointRaster).
 /// @noRd
 #[extendr]
 fn stamp_points_raw(
@@ -2954,12 +3234,18 @@ fn stamp_points_raw(
     r: f64,
     lw: f64,
     dot_half: f64,
+    colid: &[i32],
+    alpha: &[f64],
+    rad: &[f64],
     parallel: bool,
 ) -> Robj {
     let n = x.len();
     if y.len() != n
         || (!panel.is_empty() && panel.len() != n)
         || (!code.is_empty() && code.len() != n)
+        || (!colid.is_empty() && colid.len() != n)
+        || (!alpha.is_empty() && alpha.len() != n)
+        || (!rad.is_empty() && rad.len() != n)
     {
         throw_r_error("length mismatch");
     }
@@ -2975,14 +3261,64 @@ fn stamp_points_raw(
     if w == 0 || h == 0 {
         return Vec::<i32>::new().into_robj();
     }
-    let fp = if shape == 0 {
-        Some(circle_footprint(r, lw, parallel))
-    } else {
-        None
+    // footprint tables: one for a constant radius; with per-row radii, one
+    // per distinct radius when there are few (a discrete size, say) and the
+    // tables fit in TABLE_BYTES; otherwise every point is rasterised on its own
+    let mut fps: Vec<Footprint> = Vec::new();
+    let mut ridx: Vec<u8> = Vec::new();
+    if shape == 0 {
+        if rad.is_empty() {
+            fps.push(circle_footprint(r, lw, parallel));
+        } else if let Some((vals, idx)) = few_distinct(rad, panel, which_panel, MAX_TABLES) {
+            let bytes: f64 = vals
+                .iter()
+                .map(|&ri| {
+                    // as circle_footprint(): reach, sub-pixel steps, side
+                    let k = (ri.max(0.5) + lw.max(0.0) / 2.0).ceil() + 1.0;
+                    let q = if k <= 24.0 {
+                        32.0
+                    } else if k <= 48.0 {
+                        16.0
+                    } else {
+                        8.0
+                    };
+                    q * q * (2.0 * k + 1.0).powi(2) * 8.0
+                })
+                .sum();
+            if bytes <= TABLE_BYTES {
+                fps = vals
+                    .iter()
+                    .map(|&ri| circle_footprint(ri, lw, parallel))
+                    .collect();
+                ridx = idx;
+            }
+        }
+    }
+    let per_point = shape == 0 && fps.is_empty();
+    // the footprint table of a row (None: rasterised on its own, or ".")
+    let fp_of = |i: usize| -> Option<&Footprint> {
+        if fps.is_empty() {
+            None
+        } else if ridx.is_empty() {
+            Some(&fps[0])
+        } else {
+            fps.get(ridx[i] as usize)
+        }
     };
-    let reach: i64 = match &fp {
-        Some(f) => f.k,
-        None => dot_half.ceil() as i64 + 1,
+    let d_half = if lw > 0.0 { lw / 2.0 } else { 0.0 };
+    // pixels around the centre pixel a row's point can touch (None: not drawn)
+    let reach_of = |i: usize| -> Option<i64> {
+        if per_point {
+            let ri = rad[i];
+            if !ri.is_finite() {
+                return None;
+            }
+            Some((ri.max(0.5) + d_half).ceil() as i64 + 1)
+        } else if shape == 0 {
+            fp_of(i).map(|f| f.k)
+        } else {
+            Some(dot_half.ceil() as i64 + 1)
+        }
     };
     let use_par = parallel && n > (1 << 14);
     let nthreads = if use_par {
@@ -3001,6 +3337,10 @@ fn stamp_points_raw(
             if !in_panel(panel, which_panel, i) {
                 continue;
             }
+            let reach = match reach_of(i) {
+                Some(k) => k,
+                None => continue,
+            };
             if let Some((u, v)) = dm.map(x[i], y[i]) {
                 let (iu, iv) = (u.floor() as i64, v.floor() as i64);
                 if iu + reach < 0
@@ -3071,14 +3411,26 @@ fn stamp_points_raw(
                 p[3] = p[3] * t + o;
             }
         };
+        let mut pr = PointRaster::new();
         for &iu32 in lists[bi].iter() {
             let i = iu32 as usize;
-            let lv = level_of(code, cmin, lut, na_level, i);
+            let lv = if colid.is_empty() {
+                level_of(code, cmin, lut, na_level, i)
+            } else if colid[i] == i32::MIN {
+                0
+            } else {
+                colid[i]
+            };
             if lv < 1 || lv as usize > nl {
                 continue;
             }
             let c = &cols[lv as usize - 1];
-            let a = c[3];
+            let a = if alpha.is_empty() || alpha[i].is_nan() {
+                c[3]
+            } else {
+                // ggplot2::alpha() (farver): 8-bit alpha, ties to even
+                ((alpha[i].clamp(0.0, 1.0) * 255.0).round_ties_even() / 255.0) as f32
+            };
             if a <= 0.0 {
                 continue;
             }
@@ -3086,7 +3438,29 @@ fn stamp_points_raw(
                 Some(p) => p,
                 None => continue,
             };
-            match &fp {
+            if per_point {
+                let (k, stride, iu, iv) = pr.draw(u, v, rad[i], d_half, row0, row1);
+                let j0 = (iv - k).max(row0);
+                let j1 = (iv + k).min(row1 - 1);
+                let i0 = (iu - k).max(0);
+                let i1 = (iu + k).min(w as i64 - 1);
+                for jj in j0..=j1 {
+                    let krow = ((jj - iv + k) as usize) * stride;
+                    let prow = ((jj - row0) as usize) * w;
+                    for ii in i0..=i1 {
+                        let kk = krow + (ii - iu + k) as usize;
+                        let (cf, cs) = (pr.fill[kk], pr.stroke[kk]);
+                        if cf == 0.0 && cs == 0.0 {
+                            continue;
+                        }
+                        let o = 1.0 - (1.0 - a * cf) * (1.0 - a * cs);
+                        blend(prow + ii as usize, o, c);
+                    }
+                }
+                pr.clear(stride);
+                continue;
+            }
+            match fp_of(i) {
                 Some(f) => {
                     let (iu, iv) = (u.floor(), v.floor());
                     let q = f.q;
@@ -3117,6 +3491,7 @@ fn stamp_points_raw(
                         }
                     }
                 }
+                None if shape == 0 => continue,
                 None => {
                     // ragg snaps the rectangle to whole device pixels
                     let (dx, dy) = (u + ox, v + oy);
@@ -3223,6 +3598,7 @@ extendr_module! {
     mod ggfast;
     fn bin_value_raw;
     fn point_footprint_raw;
+    fn point_raster_raw;
     fn stamp_points_raw;
     fn hex_colours_native_raw;
     fn m4_indices_raw;

@@ -23,11 +23,12 @@
 #'   `position_stack()` (or uses `position_identity()`);
 #' * the positions are continuous and the coord is linear
 #'   (`coord_cartesian()`, `coord_flip()`, `coord_fixed()`);
-#' * for points, the only mapped aesthetics are x, y, `group` and `colour`
-#'   (discrete with at most 64 levels, or numeric), and either nothing is
-#'   set, or `size`, `alpha`, `shape` (16, 19, 20 or `"."`) or `stroke` is
-#'   set, optionally with a constant `colour` (a numeric `colour` only when
-#'   nothing is set; `geom_point(colour = "red")` alone is not switched);
+#' * for points, the only mapped aesthetics are x, y, `group`, `colour`
+#'   (discrete with at most 64 levels, or numeric), `size` and `alpha`
+#'   (discrete or numeric), and either nothing is set, or `size`, `alpha`,
+#'   `shape` (16, 19, 20 or `"."`) or `stroke` is set, optionally with a
+#'   constant `colour` (`geom_point(colour = "red")` alone is not
+#'   switched);
 #' * for binned layers, the geom and stat are those of `geom_histogram()`,
 #'   `geom_freqpoly()`, `geom_bin_2d()` or `geom_hex()`, or of `stat_bin()`,
 #'   `stat_bin_2d()` or `stat_bin_hex()` with their default geoms, or of
@@ -52,8 +53,9 @@
 #' nothing set it draws counts per pixel instead of points (one raster per
 #' panel with a "count" legend); with a numeric colour, the mean colour
 #' value per pixel through the plot's colour scale (same colourbar); with
-#' size, alpha, shape or stroke set, the points themselves as ragg draws
-#' them (within a few levels of 255 per pixel, see [geom_point_fast()]).
+#' size, alpha, shape or stroke set or size or alpha mapped, the points
+#' themselves as ragg draws them, each in its own colour (within a few
+#' levels of 255 per pixel, see [geom_point_fast()]).
 #' The binned swaps
 #' draw the same bars, tiles and hexagons as ggplot2 (see the "Same output"
 #' sections of each layer). Turn any family off with its argument, e.g.
@@ -326,7 +328,8 @@ auto_eligible <- function(self, data, plot, kind) {
   } else if (is.null(m$x) || is.null(m$y)) {
     return(FALSE)
   }
-  if (kind == "points" && !all(names(m) %in% c("x", "y", "group", "colour"))) return(FALSE)
+  if (kind == "points" &&
+      !all(names(m) %in% c("x", "y", "group", "colour", "size", "alpha"))) return(FALSE)
   ok <- tryCatch({
     if (!compat_coord_is_linear(plot)) stop("non-linear coord")
     pos <- intersect(names(m), c("x", "y", "xmin", "xmax", "ymin", "ymax"))
@@ -334,17 +337,25 @@ auto_eligible <- function(self, data, plot, kind) {
     col <- TRUE
     if (xy && kind == "points" && !is.null(m$colour) && is.null(self$aes_params$colour)) {
       cv <- eval_mapped(m$colour, data)
-      ink <- length(intersect(names(self$aes_params), point_ink_aes)) > 0L
       col <- if (length(cv) != n) {
         FALSE
       } else if (is_discrete_vec(cv)) {
         nlev <- if (is.factor(cv)) nlevels(cv) else length(unique(cv))
         nlev <= 64L
       } else {
-        # continuous colour: drawn as a per-pixel summary, only without set
-        # size / alpha / shape / stroke
-        !ink && (is.double(cv) || is.integer(cv)) && !is.object(cv)
+        # continuous colour: a per-pixel summary, or with size / alpha /
+        # shape / stroke set or size / alpha mapped every point in its own
+        # colour (as geom_point())
+        (is.double(cv) || is.integer(cv)) && !is.object(cv)
       }
+    }
+    # a mapped size or alpha (not overridden by a set one): discrete or
+    # plain numbers, drawn point by point as geom_point() draws them
+    for (a in intersect(c("size", "alpha"), names(m))) {
+      if (!xy || !col || !is.null(self$aes_params[[a]])) next
+      v <- eval_mapped(m[[a]], data)
+      col <- length(v) == n &&
+        (is_discrete_vec(v) || ((is.double(v) || is.integer(v)) && !is.object(v)))
     }
     xy && col
   }, error = function(e) FALSE)

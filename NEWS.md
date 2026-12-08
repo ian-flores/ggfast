@@ -20,14 +20,24 @@
     the main difference in dense translucent regions.
 
   At 10 million rows they drew 85 to 112 times faster than `geom_point()`.
-  Mapped `size`, `alpha`, `shape`, `stroke` or `fill`, other shapes, a
-  numeric colour together with a set size or alpha, and colours that are
+  Mapped `shape`, `stroke` or `fill`, other shapes, and colours that are
   neither numeric nor discrete are now drawn by `geom_point()` itself,
   with a message (mapped size, alpha and shape were ignored with a warning
   before).
 * `ggfast_enable()` also switches `geom_point()` layers with a numeric
   `colour` mapping, or with `size`, `alpha`, `shape` (16, 19, 20, `"."`) or
   `stroke` set, to these modes.
+* `geom_point_fast()` draws a mapped `size` or `alpha` (numeric or
+  discrete), and a numeric `colour` together with a set or mapped `size`
+  or `alpha`, as points: every row is mapped through the plot's trained
+  scale and drawn in its own colour, size and alpha in data order, as
+  `geom_point()` draws it, with the same legends. With at most 16 distinct
+  sizes in a panel each size gets a footprint table; with more, every
+  point is rasterised at its exact centre and radius. Measured against
+  `geom_point()` at 1 million rows: at most 10 of 255 levels in any pixel
+  inside the panel, 9 to 16 times faster. `colour_fun` other than `"last"`
+  is not used then (with a message). `ggfast_enable()` switches these
+  `geom_point()` layers too.
 
 * `geom_freqpoly_fast()`: a drop-in for `geom_freqpoly()` that bins with
   the fast histogram stat and gives the same layer data. At 10 million

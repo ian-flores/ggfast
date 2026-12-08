@@ -57,11 +57,12 @@
 #     at every build the stat checks each stand-in row's values
 #     (bins_verify()). Fields read from a user scale: $limits (NULL when not
 #     set) and $na.value (C4).
-#  C12 (geom_point_fast() with a continuous colour or set size / alpha)
-#     The ScalesList in plot@scales that setup_layer() receives (C1) is the
-#     object ggplot_build() later adds default scales to, trains and sets
-#     palettes on (it is not copied after setup_layer()), so the colour
-#     scale can be looked up in it when the panel is drawn
+#  C12 (geom_point_fast() with a continuous colour, or a set or mapped
+#     size / alpha) The ScalesList in plot@scales that setup_layer()
+#     receives (C1) is the object ggplot_build() later adds default scales
+#     to, trains and sets palettes on (it is not copied after
+#     setup_layer()), so the colour, size and alpha scales can be looked up
+#     in it when the panel is drawn
 #     (ScalesList$get_scales(), C3). A scale's $map(x) maps transformed
 #     values as map_df() does, $get_limits() gives its limits in
 #     transformed space, $oob(x, range =) is its out-of-bounds function and
@@ -366,9 +367,9 @@ compat_draw_ok <- function() {
 }
 
 # C12: the scale list seen in setup_layer() is the one trained by the build;
-# its colour scale maps (after its oob) exactly as the stock layer data; a
-# default colour scale added later by ggplot2 is found in it too; a position
-# scale's oob censors.
+# its colour, size and alpha scales map (their map() applies the oob) exactly
+# as the stock layer data; default scales added later by ggplot2 are found in
+# it too; a position scale's oob censors.
 compat_draw_probe <- function() {
   if (!compat_ok()) stop(.ggfast_state$why %||% "ggplot2 contract check failed")
   rec <- new.env()
@@ -396,6 +397,16 @@ compat_draw_probe <- function() {
             identical(sc2$map(d$z), b2$data[[1]]$colour))
   sx <- rec$scales$get_scales("x")
   stopifnot(identical(sx$oob(c(1, 3, 5), range = c(2, 4)), c(NA, 3, NA)))
+  # the same for size and alpha scales (default ones and one with a
+  # transformation and limits)
+  p3 <- ggplot2::ggplot(d, ggplot2::aes(x, y, size = z, alpha = z)) + probe +
+    ggplot2::scale_alpha_continuous(transform = "log10", limits = c(1, 50))
+  b3 <- ggplot2::ggplot_build(p3)
+  ss <- rec$scales$get_scales("size")
+  sa <- rec$scales$get_scales("alpha")
+  stopifnot(!is.null(ss), identical(ss, b3$plot@scales$get_scales("size")),
+            identical(ss$map(d$z), b3$data[[1]]$size),
+            identical(sa$map(log10(d$z)), b3$data[[1]]$alpha))
   TRUE
 }
 
