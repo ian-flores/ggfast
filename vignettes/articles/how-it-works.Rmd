@@ -30,7 +30,7 @@ facets behave as usual.
 | line, step | every row | first, last, lowest and highest row per bucket |
 | ribbon, area | every row | first, last and the extremes of both edges per bucket |
 | stacked area | every row | the same x positions for every group, from the extremes of every band boundary |
-| path | every row | a row whenever the path has moved a quarter pixel |
+| path | every row | a row whenever the path has moved a quarter pixel; a dense path is drawn as an image |
 | scatter | every row | a count per pixel, drawn as one image per panel |
 | histogram, 2D bins, hexagons | every row | a few rows per group and panel; every row is counted in Rust |
 
@@ -159,6 +159,19 @@ diagonal of the full path, and the other way round: 0.35 pixels by
 default. The number of rows kept depends on the length of the path, about
 four per pixel it travels. A finely sampled path shrinks a lot; a path
 whose rows are a pixel or more apart keeps nearly all of them.
+
+Such a path, a random walk for example, is drawn as an image instead,
+when the reduction would keep more than one row per 16 device pixels and
+more than one row in 16. The layer keeps every row and, when the panel is
+drawn, strokes the path into an image the size of the panel the way ragg
+strokes a polyline: the outline of the stroke with its round joins and
+caps is built with the same formulas as ragg's graphics library (AGG),
+filled with the same coverage arithmetic and clipped to the panel in the
+same way. With ragg the image is therefore the one `geom_path()` draws;
+the help page lists the few cases that differ by a level or two.
+Different colours per group are drawn group by group in ggplot2's order;
+a colour that changes within a group, a dashed line, an arrow or a
+non-round join is drawn from the reduced rows instead.
 
 ## Scatter plots: a count per pixel
 

@@ -425,8 +425,10 @@ test_that("enabled steps, areas, ribbons and paths draw the same pixels as the f
     stack = function(l) ggplot(st, aes(x, y, fill = g)) + l,
     ribbon = function(l) ggplot(d, aes(x, ymin = lo, ymax = hi)) + l,
     path = function(l) ggplot(d, aes(x, y, colour = f)) + l + facet_wrap(~f))
+  # switched geom_path() layers draw the reduced rows (no raster mode)
   fast <- list(step = geom_step_fast(direction = "mid"), area = geom_area_fast(),
-               stack = geom_area_fast(), ribbon = geom_ribbon_fast(), path = geom_path_fast())
+               stack = geom_area_fast(), ribbon = geom_ribbon_fast(),
+               path = geom_path_fast(raster = FALSE))
   ref <- lapply(names(plots), function(k) png_bytes(plots[[k]](fast[[k]])))
   stock <- lambda <- NULL
   local_enabled(line_rows = 1e4)

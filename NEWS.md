@@ -92,6 +92,17 @@
     kernel), so the drawn path stays within 0.35 px of the full one by
     default; rows stay in data order, and groups, NA breaks and facets are
     kept.
+  * `geom_path_fast()` draws a dense path (one where the reduction would
+    keep more than one row per 16 device pixels and more than one row in
+    16, such as a random walk) as one image per panel, stroked at draw time
+    the way ragg strokes a polyline (AGG's stroke outline and cell coverage,
+    ported to Rust, clipped to the panel as ragg clips it). With ragg the
+    image matches `geom_path()` pixel for pixel for one opaque colour, and
+    within 3 levels where translucent or differently coloured pieces
+    overlap. A 10-million-row random walk now takes about 1.2 s instead of
+    6.2 s (14.3 s with `geom_path()`). New argument `raster` (`NA`, `TRUE`,
+    `FALSE`). Dashed lines, arrows, non-round joins and colours that change
+    within a group keep the reduced rows, with a message.
   All four handle groups, facets with free scales, NA breaks, transformed
   scales, coord and scale limits, `coord_flip()` and orientation as
   `geom_line_fast()` does, draw unreduced under non-linear coords, and

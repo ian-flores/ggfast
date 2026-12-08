@@ -1,0 +1,15 @@
+# path_dense benchmark 20261207-235944 
+R R version 4.5.2 (2025-10-31) | ggplot2 4.0.5 | ggfast 0.1.0 | ragg 1.5.0 
+load average at start: 4.04 4.83 6.40 
+  path_walk    n=1e+06  stock     median    1.298 s  min    1.269  max    1.757  (3 runs)
+  path_walk    n=1e+06  fast      median    0.256 s  min    0.206  max    0.278  (3 runs)  mode raster, rows to ggplot2 3, kernel rows 853605  vs stock: max diff 1, 0.00005 of pixels differ
+  path_walk    n=1e+06  fast_rows median    1.163 s  min    1.157  max    1.172  (3 runs)  mode rows, rows to ggplot2 853605, kernel rows 853605  vs stock: max diff 132, 0.00812 of pixels differ
+  path_spiral  n=1e+06  stock     median    1.293 s  min    1.253  max    1.351  (3 runs)
+  path_spiral  n=1e+06  fast      median    0.137 s  min    0.134  max    0.141  (3 runs)  mode rows, rows to ggplot2 38729, kernel rows 38729  vs stock: max diff 252, 0.02140 of pixels differ
+  path_spiral  n=1e+06  fast_rows median    0.155 s  min    0.145  max    0.157  (3 runs)  mode rows, rows to ggplot2 38729, kernel rows 38729  vs stock: max diff 252, 0.02140 of pixels differ
+  path_walk    n=1e+07  fast      median    1.197 s  min    1.160  max    1.212  (3 runs)  mode raster, rows to ggplot2 3, kernel rows 4493236
+  path_walk    n=1e+07  fast_rows median    6.209 s  min    6.183  max    6.242  (3 runs)  mode rows, rows to ggplot2 4493236, kernel rows 4493236
+  path_spiral  n=1e+07  fast      median    0.186 s  min    0.185  max    0.220  (3 runs)  mode rows, rows to ggplot2 45117, kernel rows 45117
+  path_spiral  n=1e+07  fast_rows median    0.183 s  min    0.176  max    0.183  (3 runs)  mode rows, rows to ggplot2 45117, kernel rows 45117
+load average at end: 11.52 6.58 6.96 
+wrote bench/results/path_dense_20261207-235944.csv 

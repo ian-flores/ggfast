@@ -73,6 +73,14 @@
 #     images (bins = "panel") look up the fill or alpha scale in the same
 #     list to colour counts binned again at draw time; if C12 fails they are
 #     not binned again (the image is scaled to the panel instead).
+#  C13 (geom_path_fast() raster mode) An aesthetic added to computed_mapping
+#     in setup_layer() (C2) is evaluated into a column that reaches
+#     Geom$draw_panel() unchanged, next to ggplot2's group column, and a
+#     draw_panel() parameter passed in the layer's params reaches it. The
+#     coord passed to draw_panel() has a $clip field ("on" unless the user
+#     sets clip; argument of coord_cartesian(), field undocumented).
+#     Checked once per session by compat_path_ink_ok(); if it fails, the
+#     layer draws its reduced rows (one message).
 #  geom_area_fast() also relies on stat_align() leaving a panel with one
 #  group unchanged and aligning several groups at the union of their x
 #  values (documented behaviour); the band-boundary tests in
@@ -436,4 +444,52 @@ compat_draw_probe <- function() {
 # without compat_guard(): errors from the user's data stay ggplot2's.
 compat_parent_setup_layer_plain <- function(base, self, data, plot) {
   ggplot2::ggproto_parent(base, self)$setup_layer(data, plot)
+}
+
+# --- geom_path_fast() raster mode (C13) --------------------------------------
+
+compat_coord_clip <- function(coord) compat_guard("Coord$clip", coord$clip)
+
+compat_path_ink_ok <- function() {
+  if (!is.null(.ggfast_state$path_ink_ok)) return(.ggfast_state$path_ink_ok)
+  ok <- tryCatch(compat_path_ink_probe(), error = function(e) {
+    .ggfast_state$path_ink_why <- conditionMessage(e)
+    FALSE
+  })
+  .ggfast_state$path_ink_ok <- isTRUE(ok)
+  .ggfast_state$path_ink_ok
+}
+
+# C13: an aesthetic added in setup_layer() reaches draw_panel() with the
+# group column and the layer's own draw_panel() parameter; coord$clip.
+compat_path_ink_probe <- function() {
+  if (!compat_ok()) stop(.ggfast_state$why %||% "ggplot2 contract check failed")
+  rec <- new.env()
+  GeomProbe <- ggplot2::ggproto("GgfastInkProbe", ggplot2::GeomPath,
+    draw_panel = function(self, data, panel_params, coord, probe_param = NULL) {
+      rec$data <- data
+      rec$param <- probe_param
+      rec$clip <- coord$clip
+      grid::nullGrob()
+    })
+  base <- ggplot2::layer(geom = GeomProbe, stat = "identity", position = "identity",
+                         params = list(probe_param = "p"))
+  probe <- compat_extend_layer(base, "GgfastInkProbeLayer",
+    setup_layer = function(self, data, plot) {
+      out <- ggplot2::ggproto_parent(base, self)$setup_layer(data, plot)
+      out$.probe_id <- seq_len(nrow(out)) * 10L
+      mp <- self$computed_mapping
+      mp$ggfast_probe <- rlang::quo(.probe_id)
+      self$computed_mapping <- mp
+      out
+    })
+  d <- data.frame(x = 1:4, y = 1:4, g = c("a", "a", "b", "b"))
+  p <- ggplot2::ggplot(d, ggplot2::aes(x, y, colour = g)) + probe
+  ggplot2::layer_grob(p)
+  stopifnot(identical(rec$data$ggfast_probe, c(10L, 20L, 30L, 40L)),
+            identical(rec$data$group, c(1L, 1L, 2L, 2L)),
+            identical(rec$param, "p"), identical(rec$clip, "on"))
+  ggplot2::layer_grob(p + ggplot2::coord_cartesian(clip = "off"))
+  stopifnot(identical(rec$clip, "off"))
+  TRUE
 }

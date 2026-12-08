@@ -2018,6 +2018,977 @@ fn path_reduce_raw(
     v.into_robj()
 }
 
+// Path ink (geom_path_fast() raster mode): a path drawn at device
+// resolution the way ragg draws a polyline. ragg strokes with AGG 2.4:
+// vcgen_stroke / math_stroke turn each polyline into one closed outline
+// polygon (caps, joins), and rasterizer_scanline_aa fills it with the
+// non-zero rule from exact cell coverage on a 1/256 pixel grid. The code
+// below follows those algorithms step by step (same formulas, same integer
+// arithmetic, including the clipping to the panel), so the coverage is
+// ragg's; only the compositing of overlapping pieces differs (here in
+// floating point, ragg in 8 bits per piece).
+
+const INK_SHIFT: i32 = 8;
+const INK_SCALE: i32 = 1 << INK_SHIFT;
+const INK_MASK: i32 = INK_SCALE - 1;
+
+/// AGG math_stroke settings for one group.
+#[derive(Clone, Copy)]
+struct Stroker {
+    width: f64, // half width
+    width_eps: f64,
+    line_join: i32, // 0 miter, 1 round, 2 bevel (only round is used)
+    cap: i32,       // 0 butt, 1 round, 2 square
+    inner_miter_limit: f64,
+    approx_scale: f64,
+}
+
+#[inline]
+fn agg_cross(x1: f64, y1: f64, x2: f64, y2: f64, x: f64, y: f64) -> f64 {
+    (x - x2) * (y2 - y1) - (y - y2) * (x2 - x1)
+}
+
+#[inline]
+fn agg_intersection(
+    ax: f64,
+    ay: f64,
+    bx: f64,
+    by: f64,
+    cx: f64,
+    cy: f64,
+    dx: f64,
+    dy: f64,
+) -> Option<(f64, f64)> {
+    let num = (ay - cy) * (dx - cx) - (ax - cx) * (dy - cy);
+    let den = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
+    if den.abs() < 1.0e-30 {
+        return None;
+    }
+    let r = num / den;
+    Some((ax + r * (bx - ax), ay + r * (by - ay)))
+}
+
+impl Stroker {
+    fn arc(
+        &self,
+        vc: &mut Vec<(f64, f64)>,
+        x: f64,
+        y: f64,
+        dx1: f64,
+        dy1: f64,
+        dx2: f64,
+        dy2: f64,
+    ) {
+        let a1 = dy1.atan2(dx1);
+        let mut a2 = dy2.atan2(dx2);
+        let da = (self.width / (self.width + 0.125 / self.approx_scale)).acos() * 2.0;
+        vc.push((x + dx1, y + dy1));
+        let mut a1 = a1;
+        if a1 > a2 {
+            a2 += 2.0 * std::f64::consts::PI;
+        }
+        let n = ((a2 - a1) / da) as i32;
+        let da = (a2 - a1) / (n + 1) as f64;
+        a1 += da;
+        for _ in 0..n {
+            vc.push((x + a1.cos() * self.width, y + a1.sin() * self.width));
+            a1 += da;
+        }
+        vc.push((x + dx2, y + dy2));
+    }
+
+    fn miter(
+        &self,
+        vc: &mut Vec<(f64, f64)>,
+        v0: (f64, f64),
+        v1: (f64, f64),
+        v2: (f64, f64),
+        dx1: f64,
+        dy1: f64,
+        dx2: f64,
+        dy2: f64,
+        mlimit: f64,
+    ) {
+        // calc_miter() with miter_join_revert
+        let lim = self.width * mlimit;
+        let mut exceeded = true;
+        match agg_intersection(
+            v0.0 + dx1,
+            v0.1 - dy1,
+            v1.0 + dx1,
+            v1.1 - dy1,
+            v1.0 + dx2,
+            v1.1 - dy2,
+            v2.0 + dx2,
+            v2.1 - dy2,
+        ) {
+            Some((xi, yi)) => {
+                let di = ((xi - v1.0) * (xi - v1.0) + (yi - v1.1) * (yi - v1.1)).sqrt();
+                if di <= lim {
+                    vc.push((xi, yi));
+                    exceeded = false;
+                }
+            }
+            None => {
+                let (x2, y2) = (v1.0 + dx1, v1.1 - dy1);
+                if (agg_cross(v0.0, v0.1, v1.0, v1.1, x2, y2) < 0.0)
+                    == (agg_cross(v1.0, v1.1, v2.0, v2.1, x2, y2) < 0.0)
+                {
+                    vc.push((v1.0 + dx1, v1.1 - dy1));
+                    exceeded = false;
+                }
+            }
+        }
+        if exceeded {
+            vc.push((v1.0 + dx1, v1.1 - dy1));
+            vc.push((v1.0 + dx2, v1.1 - dy2));
+        }
+    }
+
+    /// math_stroke::calc_join()
+    fn join(
+        &self,
+        vc: &mut Vec<(f64, f64)>,
+        v0: (f64, f64),
+        v1: (f64, f64),
+        v2: (f64, f64),
+        len1: f64,
+        len2: f64,
+    ) {
+        let w = self.width;
+        let dx1 = w * (v1.1 - v0.1) / len1;
+        let dy1 = w * (v1.0 - v0.0) / len1;
+        let dx2 = w * (v2.1 - v1.1) / len2;
+        let dy2 = w * (v2.0 - v1.0) / len2;
+        vc.clear();
+        let cp = agg_cross(v0.0, v0.1, v1.0, v1.1, v2.0, v2.1);
+        if cp != 0.0 && (cp > 0.0) == (w > 0.0) {
+            // inner join, inner_miter
+            let mut limit = len1.min(len2) / w;
+            if limit < self.inner_miter_limit {
+                limit = self.inner_miter_limit;
+            }
+            self.miter(vc, v0, v1, v2, dx1, dy1, dx2, dy2, limit);
+        } else {
+            // outer join
+            let dx = (dx1 + dx2) / 2.0;
+            let dy = (dy1 + dy2) / 2.0;
+            let dbevel = (dx * dx + dy * dy).sqrt();
+            if (self.line_join == 1 || self.line_join == 2)
+                && self.approx_scale * (w - dbevel) < self.width_eps
+            {
+                match agg_intersection(
+                    v0.0 + dx1,
+                    v0.1 - dy1,
+                    v1.0 + dx1,
+                    v1.1 - dy1,
+                    v1.0 + dx2,
+                    v1.1 - dy2,
+                    v2.0 + dx2,
+                    v2.1 - dy2,
+                ) {
+                    Some(p) => vc.push(p),
+                    None => vc.push((v1.0 + dx1, v1.1 - dy1)),
+                }
+                return;
+            }
+            self.arc(vc, v1.0, v1.1, dx1, -dy1, dx2, -dy2);
+        }
+    }
+
+    /// math_stroke::calc_cap()
+    fn cap(&self, vc: &mut Vec<(f64, f64)>, v0: (f64, f64), v1: (f64, f64), len: f64) {
+        vc.clear();
+        let w = self.width;
+        let dx1 = (v1.1 - v0.1) / len * w;
+        let dy1 = (v1.0 - v0.0) / len * w;
+        if self.cap != 1 {
+            let (mut dx2, mut dy2) = (0.0, 0.0);
+            if self.cap == 2 {
+                dx2 = dy1;
+                dy2 = dx1;
+            }
+            vc.push((v0.0 - dx1 - dx2, v0.1 + dy1 - dy2));
+            vc.push((v0.0 + dx1 - dx2, v0.1 - dy1 - dy2));
+        } else {
+            let da = (w / (w + 0.125 / self.approx_scale)).acos() * 2.0;
+            let n = (std::f64::consts::PI / da) as i32;
+            let da = std::f64::consts::PI / (n + 1) as f64;
+            vc.push((v0.0 - dx1, v0.1 + dy1));
+            let mut a1 = dy1.atan2(-dx1);
+            a1 += da;
+            for _ in 0..n {
+                vc.push((v0.0 + a1.cos() * w, v0.1 + a1.sin() * w));
+                a1 += da;
+            }
+            vc.push((v0.0 + dx1, v0.1 - dy1));
+        }
+    }
+
+    /// Part k of the outline polygon of the open polyline v (m >= 2
+    /// vertices, dist[i] = |v[i] v[i+1]|): 0 = start cap, 1..m-2 = joins
+    /// going forward, m-1 = end cap, m..2m-3 = joins going back (as
+    /// vcgen_stroke emits them).
+    fn part(&self, vc: &mut Vec<(f64, f64)>, v: &[(f64, f64)], dist: &[f64], k: usize) {
+        let m = v.len();
+        if k == 0 {
+            self.cap(vc, v[0], v[1], dist[0]);
+        } else if k < m - 1 {
+            self.join(vc, v[k - 1], v[k], v[k + 1], dist[k - 1], dist[k]);
+        } else if k == m - 1 {
+            self.cap(vc, v[m - 1], v[m - 2], dist[m - 2]);
+        } else {
+            let i = 2 * m - 2 - k; // m -> m-2, 2m-3 -> 1
+            self.join(vc, v[i + 1], v[i], v[i - 1], dist[i], dist[i - 1]);
+        }
+    }
+}
+
+#[inline]
+fn agg_iround(v: f64) -> i32 {
+    (if v < 0.0 { v - 0.5 } else { v + 0.5 }) as i32
+}
+
+/// Cell accumulator of rasterizer_cells_aa over a w x h raster (one extra
+/// column on the left collects the cover of every cell left of the raster;
+/// cells right of, above or below the raster cannot change a raster pixel
+/// and are dropped). Atomic, so that parts of one polygon can be added from
+/// several threads (integer sums do not depend on the order).
+struct InkCells {
+    w: i32,
+    h: i32,
+    cover: Vec<std::sync::atomic::AtomicI32>,
+    area: Vec<std::sync::atomic::AtomicI32>,
+    lo: Vec<std::sync::atomic::AtomicI32>,
+    hi: Vec<std::sync::atomic::AtomicI32>,
+}
+
+struct CellCursor<'a> {
+    cells: &'a InkCells,
+    x: i32,
+    y: i32,
+    cover: i32,
+    area: i32,
+}
+
+impl CellCursor<'_> {
+    #[inline]
+    fn flush(&mut self) {
+        if (self.cover | self.area) != 0
+            && self.y >= 0
+            && self.y < self.cells.h
+            && self.x < self.cells.w
+        {
+            let c = self.cells;
+            let col = if self.x < 0 { 0 } else { self.x + 1 };
+            let k = (self.y * (c.w + 1) + col) as usize;
+            c.cover[k].fetch_add(self.cover, Ordering::Relaxed);
+            c.area[k].fetch_add(self.area, Ordering::Relaxed);
+            c.lo[self.y as usize].fetch_min(col, Ordering::Relaxed);
+            c.hi[self.y as usize].fetch_max(col, Ordering::Relaxed);
+        }
+        self.cover = 0;
+        self.area = 0;
+    }
+    #[inline]
+    fn set(&mut self, x: i32, y: i32) {
+        if x != self.x || y != self.y {
+            self.flush();
+            self.x = x;
+            self.y = y;
+        }
+    }
+
+    /// rasterizer_cells_aa::render_hline()
+    fn render_hline(&mut self, ey: i32, x1: i32, y1: i32, x2: i32, y2: i32) {
+        let mut ex1 = x1 >> INK_SHIFT;
+        let ex2 = x2 >> INK_SHIFT;
+        let fx1 = x1 & INK_MASK;
+        let fx2 = x2 & INK_MASK;
+        let mut y1 = y1;
+        if y1 == y2 {
+            self.set(ex2, ey);
+            return;
+        }
+        if ex1 == ex2 {
+            let delta = y2 - y1;
+            self.cover += delta;
+            self.area += (fx1 + fx2) * delta;
+            return;
+        }
+        let mut p = (INK_SCALE - fx1) * (y2 - y1);
+        let mut first = INK_SCALE;
+        let mut incr = 1;
+        let mut dx = x2 - x1;
+        if dx < 0 {
+            p = fx1 * (y2 - y1);
+            first = 0;
+            incr = -1;
+            dx = -dx;
+        }
+        let mut delta = p / dx;
+        let mut modv = p % dx;
+        if modv < 0 {
+            delta -= 1;
+            modv += dx;
+        }
+        self.cover += delta;
+        self.area += (fx1 + first) * delta;
+        ex1 += incr;
+        self.set(ex1, ey);
+        y1 += delta;
+        if ex1 != ex2 {
+            let p = INK_SCALE * (y2 - y1 + delta);
+            let mut lift = p / dx;
+            let mut rem = p % dx;
+            if rem < 0 {
+                lift -= 1;
+                rem += dx;
+            }
+            modv -= dx;
+            while ex1 != ex2 {
+                delta = lift;
+                modv += rem;
+                if modv >= 0 {
+                    modv -= dx;
+                    delta += 1;
+                }
+                self.cover += delta;
+                self.area += INK_SCALE * delta;
+                y1 += delta;
+                ex1 += incr;
+                self.set(ex1, ey);
+            }
+        }
+        let delta = y2 - y1;
+        self.cover += delta;
+        self.area += (fx2 + INK_SCALE - first) * delta;
+    }
+
+    /// rasterizer_cells_aa::line()
+    fn line(&mut self, x1: i32, y1: i32, x2: i32, y2: i32) {
+        const DX_LIMIT: i32 = 16384 << INK_SHIFT;
+        let dx = x2 - x1;
+        if dx >= DX_LIMIT || dx <= -DX_LIMIT {
+            let cx = ((x1 as i64 + x2 as i64) >> 1) as i32;
+            let cy = ((y1 as i64 + y2 as i64) >> 1) as i32;
+            self.line(x1, y1, cx, cy);
+            self.line(cx, cy, x2, y2);
+            return;
+        }
+        let mut dy = y2 - y1;
+        let ex1 = x1 >> INK_SHIFT;
+        let mut ey1 = y1 >> INK_SHIFT;
+        let ey2 = y2 >> INK_SHIFT;
+        let fy1 = y1 & INK_MASK;
+        let fy2 = y2 & INK_MASK;
+        self.set(ex1, ey1);
+        if ey1 == ey2 {
+            self.render_hline(ey1, x1, fy1, x2, fy2);
+            return;
+        }
+        let mut incr = 1;
+        if dx == 0 {
+            let ex = x1 >> INK_SHIFT;
+            let two_fx = (x1 - (ex << INK_SHIFT)) << 1;
+            let mut first = INK_SCALE;
+            if dy < 0 {
+                first = 0;
+                incr = -1;
+            }
+            let mut delta = first - fy1;
+            self.cover += delta;
+            self.area += two_fx * delta;
+            ey1 += incr;
+            self.set(ex, ey1);
+            delta = first + first - INK_SCALE;
+            let area = two_fx * delta;
+            while ey1 != ey2 {
+                self.cover = delta;
+                self.area = area;
+                ey1 += incr;
+                self.set(ex, ey1);
+            }
+            let delta = fy2 - INK_SCALE + first;
+            self.cover += delta;
+            self.area += two_fx * delta;
+            return;
+        }
+        let mut p = (INK_SCALE - fy1) * dx;
+        let mut first = INK_SCALE;
+        if dy < 0 {
+            p = fy1 * dx;
+            first = 0;
+            incr = -1;
+            dy = -dy;
+        }
+        let mut delta = p / dy;
+        let mut modv = p % dy;
+        if modv < 0 {
+            delta -= 1;
+            modv += dy;
+        }
+        let mut x_from = x1 + delta;
+        self.render_hline(ey1, x1, fy1, x_from, first);
+        ey1 += incr;
+        self.set(x_from >> INK_SHIFT, ey1);
+        if ey1 != ey2 {
+            let p = INK_SCALE * dx;
+            let mut lift = p / dy;
+            let mut rem = p % dy;
+            if rem < 0 {
+                lift -= 1;
+                rem += dy;
+            }
+            modv -= dy;
+            while ey1 != ey2 {
+                delta = lift;
+                modv += rem;
+                if modv >= 0 {
+                    modv -= dy;
+                    delta += 1;
+                }
+                let x_to = x_from + delta;
+                self.render_hline(ey1, x_from, INK_SCALE - first, x_to, first);
+                x_from = x_to;
+                ey1 += incr;
+                self.set(x_from >> INK_SHIFT, ey1);
+            }
+        }
+        self.render_hline(ey1, x_from, INK_SCALE - first, x2, fy2);
+    }
+}
+
+impl InkCells {
+    fn new(w: usize, h: usize) -> InkCells {
+        use std::sync::atomic::AtomicI32;
+        let n = (w + 1) * h;
+        InkCells {
+            w: w as i32,
+            h: h as i32,
+            cover: (0..n).map(|_| AtomicI32::new(0)).collect(),
+            area: (0..n).map(|_| AtomicI32::new(0)).collect(),
+            lo: (0..h).map(|_| AtomicI32::new(i32::MAX)).collect(),
+            hi: (0..h).map(|_| AtomicI32::new(-1)).collect(),
+        }
+    }
+}
+
+/// Clip box in device subpixels (ras_conv_int::upscale of the panel edges)
+/// and the raster origin in subpixels.
+#[derive(Clone, Copy)]
+struct InkClip {
+    x1: i32,
+    y1: i32,
+    x2: i32,
+    y2: i32,
+    ox: i32,
+    oy: i32,
+}
+
+impl InkClip {
+    #[inline]
+    fn flags(&self, x: i32, y: i32) -> u32 {
+        (x > self.x2) as u32
+            | (((y > self.y2) as u32) << 1)
+            | (((x < self.x1) as u32) << 2)
+            | (((y < self.y1) as u32) << 3)
+    }
+    #[inline]
+    fn flags_y(&self, y: i32) -> u32 {
+        (((y > self.y2) as u32) << 1) | (((y < self.y1) as u32) << 3)
+    }
+}
+
+/// ras_conv_int::mul_div()
+#[inline]
+fn agg_mul_div(a: i32, b: i32, c: i32) -> i32 {
+    agg_iround(a as f64 * b as f64 / c as f64)
+}
+
+impl CellCursor<'_> {
+    /// rasterizer_sl_clip::line_clip_y(); coordinates in device subpixels.
+    fn line_clip_y(&mut self, cb: &InkClip, x1: i32, y1: i32, x2: i32, y2: i32, f1: u32, f2: u32) {
+        let (f1, f2) = (f1 & 10, f2 & 10);
+        let (ox, oy) = (cb.ox, cb.oy);
+        if (f1 | f2) == 0 {
+            self.line(x1 - ox, y1 - oy, x2 - ox, y2 - oy);
+            return;
+        }
+        if f1 == f2 {
+            return;
+        }
+        let (mut tx1, mut ty1, mut tx2, mut ty2) = (x1, y1, x2, y2);
+        if f1 & 8 != 0 {
+            tx1 = x1 + agg_mul_div(cb.y1 - y1, x2 - x1, y2 - y1);
+            ty1 = cb.y1;
+        }
+        if f1 & 2 != 0 {
+            tx1 = x1 + agg_mul_div(cb.y2 - y1, x2 - x1, y2 - y1);
+            ty1 = cb.y2;
+        }
+        if f2 & 8 != 0 {
+            tx2 = x1 + agg_mul_div(cb.y1 - y1, x2 - x1, y2 - y1);
+            ty2 = cb.y1;
+        }
+        if f2 & 2 != 0 {
+            tx2 = x1 + agg_mul_div(cb.y2 - y1, x2 - x1, y2 - y1);
+            ty2 = cb.y2;
+        }
+        self.line(tx1 - ox, ty1 - oy, tx2 - ox, ty2 - oy);
+    }
+
+    /// rasterizer_sl_clip::line_to() for the edge (x1, y1) -> (x2, y2).
+    fn clip_line(&mut self, cb: &InkClip, x1: i32, y1: i32, x2: i32, y2: i32) {
+        let f1 = cb.flags(x1, y1);
+        let f2 = cb.flags(x2, y2);
+        if (f1 & 10) == (f2 & 10) && (f1 & 10) != 0 {
+            return;
+        }
+        match ((f1 & 5) << 1) | (f2 & 5) {
+            0 => self.line_clip_y(cb, x1, y1, x2, y2, f1, f2),
+            1 => {
+                let y3 = y1 + agg_mul_div(cb.x2 - x1, y2 - y1, x2 - x1);
+                let f3 = cb.flags_y(y3);
+                self.line_clip_y(cb, x1, y1, cb.x2, y3, f1, f3);
+                self.line_clip_y(cb, cb.x2, y3, cb.x2, y2, f3, f2);
+            }
+            2 => {
+                let y3 = y1 + agg_mul_div(cb.x2 - x1, y2 - y1, x2 - x1);
+                let f3 = cb.flags_y(y3);
+                self.line_clip_y(cb, cb.x2, y1, cb.x2, y3, f1, f3);
+                self.line_clip_y(cb, cb.x2, y3, x2, y2, f3, f2);
+            }
+            3 => self.line_clip_y(cb, cb.x2, y1, cb.x2, y2, f1, f2),
+            4 => {
+                let y3 = y1 + agg_mul_div(cb.x1 - x1, y2 - y1, x2 - x1);
+                let f3 = cb.flags_y(y3);
+                self.line_clip_y(cb, x1, y1, cb.x1, y3, f1, f3);
+                self.line_clip_y(cb, cb.x1, y3, cb.x1, y2, f3, f2);
+            }
+            6 => {
+                let y3 = y1 + agg_mul_div(cb.x2 - x1, y2 - y1, x2 - x1);
+                let y4 = y1 + agg_mul_div(cb.x1 - x1, y2 - y1, x2 - x1);
+                let f3 = cb.flags_y(y3);
+                let f4 = cb.flags_y(y4);
+                self.line_clip_y(cb, cb.x2, y1, cb.x2, y3, f1, f3);
+                self.line_clip_y(cb, cb.x2, y3, cb.x1, y4, f3, f4);
+                self.line_clip_y(cb, cb.x1, y4, cb.x1, y2, f4, f2);
+            }
+            8 => {
+                let y3 = y1 + agg_mul_div(cb.x1 - x1, y2 - y1, x2 - x1);
+                let f3 = cb.flags_y(y3);
+                self.line_clip_y(cb, cb.x1, y1, cb.x1, y3, f1, f3);
+                self.line_clip_y(cb, cb.x1, y3, x2, y2, f3, f2);
+            }
+            9 => {
+                let y3 = y1 + agg_mul_div(cb.x1 - x1, y2 - y1, x2 - x1);
+                let y4 = y1 + agg_mul_div(cb.x2 - x1, y2 - y1, x2 - x1);
+                let f3 = cb.flags_y(y3);
+                let f4 = cb.flags_y(y4);
+                self.line_clip_y(cb, cb.x1, y1, cb.x1, y3, f1, f3);
+                self.line_clip_y(cb, cb.x1, y3, cb.x2, y4, f3, f4);
+                self.line_clip_y(cb, cb.x2, y4, cb.x2, y2, f4, f2);
+            }
+            12 => self.line_clip_y(cb, cb.x1, y1, cb.x1, y2, f1, f2),
+            _ => {}
+        }
+    }
+}
+
+/// Adds one polygon edge (device pixels) to the cells, clipped to the panel
+/// as rasterizer_sl_clip clips it. Geometry more than 2^20 px outside the
+/// device is first cut in floating point (a part beyond the left edge kept
+/// as a vertical line, which keeps its cover), so that the subpixel
+/// integers cannot overflow; AGG would overflow there.
+fn ink_edge(cur: &mut CellCursor, cb: &InkClip, a: (f64, f64), b: (f64, f64)) {
+    const BIG: f64 = 1048576.0;
+    let (mut a, mut b) = (a, b);
+    if !(a.0.is_finite() && a.1.is_finite() && b.0.is_finite() && b.1.is_finite()) {
+        return;
+    }
+    let up = |p: (f64, f64)| -> (i32, i32) {
+        (
+            agg_iround(p.0 * INK_SCALE as f64),
+            agg_iround(p.1 * INK_SCALE as f64),
+        )
+    };
+    let inside = |p: (f64, f64)| p.0.abs() <= BIG && p.1.abs() <= BIG;
+    if !(inside(a) && inside(b)) {
+        if (a.1 < -BIG && b.1 < -BIG) || (a.1 > BIG && b.1 > BIG) || (a.0 > BIG && b.0 > BIG) {
+            return;
+        }
+        let at_y = |p: (f64, f64), q: (f64, f64), yy: f64| -> (f64, f64) {
+            (p.0 + (q.0 - p.0) * (yy - p.1) / (q.1 - p.1), yy)
+        };
+        let at_x = |p: (f64, f64), q: (f64, f64), xx: f64| -> (f64, f64) {
+            (xx, p.1 + (q.1 - p.1) * (xx - p.0) / (q.0 - p.0))
+        };
+        if a.1 < -BIG {
+            a = at_y(a, b, -BIG);
+        } else if a.1 > BIG {
+            a = at_y(a, b, BIG);
+        }
+        if b.1 < -BIG {
+            b = at_y(b, a, -BIG);
+        } else if b.1 > BIG {
+            b = at_y(b, a, BIG);
+        }
+        if a.0 > BIG {
+            a = at_x(a, b, BIG);
+        } else if b.0 > BIG {
+            b = at_x(b, a, BIG);
+        }
+        if a.0 < -BIG && b.0 < -BIG {
+            let (p, q) = (up((-BIG, a.1)), up((-BIG, b.1)));
+            cur.clip_line(cb, p.0, p.1, q.0, q.1);
+            return;
+        }
+        if a.0 < -BIG {
+            let s = at_x(a, b, -BIG);
+            let (p, q) = (up((-BIG, a.1)), up(s));
+            cur.clip_line(cb, p.0, p.1, q.0, q.1);
+            a = s;
+        } else if b.0 < -BIG {
+            let s = at_x(b, a, -BIG);
+            let (p, q) = (up(a), up(s));
+            cur.clip_line(cb, p.0, p.1, q.0, q.1);
+            let (p, q) = (up(s), up((-BIG, b.1)));
+            cur.clip_line(cb, p.0, p.1, q.0, q.1);
+            return;
+        }
+    }
+    let (p, q) = (up(a), up(b));
+    cur.clip_line(cb, p.0, p.1, q.0, q.1);
+}
+
+/// Adds the outline polygon of one piece (vcgen_stroke over the polyline v)
+/// to the cells: parts kk in [k0, k1) and the edges that leave them.
+fn ink_outline(
+    cells: &InkCells,
+    st: &Stroker,
+    v: &[(f64, f64)],
+    dist: &[f64],
+    k0: usize,
+    k1: usize,
+    cb: &InkClip,
+) {
+    let m = v.len();
+    let np = 2 * m - 2;
+    let mut cur = CellCursor {
+        cells,
+        x: i32::MIN,
+        y: i32::MIN,
+        cover: 0,
+        area: 0,
+    };
+    let mut part = Vec::with_capacity(16);
+    let mut next = Vec::with_capacity(16);
+    st.part(&mut part, v, dist, k0);
+    for k in k0..k1 {
+        for e in part.windows(2) {
+            ink_edge(&mut cur, cb, e[0], e[1]);
+        }
+        // edge to the first vertex of the next part (the polygon closes
+        // back to part 0)
+        st.part(&mut next, v, dist, (k + 1) % np);
+        if let (Some(&a), Some(&b)) = (part.last(), next.first()) {
+            ink_edge(&mut cur, cb, a, b);
+        }
+        std::mem::swap(&mut part, &mut next);
+    }
+    cur.flush();
+}
+
+/// rasterizer_scanline_aa::calculate_alpha(), non-zero rule, no gamma.
+#[inline]
+fn agg_alpha(area: i32) -> i32 {
+    let mut cover = area >> (INK_SHIFT * 2 + 1 - 8);
+    if cover < 0 {
+        cover = -cover;
+    }
+    cover.min(255)
+}
+
+/// Draws paths into a w x h canvas (row-major, top row first) as ragg draws
+/// them: the rows of each group in `order` (ids as in `group`, 1-based;
+/// empty group = all rows are group 1), in data order, split into pieces at
+/// rows whose position is missing (NaN / NA), each piece one stroked
+/// polyline (half width hw[k] px, round joins, cap 0 butt / 1 round / 2
+/// square), filled with AGG's coverage and composited source-over in the
+/// group's colour (rgba per entry of `order`), piece by piece, in floating
+/// point. The polygon is clipped to the panel (map's edges) as AGG clips it.
+/// origin: device pixel of the raster's top-left corner (whole pixels).
+/// Returns premultiplied RGBA floats.
+pub fn path_ink_core(
+    x: &[f64],
+    y: &[f64],
+    group: &[i32],
+    order: &[i32],
+    rgba: &[f64],
+    hw: &[f64],
+    cap: i32,
+    map: &[f64],
+    w: usize,
+    h: usize,
+    origin: (f64, f64),
+    parallel: bool,
+) -> Vec<f32> {
+    let n = x.len();
+    let dm = DevMap::from_slice(map);
+    let mut canvas = vec![0f32; 4 * w * h];
+    if w == 0 || h == 0 || order.is_empty() {
+        return canvas;
+    }
+    // rows of each group, data order (counting sort)
+    let ng = if group.is_empty() {
+        1
+    } else {
+        group.iter().copied().max().unwrap_or(0).max(0) as usize
+    };
+    let mut start = vec![0usize; ng + 2];
+    if group.is_empty() {
+        start[2] = n;
+    } else {
+        for &g in group {
+            if g >= 1 {
+                start[g as usize + 1] += 1;
+            }
+        }
+        for g in 1..=ng + 1 {
+            start[g] += start[g - 1];
+        }
+    }
+    let mut rows = vec![0u32; start[ng + 1]];
+    if group.is_empty() {
+        for (i, r) in rows.iter_mut().enumerate() {
+            *r = i as u32;
+        }
+    } else {
+        let mut pos = start.clone();
+        for (i, &g) in group.iter().enumerate() {
+            if g >= 1 {
+                rows[pos[g as usize]] = i as u32;
+                pos[g as usize] += 1;
+            }
+        }
+    }
+    // panel clip box in device subpixels; the raster origin is whole pixels
+    let (ox, oy) = (origin.0.round(), origin.1.round());
+    let cb = InkClip {
+        x1: agg_iround((dm.el + ox) * INK_SCALE as f64),
+        y1: agg_iround((dm.et + oy) * INK_SCALE as f64),
+        x2: agg_iround((dm.er + ox) * INK_SCALE as f64),
+        y2: agg_iround((dm.eb + oy) * INK_SCALE as f64),
+        ox: ox as i32 * INK_SCALE,
+        oy: oy as i32 * INK_SCALE,
+    };
+    let cells = InkCells::new(w, h);
+    let nthreads = if parallel {
+        with_pool(rayon::current_num_threads).max(1)
+    } else {
+        1
+    };
+    let mut v: Vec<(f64, f64)> = Vec::new();
+    let mut dist: Vec<f64> = Vec::new();
+    let draw_piece =
+        |v: &[(f64, f64)], dist: &[f64], st: &Stroker, c: &[f32; 4], canvas: &mut [f32]| {
+            let m = v.len();
+            if m < 2 {
+                return;
+            }
+            let np = 2 * m - 2;
+            if nthreads > 1 && np >= (1 << 15) {
+                let chunk = np.div_ceil(nthreads * 8).max(1 << 12);
+                let starts: Vec<usize> = (0..np).step_by(chunk).collect();
+                with_pool(|| {
+                    starts.par_iter().for_each(|&s| {
+                        ink_outline(&cells, st, v, dist, s, (s + chunk).min(np), &cb)
+                    })
+                });
+            } else {
+                ink_outline(&cells, st, v, dist, 0, np, &cb);
+            }
+            // sweep: per pixel alpha from the cover summed from the left and
+            // the cell's own area; clear the cells
+            let wp = w + 1;
+            let sweep = |j: usize, row: &mut [f32]| {
+                let lo = cells.lo[j].swap(i32::MAX, Ordering::Relaxed);
+                let hi = cells.hi[j].swap(-1, Ordering::Relaxed);
+                if lo > hi {
+                    return;
+                }
+                let base = j * wp;
+                let mut cover: i32 = 0;
+                let mut col = lo as usize;
+                loop {
+                    if col >= wp {
+                        break;
+                    }
+                    let k = base + col;
+                    let cv = cells.cover[k].swap(0, Ordering::Relaxed);
+                    let ar = cells.area[k].swap(0, Ordering::Relaxed);
+                    cover = cover.wrapping_add(cv);
+                    if col > 0 {
+                        let i = col - 1;
+                        let a = agg_alpha((cover << (INK_SHIFT + 1)).wrapping_sub(ar));
+                        if a > 0 {
+                            let o = c[3] * (a as f32 / 255.0);
+                            if o > 0.0 {
+                                let p = &mut row[4 * i..4 * i + 4];
+                                let t = 1.0 - o;
+                                p[0] = p[0] * t + c[0] * o;
+                                p[1] = p[1] * t + c[1] * o;
+                                p[2] = p[2] * t + c[2] * o;
+                                p[3] = p[3] * t + o;
+                            }
+                        }
+                    }
+                    col += 1;
+                    if col as i32 > hi && cover == 0 {
+                        break;
+                    }
+                }
+            };
+            if nthreads > 1 && np >= (1 << 15) {
+                with_pool(|| {
+                    canvas
+                        .par_chunks_mut(4 * w)
+                        .enumerate()
+                        .for_each(|(j, row)| sweep(j, row))
+                });
+            } else {
+                for (j, row) in canvas.chunks_mut(4 * w).enumerate() {
+                    sweep(j, row);
+                }
+            }
+        };
+    for (k, &g) in order.iter().enumerate() {
+        if g < 1 || g as usize > ng {
+            continue;
+        }
+        let c = [
+            rgba[4 * k] as f32,
+            rgba[4 * k + 1] as f32,
+            rgba[4 * k + 2] as f32,
+            rgba[4 * k + 3] as f32,
+        ];
+        let half = hw[k];
+        // skip transparent or zero-width groups (and NaN)
+        if c[3].is_nan() || c[3] <= 0.0 || half.is_nan() || half <= 0.0 {
+            continue;
+        }
+        let st = Stroker {
+            width: half,
+            width_eps: half / 1024.0,
+            line_join: 1,
+            cap,
+            inner_miter_limit: 1.01,
+            approx_scale: 1.0,
+        };
+        let g = g as usize;
+        v.clear();
+        dist.clear();
+        let flush = |v: &mut Vec<(f64, f64)>, dist: &mut Vec<f64>, canvas: &mut [f32]| {
+            draw_piece(v, dist, &st, &c, canvas);
+            v.clear();
+            dist.clear();
+        };
+        for &r in &rows[start[g]..start[g + 1]] {
+            let i = r as usize;
+            match dm.map(x[i], y[i]) {
+                Some((pu, pv)) => {
+                    let p = (pu + ox, pv + oy);
+                    // vertex_sequence: drop a vertex within 1e-14 of the
+                    // previous one
+                    if let Some(&q) = v.last() {
+                        let d = ((p.0 - q.0) * (p.0 - q.0) + (p.1 - q.1) * (p.1 - q.1)).sqrt();
+                        if d > 1e-14 {
+                            dist.push(d);
+                            v.push(p);
+                        }
+                    } else {
+                        v.push(p);
+                    }
+                }
+                None => flush(&mut v, &mut dist, &mut canvas),
+            }
+        }
+        flush(&mut v, &mut dist, &mut canvas);
+    }
+    canvas
+}
+
+/// geom_path_fast() raster mode: path_ink_core() packed as nativeRaster
+/// ints (straight RGBA, 0 = transparent).
+/// @noRd
+#[extendr]
+fn path_ink_raw(
+    x: &[f64],
+    y: &[f64],
+    group: &[i32],
+    order: &[i32],
+    rgba: &[f64],
+    hw: &[f64],
+    cap: i32,
+    map: &[f64],
+    w: i32,
+    h: i32,
+    origin: &[f64],
+    parallel: bool,
+) -> Robj {
+    let n = x.len();
+    if y.len() != n || (!group.is_empty() && group.len() != n) {
+        throw_r_error("length mismatch");
+    }
+    if rgba.len() != 4 * order.len() || hw.len() != order.len() || origin.len() != 2 {
+        throw_r_error("rgba must have 4 values and hw one value per group drawn");
+    }
+    if !(0..=2).contains(&cap) {
+        throw_r_error("cap must be 0, 1 or 2");
+    }
+    let (w, h) = (w.max(0) as usize, h.max(0) as usize);
+    let canvas = path_ink_core(
+        x,
+        y,
+        group,
+        order,
+        rgba,
+        hw,
+        cap,
+        map,
+        w,
+        h,
+        (origin[0], origin[1]),
+        parallel,
+    );
+    let to8 = |v: f32| -> u32 { (v * 255.0).round().clamp(0.0, 255.0) as u32 };
+    let out: Vec<i32> = canvas
+        .chunks(4)
+        .map(|p| {
+            let a8 = to8(p[3]);
+            if a8 == 0 {
+                0
+            } else {
+                let inv = 1.0 / p[3];
+                let v = (to8(p[0] * inv)
+                    | (to8(p[1] * inv) << 8)
+                    | (to8(p[2] * inv) << 16)
+                    | (a8 << 24)) as i32;
+                // black at alpha 128 packs to INT_MIN, which R reads as NA
+                // (drawn transparent): use red 1 instead (under half a
+                // level once composited)
+                if v == i32::MIN {
+                    v | 1
+                } else {
+                    v
+                }
+            }
+        })
+        .collect();
+    out.into_robj()
+}
+
 // ---------------------------------------------------------------------------
 // Binned layers (geom_histogram_fast, geom_bin_2d_fast, geom_hex_fast)
 //
@@ -3618,6 +4589,7 @@ extendr_module! {
     fn extrema_grouped_raw;
     fn stack_extrema_raw;
     fn path_reduce_raw;
+    fn path_ink_raw;
     fn bins_prep_raw;
     fn bin1d_raw;
     fn bin2d_cells_raw;
