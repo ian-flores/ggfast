@@ -10,7 +10,11 @@
 #' [geom_hex_fast()], [geom_bar_fast()] and [geom_count_fast()], and
 #' plain `geom_density()`, `geom_density_2d()` and `geom_density_2d_filled()`
 #' layers compute through [geom_density_fast()], [geom_density_2d_fast()]
-#' and [geom_density_2d_filled_fast()], when their data is big, for the rest
+#' and [geom_density_2d_filled_fast()], and plain `geom_segment()`,
+#' `geom_spoke()`, `geom_rug()`, `geom_rect()`, `geom_tile()` and
+#' `geom_col()` layers draw as [geom_segment_fast()], [geom_spoke_fast()],
+#' [geom_rug_fast()], [geom_rect_fast()], [geom_tile_fast()] and
+#' [geom_col_fast()], when their data is big, for the rest
 #' of the session. Your own code and every
 #' package that builds plots with ggplot2 get the fast layers without being
 #' edited. `ggfast_disable()` turns it off.
@@ -50,12 +54,16 @@
 #'   tiles, raster or points), with any position, coord and arguments. A
 #'   layer with a density stat is never switched as a line, area or point
 #'   layer; the 2D layers are switched only if MASS is installed.
+#' * for small marks, the geom is exactly `GeomSegment`, `GeomSpoke`,
+#'   `GeomRug`, `GeomRect`, `GeomTile`, `GeomCol` or `GeomBar` and the stat
+#'   is identity (any position, coord and arguments; stacked bars are also
+#'   stacked by [geom_col_fast()]'s vectorised stack).
 #'
 #' Whether a switched layer then uses the fast path is decided each time
 #' the plot is built: only if the switch is still on and the layer has
 #' more than `line_rows` (lines, steps, areas, ribbons and paths),
-#' `point_rows` (points), `bin_rows` (binned and count layers) or
-#' `density_rows` (density layers) rows. Otherwise it is
+#' `point_rows` (points), `bin_rows` (binned and count layers),
+#' `density_rows` (density layers) or `mark_rows` (small marks) rows. Otherwise it is
 #' drawn exactly as ggplot2 draws it, without a message; compare
 #' `nrow(layer_data(p))` with the rows of your data to see whether a layer
 #' was reduced. A stacked `geom_area()` that cannot be reduced exactly (see
@@ -80,7 +88,11 @@
 #' draw the same bars, tiles, hexagons and points as ggplot2 (see the "Same output"
 #' sections of each layer); the density swaps the same curves and contours
 #' up to rounding (within 1e-9 of each column's largest value, see
-#' [geom_density_fast()]). Turn any family off with its argument, e.g.
+#' [geom_density_fast()]); the small-mark swaps draw each segment, rug and
+#' rect as ragg draws it, into one image per panel (the same pixels where
+#' marks do not overlap, see [geom_segment_fast()] and [geom_rect_fast()]);
+#' a panel the image cannot draw is drawn by the stock geom.
+#' Turn any family off with its argument, e.g.
 #' `points = FALSE`.
 #'
 #' The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
@@ -125,9 +137,14 @@
 #'   `geom_density_2d_filled()` layers, and other layers with their stats.
 #' @param density_rows Use the fast path only for density layers with more
 #'   rows than this.
+#' @param marks Switch `geom_segment()`, `geom_spoke()`, `geom_rug()`,
+#'   `geom_rect()`, `geom_tile()`, `geom_col()` and `geom_bar(stat =
+#'   "identity")` layers.
+#' @param mark_rows Use the fast path only for small-mark layers with more
+#'   rows than this.
 #' @param quiet If `FALSE` (the default), say what was switched.
 #' @param layer Which switch to report: `"any"`, `"lines"`, `"points"`,
-#'   `"steps"`, `"areas"`, `"paths"`, `"bins"` or `"density"`.
+#'   `"steps"`, `"areas"`, `"paths"`, `"bins"`, `"density"` or `"marks"`.
 #' @return `ggfast_enable()` and `ggfast_disable()` return, invisibly, the
 #'   names of the layer functions switched on or off. `ggfast_enabled()`
 #'   returns `TRUE` or `FALSE`.
@@ -184,7 +201,8 @@
 ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
                           point_rows = 1e5, quiet = FALSE, steps = lines,
                           areas = lines, paths = lines, bins = TRUE,
-                          bin_rows = 1e5, density = TRUE, density_rows = 1e5) {
+                          bin_rows = 1e5, density = TRUE, density_rows = 1e5,
+                          marks = TRUE, mark_rows = 1e5) {
   check_flag <- function(x, arg) {
     if (!is.logical(x) || length(x) != 1L || is.na(x)) {
       cli::cli_abort("{.arg {arg}} must be TRUE or FALSE.")
@@ -197,10 +215,11 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
   }
   check_flag(lines, "lines"); check_flag(points, "points"); check_flag(quiet, "quiet")
   check_flag(steps, "steps"); check_flag(areas, "areas"); check_flag(paths, "paths")
-  check_flag(bins, "bins"); check_flag(density, "density")
+  check_flag(bins, "bins"); check_flag(density, "density"); check_flag(marks, "marks")
   check_rows(line_rows, "line_rows"); check_rows(point_rows, "point_rows")
   check_rows(bin_rows, "bin_rows"); check_rows(density_rows, "density_rows")
-  if (!lines && !points && !steps && !areas && !paths && !bins && !density) {
+  check_rows(mark_rows, "mark_rows")
+  if (!lines && !points && !steps && !areas && !paths && !bins && !density && !marks) {
     ggfast_disable()
     return(invisible(character()))
   }
@@ -236,20 +255,24 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
   .auto$bin_rows <- as.double(bin_rows)
   .auto$density <- density
   .auto$density_rows <- as.double(density_rows)
+  .auto$marks <- marks
+  .auto$mark_rows <- as.double(mark_rows)
   on <- auto_switched()
   if (!quiet) {
     rows <- function(x) format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
     binned <- c("geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex", "geom_bar",
                 "geom_count")
     dens <- auto_density_layers
-    fam <- setdiff(on, c("geom_point", binned, dens))
+    fam <- setdiff(on, c("geom_point", binned, dens, auto_mark_layers))
     what <- c(if (length(fam)) paste0(paste0(fam, "()", collapse = ", "), " above ",
                                       rows(line_rows), " rows"),
               if (points) paste0("geom_point() above ", rows(point_rows), " rows"),
               if (bins) paste0(paste0(binned, "()", collapse = ", "), " above ",
                                rows(bin_rows), " rows"),
               if (density) paste0(paste0(dens, "()", collapse = ", "), " above ",
-                                  rows(density_rows), " rows"))
+                                  rows(density_rows), " rows"),
+              if (marks) paste0(paste0(auto_mark_layers, "()", collapse = ", "), " above ",
+                                rows(mark_rows), " rows"))
     message("ggfast is on for: ", paste(what, collapse = ", "),
             ". Turn it off with ggfast_disable().")
   }
@@ -263,8 +286,12 @@ auto_switched <- function() {
     if (isTRUE(.auto$paths)) "geom_path", if (isTRUE(.auto$points)) "geom_point",
     if (isTRUE(.auto$bins)) c("geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex",
                               "geom_bar", "geom_count"),
-    if (isTRUE(.auto$density)) auto_density_layers)
+    if (isTRUE(.auto$density)) auto_density_layers,
+    if (isTRUE(.auto$marks)) auto_mark_layers)
 }
+
+auto_mark_layers <- c("geom_segment", "geom_spoke", "geom_rug", "geom_rect", "geom_tile",
+                      "geom_col")
 
 auto_density_layers <- c("geom_density", "geom_density_2d", "geom_density_2d_filled")
 
@@ -281,7 +308,7 @@ ggfast_disable <- function() {
 #' @rdname ggfast_enable
 #' @export
 ggfast_enabled <- function(layer = c("any", "lines", "points", "steps", "areas", "paths",
-                                     "bins", "density")) {
+                                     "bins", "density", "marks")) {
   layer <- match.arg(layer)
   if (is.null(.auto$hook)) return(FALSE)
   if (layer == "any") return(length(auto_switched()) > 0L)
@@ -290,7 +317,8 @@ ggfast_enabled <- function(layer = c("any", "lines", "points", "steps", "areas",
 
 # State while the switch is on: hook (what compat_hook_remove() needs),
 # next_method (ggplot2's method for adding a layer), lines, points, steps,
-# areas, paths, bins, density, line_rows, point_rows, bin_rows, density_rows.
+# areas, paths, bins, density, marks, line_rows, point_rows, bin_rows,
+# density_rows, mark_rows.
 # Empty while it is off.
 .auto <- new.env(parent = emptyenv())
 
@@ -307,13 +335,16 @@ auto_update_ggplot <- function(object, plot, ...) {
 layer_instance_class <- c("LayerInstance", "Layer", "ggproto", "gg")
 
 # The kind of switch ("lines", "steps", "areas", "ribbons", "paths",
-# "points", "bins", "density") or NULL: what is fixed when the layer is made.
+# "points", "bins", "density", "marks") or NULL: what is fixed when the layer
+# is made.
 auto_kind <- function(l) {
   if (!identical(class(l), layer_instance_class)) return(NULL)
   if (!is.null(l$ggfast_auto)) return(NULL)
   if (!is.null(auto_bins_kind(l))) return(if (isTRUE(.auto$bins)) "bins" else NULL)
   # a density stat is only ever switched as a density layer
   if (!is.null(auto_density_kind(l))) return(if (isTRUE(.auto$density)) "density" else NULL)
+  # small marks drawn as images (stat identity only)
+  if (!is.null(mark_auto_geom(l))) return(if (isTRUE(.auto$marks)) "marks" else NULL)
   pos_class <- class(l$position)
   pos_identity <- identical(pos_class, class(ggplot2::PositionIdentity))
   if (identical(l$geom, ggplot2::GeomArea)) {
@@ -415,6 +446,7 @@ auto_wrap <- function(layer, kind) {
   force(layer)
   if (kind == "bins") return(auto_wrap_bins(layer))
   if (kind == "density") return(auto_wrap_density(layer))
+  if (kind == "marks") return(auto_wrap_marks(layer))
   if (kind %in% c("steps", "areas", "ribbons", "paths")) return(auto_wrap_family(layer, kind))
   if (kind == "lines") {
     store <- new.env(parent = emptyenv())

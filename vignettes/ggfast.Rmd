@@ -352,12 +352,30 @@ q <- ggplot(pts, aes(x, colour = cluster)) + geom_density_fast()
 all.equal(layer_data(p), layer_data(q), tolerance = 1e-9)
 ```
 
+## Segments, rugs, rects, tiles and bars
+
+`geom_segment_fast()`, `geom_spoke_fast()`, `geom_rug_fast()`,
+`geom_rect_fast()`, `geom_tile_fast()` and `geom_col_fast()` leave the
+build to ggplot2 and change only the drawing: each panel is one image,
+with every mark drawn as ragg draws it, instead of one call into the
+device per row. On ragg, opaque rects, tiles and bars give the same PNG
+as the ggplot2 layers; overlapping strokes differ by a few levels.
+`geom_col_fast()` also stacks the bars without one R call per x
+position.
+
+```{r marks, fig.alt = "The million points as a rug along both axes: dense bands of short strokes at the bottom and left of the panel."}
+ggplot(pts, aes(x, y)) +
+  geom_rug_fast(alpha = 0.05)
+```
+
 ## Everywhere at once: `ggfast_enable()`
 
 `ggfast_enable()` switches plain `geom_line()`, `geom_step()`,
 `geom_area()`, `geom_ribbon()`, `geom_path()`, `geom_point()`,
 `geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()`, `geom_hex()`,
-`geom_bar()`, `geom_count()`, `geom_density()`, `geom_density_2d()` and `geom_density_2d_filled()`
+`geom_bar()`, `geom_count()`, `geom_density()`, `geom_density_2d()`,
+`geom_density_2d_filled()`, `geom_segment()`, `geom_spoke()`, `geom_rug()`,
+`geom_rect()`, `geom_tile()` and `geom_col()`
 layers with more than 100,000 rows to the fast layers, for the rest of
 the session. Code that calls them, yours or a package's, needs no
 changes:

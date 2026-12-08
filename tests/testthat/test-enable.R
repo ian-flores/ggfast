@@ -59,17 +59,20 @@ test_that("enable, disable and enabled report and restore the state", {
   expect_false(ggfast_enabled())
   all_on <- c("geom_line", "geom_step", "geom_area", "geom_ribbon", "geom_path", "geom_point",
               "geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex", "geom_bar",
-              "geom_count", "geom_density", "geom_density_2d", "geom_density_2d_filled")
+              "geom_count", "geom_density", "geom_density_2d", "geom_density_2d_filled",
+              "geom_segment", "geom_spoke", "geom_rug", "geom_rect", "geom_tile", "geom_col")
   expect_message(on <- ggfast_enable(), paste0(
     "ggfast is on for: geom_line\\(\\), geom_step\\(\\), geom_area\\(\\), geom_ribbon\\(\\), ",
     "geom_path\\(\\) above 100,000 rows, geom_point\\(\\) above 100,000 rows, ",
     "geom_histogram\\(\\), geom_freqpoly\\(\\), geom_bin_2d\\(\\), geom_hex\\(\\), ",
     "geom_bar\\(\\), geom_count\\(\\) above 100,000 rows, geom_density\\(\\), ",
-    "geom_density_2d\\(\\), geom_density_2d_filled\\(\\) above 100,000 rows\\."))
+    "geom_density_2d\\(\\), geom_density_2d_filled\\(\\) above 100,000 rows, ",
+    "geom_segment\\(\\), geom_spoke\\(\\), geom_rug\\(\\), geom_rect\\(\\), ",
+    "geom_tile\\(\\), geom_col\\(\\) above 100,000 rows\\."))
   on.exit(ggfast_disable())
   expect_identical(on, all_on)
   expect_true(ggfast_enabled())
-  for (k in c("lines", "points", "steps", "areas", "paths", "bins", "density")) {
+  for (k in c("lines", "points", "steps", "areas", "paths", "bins", "density", "marks")) {
     expect_true(ggfast_enabled(k))
   }
   expect_false(identical(ggplot2_state()$methods, before$methods))
@@ -85,7 +88,7 @@ test_that("enabling twice is harmless and updates the settings", {
   ggfast_enable(quiet = TRUE)
   during <- ggplot2_state()
   expect_message(on <- ggfast_enable(lines = FALSE, bins = FALSE, density = FALSE,
-                                                point_rows = 10),
+                                     marks = FALSE, point_rows = 10),
                  "geom_point\\(\\) above 10 rows\\.")
   expect_identical(on, "geom_point")
   expect_identical(ggplot2_state(), during)
@@ -95,16 +98,17 @@ test_that("enabling twice is harmless and updates the settings", {
   expect_identical(ggplot2_state(), before)
   # the line family follows `lines` unless given
   expect_identical(ggfast_enable(lines = FALSE, points = FALSE, paths = TRUE, bins = FALSE,
-                                 density = FALSE, quiet = TRUE), "geom_path")
+                                 density = FALSE, marks = FALSE, quiet = TRUE), "geom_path")
   expect_false(ggfast_enabled("lines"))
   expect_true(ggfast_enabled("paths"))
   expect_message(ggfast_enable(points = FALSE, areas = FALSE, bins = FALSE, density = FALSE,
-                               line_rows = 10),
+                               marks = FALSE, line_rows = 10),
                  "geom_line\\(\\), geom_step\\(\\), geom_path\\(\\) above 10 rows\\.")
   ggfast_disable()
   # all off is the same as disable
   ggfast_enable(quiet = TRUE)
-  expect_identical(ggfast_enable(lines = FALSE, points = FALSE, bins = FALSE, density = FALSE),
+  expect_identical(ggfast_enable(lines = FALSE, points = FALSE, bins = FALSE, density = FALSE,
+                                 marks = FALSE),
                    character())
   expect_false(ggfast_enabled())
   expect_identical(ggplot2_state(), before)
@@ -130,6 +134,8 @@ test_that("arguments are checked", {
   expect_error(ggfast_enable(bin_rows = -1), "number of rows")
   expect_error(ggfast_enable(density = NA), "TRUE or FALSE")
   expect_error(ggfast_enable(density_rows = -1), "number of rows")
+  expect_error(ggfast_enable(marks = NA), "TRUE or FALSE")
+  expect_error(ggfast_enable(mark_rows = -1), "number of rows")
   expect_error(ggfast_enabled("ribbons"))
   expect_false(ggfast_enabled())
 })
@@ -564,7 +570,8 @@ ld_quiet <- function(p) suppressWarnings(suppressMessages(layer_data(p)))
 
 test_that("decision table: binned layers", {
   d <- bins_data()
-  local_enabled(bin_rows = 1e4)
+  # marks off: geom_col() and geom_bar(stat = "identity") are small marks
+  local_enabled(bin_rows = 1e4, marks = FALSE)
   expect_true(swapped(ggplot(d, aes(x)) + geom_histogram(bins = 20)))
   expect_true(swapped(ggplot(d, aes(x, fill = g)) + geom_histogram(bins = 20, position = "dodge")))
   expect_true(swapped(ggplot(d, aes(y = x)) + geom_histogram(bins = 20) + coord_polar()))

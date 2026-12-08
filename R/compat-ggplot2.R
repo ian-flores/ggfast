@@ -124,6 +124,30 @@
 #     orientations) with line_ink_vertices(), the R statement of the rules
 #     the kernel follows; if it fails, lines and steps draw their M4 rows
 #     (one message).
+#  C18 (geom_col_fast(), and stacked bars switched by ggfast_enable())
+#     PositionStack$compute_panel() stacks bar data (xmin / xmax from
+#     GeomBar$setup_data()) per sign through collide(): rows sorted by xmin
+#     and -group (group with reverse), a warning when the x intervals
+#     overlap, pos_stack() per run of one xmin (cumsum() of y with NA as 0,
+#     divided by the run's absolute total for position_fill()), rows back
+#     in their original order. stack_bars_fast() replicates it (collide()
+#     and pos_stack() are internal). Checked once per session by
+#     stack_fast_ok("bars"), which compares the two (and their warnings)
+#     on a probe; if it fails, the stock position is used.
+#  C19 (geom_segment_fast(), geom_spoke_fast(), geom_rug_fast(),
+#     geom_rect_fast(), geom_tile_fast(), geom_col_fast()) The image these
+#     layers draw reproduces the grobs of the stock draw_panel() methods on
+#     a linear coord: GeomRect draws rectGrob(xmin, ymax, width = xmax -
+#     xmin, height = ymax - ymin, just = c("left", "top")) from
+#     coord$transform() with fill fill_alpha(fill, alpha) and border colour
+#     colour; GeomSegment draws segmentsGrob(x, y, xend, yend) after
+#     remove_missing(), colour alpha(colour, alpha), lwd linewidth * .pt;
+#     GeomRug draws for sides b, t, l, r (in that order) segments from the
+#     panel edge (0 or 1 npc) to `length` inside it. A geom's draw_panel()
+#     receives the parameters its formals name (documented). Checked once
+#     per session by compat_marks_ok(), which compares the stock grobs
+#     with what the image layers draw on probe plots; if it fails, the
+#     image layers draw with the stock geoms (one message).
 #  geom_area_fast() also relies on stat_align() leaving a panel with one
 #  group unchanged and aligning several groups at the union of their x
 #  values (documented behaviour); the band-boundary tests in
@@ -642,6 +666,81 @@ compat_line_ink_probe <- function() {
              if (flip) "y" else "x", ")")
       }
     }
+  }
+  TRUE
+}
+
+# --- the image-drawing mark layers (C19) -------------------------------------
+
+compat_marks_ok <- function() {
+  if (!is.null(.ggfast_state$marks_ok)) return(.ggfast_state$marks_ok)
+  # the probe draws the image layers themselves: they may draw meanwhile
+  .ggfast_state$marks_ok <- TRUE
+  ok <- tryCatch(compat_marks_probe(), error = function(e) {
+    .ggfast_state$marks_why <- conditionMessage(e)
+    FALSE
+  })
+  .ggfast_state$marks_ok <- isTRUE(ok)
+  .ggfast_state$marks_ok
+}
+
+# C19: the stock grobs hold the positions, colours and widths the image
+# layers draw.
+compat_marks_probe <- function() {
+  if (!compat_ok()) stop(.ggfast_state$why %||% "ggplot2 contract check failed")
+  near <- function(a, b, what) {
+    if (length(a) != length(b) || !isTRUE(all.equal(as.numeric(a), as.numeric(b),
+                                                     tolerance = 1e-12))) {
+      stop(what, " differ")
+    }
+  }
+  same_col <- function(cols, x, what) {
+    want <- grDevices::col2rgb(cols, alpha = TRUE) / 255
+    want[, is.na(cols)] <- 0
+    got <- matrix(x$pal, 4L)[, rep_len(x$col, length(cols)), drop = FALSE]
+    near(got, want, what)
+  }
+  grob1 <- function(p) {
+    g <- ggplot2::layer_grob(p)[[1]]
+    g
+  }
+  d <- data.frame(x = c(1, 2, 4, NA), y = c(1, 3, 2, 2), x2 = c(1.5, 3, 5, 2),
+                  y2 = c(2, 4, 2.5, 3), g = c("a", "b", "a", "b"))
+  # rects
+  p <- ggplot2::ggplot(d[1:3, ], ggplot2::aes(xmin = x, xmax = x2, ymin = y, ymax = y2, fill = g))
+  s <- grob1(p + ggplot2::geom_rect(alpha = 0.5))
+  f <- grob1(p + geom_rect_fast(alpha = 0.5))$x
+  if (!inherits(s, "rect") || !identical(s$just, c("left", "top"))) stop("geom_rect() grob")
+  near(s$x, f$xmin, "rect xmin"); near(s$y, f$ymax, "rect ymax")
+  near(as.numeric(s$x) + as.numeric(s$width), f$xmax, "rect xmax")
+  near(as.numeric(s$y) - as.numeric(s$height), f$ymin, "rect ymin")
+  same_col(s$gp$fill, f, "rect fills")
+  if (!all(is.na(s$gp$col))) stop("geom_rect() border")
+  # segments (a missing x is removed with the stock warning)
+  p <- ggplot2::ggplot(d, ggplot2::aes(x, y, xend = x2, yend = y2, colour = g))
+  s <- suppressWarnings(grob1(p + ggplot2::geom_segment(alpha = 0.5, linewidth = 2)))
+  f <- suppressWarnings(grob1(p + geom_segment_fast(alpha = 0.5, linewidth = 2)))$x
+  if (!inherits(s, "segments")) stop("geom_segment() grob")
+  near(s$x0, f$x0, "segment x"); near(s$y0, f$y0, "segment y")
+  near(s$x1, f$x1, "segment xend"); near(s$y1, f$y1, "segment yend")
+  same_col(s$gp$col, f, "segment colours")
+  near(s$gp$lwd, rep_len(f$lwd, length(s$gp$lwd)), "segment widths")
+  # rugs: sides in GeomRug's order, from the panel edge to `length`
+  len <- grid::unit(2, "mm")
+  p <- ggplot2::ggplot(d[1:3, ], ggplot2::aes(x, y))
+  s <- grob1(p + ggplot2::geom_rug(sides = "trbl", length = len))
+  f <- grob1(p + geom_rug_fast(sides = "trbl", length = len))$x
+  ch <- unclass(s$children)
+  if (length(ch) != 4L) stop("geom_rug() sides")
+  near(ch[[1]]$x0, f$x, "rug x"); near(ch[[2]]$x0, f$x, "rug x")
+  near(ch[[3]]$y0, f$y, "rug y"); near(ch[[4]]$y0, f$y, "rug y")
+  edge <- function(u) as.character(u)
+  if (!identical(edge(ch[[1]]$y0), "0npc") || !identical(edge(ch[[2]]$y0), "1npc") ||
+      !identical(edge(ch[[3]]$x0), "0npc") || !identical(edge(ch[[4]]$x0), "1npc") ||
+      !identical(edge(ch[[1]]$y1), edge(len)) || !identical(edge(ch[[3]]$x1), edge(len)) ||
+      !identical(edge(ch[[2]]$y1), edge(grid::unit(1, "npc") - len)) ||
+      !identical(edge(ch[[4]]$x1), edge(grid::unit(1, "npc") - len))) {
+    stop("geom_rug() lengths")
   }
   TRUE
 }

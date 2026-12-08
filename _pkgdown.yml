@@ -69,6 +69,13 @@ reference:
   - geom_hex_fast
   - geom_bar_fast
   - geom_count_fast
+- title: Segments, rugs, rects, tiles and bars
+  desc: >
+    Drop-ins that keep ggplot2's build and draw each panel as one image,
+    every mark as ragg draws it.
+  contents:
+  - geom_segment_fast
+  - geom_rect_fast
 - title: Densities
   desc: >
     Drop-ins that give the layer data of the ggplot2 layers up to rounding,

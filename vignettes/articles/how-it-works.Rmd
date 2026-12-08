@@ -412,6 +412,42 @@ percent, by up to 255 levels, for the M4 rows. It strokes every row, so
 it is slower than the M4 rows (0.96 s against 0.26 s for a line of 10
 million rows) but still about 15 times faster than `geom_line()`.
 
+## Segments, rugs, rects, tiles and bars as images
+
+For these marks the cost at millions of rows is drawing: ggplot2 hands
+the device one segment or rect per row. `geom_segment_fast()`,
+`geom_spoke_fast()`, `geom_rug_fast()`, `geom_rect_fast()`,
+`geom_tile_fast()` and `geom_col_fast()` keep ggplot2's whole build
+(stat, position, scales, legend) and replace only the geom's drawing: the
+panel gets one image, drawn in Rust when the panel's place on the device
+is known.
+
+A rect without a border is what ragg rounds to whole pixels before
+filling it (its `snap_rect` option, on by default), so each rect covers
+whole pixels except where the panel edge cuts it; the image does the same
+rounding and clipping, with AGG's rounding of the partly covered edge
+pixels. A segment or rug stroke is stroked like the dense paths above
+(the same outline code), one stroke at a time, composited in data order.
+A rug of one colour groups the strokes that have the same outline in
+AGG's subpixel grid and composites each outline as often as it occurs.
+
+**Measured** (2026-12-08, ragg, 1e6 and 1e7 rows): tiles, stacked bars
+and opaque random rects gave identical PNGs. Strokes differ where they
+overlap, because ragg composites each stroke in 8 bits and the image in
+floating point: segments of one colour at most 2 levels of 255, three
+colours with `alpha = 0.5` at most 8 levels; a dense rug up to 21 levels
+in 0.09 percent of the pixels, where many partly covered strokes pile up
+(ragg's 8-bit compositing stops short of the full colour there).
+`geom_col_fast()` stacks with a vectorised copy of `position_stack()`,
+checked against it once per session (C18 in `R/compat-ggplot2.R`); the
+grobs the stock geoms make are checked against what the images draw in
+the same way (C19).
+
+Not drawn as images, with a message: arrows, dashed lines, rect borders,
+pattern fills, `outside = TRUE` rugs, non-linear coords and
+`clip = "off"`. `geom_raster()` has no fast layer: it is already one
+image, and most of its time is ggplot2's build.
+
 ## Legends and scales stay ggplot2's
 
 The scales and legends are ggplot2's own. The only scale a layer adds is

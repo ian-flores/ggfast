@@ -83,6 +83,14 @@ over every row run in Rust.
 | `geom_density_fast()` | the same curves (within 1e-9 of the largest value) |
 | `geom_density_2d_fast()`, `geom_density_2d_filled_fast()` | the same contours, from `MASS::kde2d()`'s exact sums |
 
+**Segments, rugs, rects, tiles and bars.** ggplot2 builds the layer as
+usual; each panel is drawn as one image, every mark as ragg draws it.
+
+| layer | gives |
+|---|---|
+| `geom_rect_fast()`, `geom_tile_fast()`, `geom_col_fast()` | the same pixels for opaque fills; stacked bars stacked without one R call per x |
+| `geom_segment_fast()`, `geom_spoke_fast()`, `geom_rug_fast()` | the same strokes; overlapping strokes within a few levels |
+
 ## How much faster
 
 Seconds to draw 10 million rows to a 1600 x 1000 PNG on a laptop:
@@ -119,6 +127,10 @@ measured.
   non-integer weights can differ in the last digits.
 * **Densities.** Nothing visible changes; the values differ from
   ggplot2's by rounding only (about 1e-14 of the largest value).
+* **Segments, rugs, rects, tiles, bars.** On ragg, opaque rects, tiles
+  and bars give the same PNG. Where strokes or translucent rects overlap,
+  the image composites in floating point and ragg in 8 bits, so those
+  pixels differ by a few levels (up to 21 in the densest rug measured).
 
 What a layer cannot draw this way, such as a mapped `shape`, it leaves to
 ggplot2, with a message. [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html)

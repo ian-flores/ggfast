@@ -353,3 +353,18 @@ test_that("density layers: stock layers when the probe fails", {
   })
   ggfast:::compat_reset()
 })
+
+# ---- canaries C18 / C19: the small-mark layers ------------------------------
+
+test_that("canary C18: position_stack() stacks bars as stack_bars_fast() does", {
+  ggfast:::compat_reset()
+  canary(ggfast:::stack_fast_ok("bars"), "C18 (position_stack() for bars; see R/stack_fast.R)")
+  ggfast:::compat_reset()
+})
+
+test_that("canary C19: the stock rect, segment and rug grobs are what the images draw", {
+  ggfast:::compat_reset()
+  canary(ggfast:::compat_marks_ok(), paste0("C19 (", ggfast:::.ggfast_state$marks_why %||% "",
+                                            "; see compat_marks_probe())"))
+  ggfast:::compat_reset()
+})
