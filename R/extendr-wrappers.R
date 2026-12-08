@@ -146,6 +146,11 @@ stack_extrema_raw <- function(x, y, panel, n_panels, sgroup, n_sgroups, lo, hi, 
 #' @noRd
 path_reduce_raw <- function(x, y, group, n_groups, windows, nx, ny) .Call(wrap__path_reduce_raw, x, y, group, n_groups, windows, nx, ny)
 
+#' geom_path_fast() raster mode: path_ink_core() packed as nativeRaster
+#' ints (straight RGBA, 0 = transparent).
+#' @noRd
+path_ink_raw <- function(x, y, group, order, rgba, hw, cap, map, w, h, origin, parallel) .Call(wrap__path_ink_raw, x, y, group, order, rgba, hw, cap, map, w, h, origin, parallel)
+
 #' Grouping for the stand-in reduction of the binned layers. Rows are in
 #' cells 1..n_cells (`cell` empty: all in cell 1). Returns
 #' list(standin, perm, ranges):

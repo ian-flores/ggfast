@@ -20,6 +20,11 @@ test_that("canary C12: the scale list seen in setup_layer() is trained and maps 
   canary(ggfast:::compat_draw_ok(), paste("C12:", ggfast:::.ggfast_state$draw_why %||% ""))
 })
 
+test_that("canary C13: an aesthetic added in setup_layer() reaches draw_panel(); coord$clip", {
+  ggfast:::compat_reset()
+  canary(ggfast:::compat_path_ink_ok(), paste("C13:", ggfast:::.ggfast_state$path_ink_why %||% ""))
+})
+
 test_that("C12 failing: continuous colour and set alpha draw with geom_point()", {
   ggfast:::compat_reset()
   on.exit(ggfast:::compat_reset())

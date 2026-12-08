@@ -23,7 +23,7 @@ what is left. Each layer is used like the one it replaces:
 | `geom_step()` | `geom_step_fast()` | the same rows, drawn as steps |
 | `geom_ribbon()` | `geom_ribbon_fast()` | per x bucket: first, last and the extremes of `ymin` and `ymax` |
 | `geom_area()` | `geom_area_fast()` | one area like a ribbon; stacks whose groups share their x values |
-| `geom_path()` | `geom_path_fast()` | rows in data order; the drawn path stays within 0.35 px of the full one |
+| `geom_path()` | `geom_path_fast()` | rows in data order; the drawn path stays within 0.35 px of the full one; a dense path (e.g. a random walk) is drawn as an image, as ragg draws it |
 | `geom_point()` | `geom_point_fast()` | a count per pixel; with a numeric colour, the mean per pixel; with size or alpha set, the points themselves drawn per pixel |
 | `geom_histogram()` | `geom_histogram_fast()` | the same bars: bins as ggplot2 computes them, counted in Rust |
 | `geom_bin_2d()` | `geom_bin_2d_fast()` | the same tiles, counted in Rust |
@@ -113,7 +113,8 @@ from ggplot2 only in anti-aliased edge pixels (each help page gives the
 measured difference). A stacked area is reduced only when every group has
 the same x values; otherwise it is drawn in full, with a message.
 `geom_path_fast()` drops rows that stay within a quarter pixel of the
-last row it kept.
+last row it kept; when that would keep most rows, as on a random walk, it
+draws the whole path into an image the way ragg draws it.
 
 **Scatter plots.** `geom_point_fast()` draws one image per panel, and
 what it shows depends on the call. By default it counts the points in

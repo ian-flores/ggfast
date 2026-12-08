@@ -23,6 +23,7 @@ big     <- do.call(rbind, lapply(1:3, function(i)
     cbind(run = i, res(sprintf("bench_1e8_rep%d.csv", i)))))
 colmode <- res("char_colour_20261207-141153_summary.csv")
 family  <- res("line_family_20261207-165554.csv")
+pathd   <- res("path_dense_20261207-235944.csv")
 binned  <- res("bins_20261207-181216.csv")
 scatter <- res("scatter_features_20261207-194631.csv")
 
@@ -158,8 +159,7 @@ little noise on every row; the walk is a random walk in two dimensions.
 
 ```{r family-table}
 fam_lab <- c(step = "step", ribbon = "ribbon", area = "area",
-             area_stack = "stacked area (4 groups)", path_spiral = "path, spiral",
-             path_walk = "path, 2D random walk")
+             area_stack = "stacked area (4 groups)", path_spiral = "path, spiral")
 fam_row <- function(cl, n) {
     f <- family[family$cell == cl & family$n == n, ]
     st <- f$median_s[f$layer == "stock"]; fa <- f$median_s[f$layer == "fast"]
@@ -184,10 +184,50 @@ million rows was not drawn with `geom_area()` (it would take over ten
 minutes). `geom_area_fast()` replaces that step with a vectorised
 equivalent after reducing the stack.
 
-The 2D random walk shows where `geom_path_fast()` gains little: at a
-million rows its steps are about a pixel long, so 85 percent of the rows
-are needed to stay within 0.35 px of the full path. At 10 million rows the
-steps are shorter and 45 percent are kept.
+### Dense paths
+
+A random walk in two dimensions is where reducing rows gains little: at
+a million rows its steps are about a pixel long, so 85 percent of the
+rows are needed to stay within 0.35 px of the full path, and 45 percent
+at 10 million rows. `geom_path_fast()` draws such a path as an image
+instead (see the help page). The table compares it with `geom_path()`
+and with the reduced rows alone (`raster = FALSE`) on the same data as
+above; the smooth spiral stays with the reduced rows. "Max difference" is
+the largest difference from the `geom_path()` PNG over all pixels and
+channels (0 to 255), at the sizes where `geom_path()` was run here.
+
+```{r path-dense-table}
+pd_lab <- c(path_walk = "2D random walk", path_spiral = "spiral")
+pd_row <- function(cl, n) {
+    f <- pathd[pathd$cell == cl & pathd$n == n, ]
+    st <- f$median_s[f$layer == "stock"]
+    st_note <- ""
+    if (!length(st)) {
+        # geom_path() at this size: the line-family run (same data)
+        st <- family$median_s[family$cell == cl & family$n == n & family$layer == "stock"]
+        st_note <- " *"
+    }
+    fa <- f[f$layer == "fast", ]; fr <- f[f$layer == "fast_rows", ]
+    data.frame(path = pd_lab[[cl]], rows = fmt_n(n),
+               ggplot2 = paste0(fmt_s(st), st_note),
+               `raster = FALSE` = fmt_s(fr$median_s),
+               ggfast = fmt_s(fa$median_s),
+               `times faster` = fmt_x(st / fa$median_s),
+               drawn = ifelse(fa$mode == "raster", "image", "reduced rows"),
+               `max difference` = ifelse(is.na(fa$max_diff_vs_stock), "",
+                                         format(fa$max_diff_vs_stock)),
+               check.names = FALSE)
+}
+pd_tab <- do.call(rbind, lapply(names(pd_lab), function(cl)
+    do.call(rbind, lapply(sort(unique(pathd$n)), function(n) pd_row(cl, n)))))
+knitr::kable(pd_tab, align = c("l", "l", "r", "r", "r", "r", "l", "r"), row.names = FALSE)
+```
+
+\* `geom_path()` at 10 million rows was not run again: one render from the
+line-family run above, on the same data. The machine was loaded (load
+average 4 to 11 during the run, recorded in the results file). The
+image matches `geom_path()` except for pixels covered exactly half by
+black ink, which differ by one level in red.
 
 ## Histograms, 2D bins and hexagons
 
