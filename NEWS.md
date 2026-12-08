@@ -102,8 +102,18 @@
   device when the plot is drawn to a ragg device, so legend and axis text use
   the device's own fonts. Previously it always used `pdf(NULL)` (Helvetica
   metrics), and on Linux systems whose sans font is DejaVu Sans a long legend
-  label left the panel about 2 percent narrower than the bin grid. Other
-  devices still use `pdf(NULL)`.
+  label left the panel about 2 percent narrower than the bin grid.
+* `geom_point_fast(bins = "panel")` count images now have one cell per
+  device pixel exactly, aligned with the pixels, so they are drawn without
+  scaling (before, the grid was 0.1 to 1.6 percent off the panel's pixel
+  size, more with long legend labels off ragg, and the image was
+  stretched). The panel is measured on an off-screen device of the same
+  kind as the real one (cairo and Quartz devices too, not only ragg), the
+  count legend is measured again when its labels change, and when the
+  panel is drawn at other pixels than measured (a resized device, text
+  laid out differently) its rows are binned again for the drawn pixels.
+  The legend then stays the one from the build. Costs one more proxy
+  layout (about 50 ms) when the legend's labels change.
 * Windows: link `synchronization` and `dbghelp`, which the Rust standard
   library needs in recent rustc releases (installation with rustc 1.100.1
   failed with undefined references to `WaitOnAddress` and

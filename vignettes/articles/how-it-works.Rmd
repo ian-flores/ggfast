@@ -239,16 +239,29 @@ be, after the axes, legends, titles and facet strips take their share of
 the device. By default (`bins = "panel"`) it lays out a tiny copy of the
 plot on an off-screen device of the same size: the same theme, scales,
 facets and legend, with large layers replaced by a sample of their rows.
-It then reads each panel's size in pixels. This costs about 50
-milliseconds per plot, plus about 35 for each extra panel.
+It then reads where each panel's edges fall on the device and bins over
+the pixels the panel touches, the partly covered ones at its edges
+included, so each cell is one device pixel. This costs about 50
+milliseconds per layout, plus about 35 for each extra panel.
 
-When the plot is drawn to a ragg device, the copy is laid out on an
-in-memory ragg device too, so text is measured with the same fonts. On
-other devices it is laid out with `pdf(NULL)`, whose font metrics are
-Helvetica's. If the real device's font is wider or narrower, for example
-DejaVu Sans on many Linux systems, a long legend label can leave the
-panel up to about 2 percent smaller than the grid. The image is then
-scaled slightly to fit.
+The copy is laid out on a device of the same kind, so text is measured
+with the same fonts: an in-memory ragg device for ragg, the same cairo
+device writing to no file for png, svg and cairo_pdf on cairo, an
+off-screen Quartz device for Quartz, and `pdf(NULL)` for anything else.
+The count legend depends on the counts, and its width on the labels of
+their range, so when the counts at the measured size would change the
+legend's labels the copy is laid out again (at most three times). The
+size can alternate between two values (counts 1 to 10 give labels up to
+10.0 and a narrower panel, where the largest count is 9, whose labels
+make the panel wider again); the layer then keeps the size whose counts
+lie within its legend and trains the legend on that legend's whole range.
+
+When the panel is drawn, the layer reads its pixels again. If they are
+not the ones measured, because the plot is drawn at another size or the
+device laid out text differently than the copy, it bins the panel's rows
+again for the drawn pixels. The image is not scaled; the legend is the one
+from the build, and cells with more points than its maximum get the
+maximum's colour.
 
 `bins = "estimate"` skips the measurement and uses about 90 percent of
 the device size divided by the facet layout. `bins = c(w, h)` sets the

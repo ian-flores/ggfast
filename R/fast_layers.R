@@ -349,8 +349,45 @@ makeContent.ggfast_probe <- function(x) {
   ll <- grid::deviceLoc(grid::unit(0, "npc"), grid::unit(0, "npc"), valueOnly = TRUE)
   ur <- grid::deviceLoc(grid::unit(1, "npc"), grid::unit(1, "npc"), valueOnly = TRUE)
   x$rec$geo[[as.character(x$panel)]] <- list(
-    w_in = ur$x - ll$x, h_in = ur$y - ll$y, xr = x$xr, yr = x$yr)
+    w_in = ur$x - ll$x, h_in = ur$y - ll$y, xr = x$xr, yr = x$yr,
+    ll = c(ll$x, ll$y), ur = c(ur$x, ur$y))
   x
+}
+
+# Edges of a box given by its corners in device inches (ll, ur: x, y) in
+# device pixels: left, right, top, bottom, from the top left of the device
+# (default: the current device's size and resolution).
+panel_device_box <- function(ll, ur, px = grDevices::dev.size("px"),
+                             dpi = px / grDevices::dev.size("in")) {
+  c(ll[1] * dpi[1], ur[1] * dpi[1], px[2] - ur[2] * dpi[2], px[2] - ll[2] * dpi[2])
+}
+
+# The grid whose cells are the device pixels a panel touches: `box` is the
+# panel in device pixels (panel_device_box()), xr / yr its range in
+# transformed data units. Partly covered edge pixels are included. Returns
+# list(box, px0, py0, w, h, window) with window = the data range the w x h
+# cells span (xmin, xmax, ymin, ymax), or NULL for an empty panel.
+panel_pixel_grid <- function(box, xr, yr) {
+  if (length(box) != 4L || !all(is.finite(c(box, xr, yr)))) return(NULL)
+  L <- box[1]; R <- box[2]; Tp <- box[3]; B <- box[4]
+  if (R <= L || B <= Tp || xr[2] <= xr[1] || yr[2] <= yr[1]) return(NULL)
+  # edges within 1e-6 px of a pixel boundary are on it (rounding noise)
+  px0 <- floor(L + 1e-6); py0 <- floor(Tp + 1e-6)
+  w <- as.integer(ceiling(R - 1e-6) - px0); h <- as.integer(ceiling(B - 1e-6) - py0)
+  if (w < 1L || h < 1L) return(NULL)
+  fx <- function(u) xr[1] + (u - L) / (R - L) * (xr[2] - xr[1])
+  fy <- function(v) yr[1] + (B - v) / (B - Tp) * (yr[2] - yr[1])
+  list(box = box, px0 = px0, py0 = py0, w = w, h = h,
+       window = c(fx(px0), fx(px0 + w), fy(py0 + h), fy(py0)))
+}
+
+# Same cells: same pixels and the same data window to 1e-6 of a pixel.
+same_pixel_grid <- function(a, b) {
+  if (is.null(a) || is.null(b)) return(FALSE)
+  if (a$px0 != b$px0 || a$py0 != b$py0 || a$w != b$w || a$h != b$h) return(FALSE)
+  tol <- 1e-6 * c(rep((a$window[2] - a$window[1]) / a$w, 2),
+                  rep((a$window[4] - a$window[3]) / a$h, 2))
+  all(abs(a$window - b$window) <= tol)
 }
 
 # Rows a layer would evaluate, without touching its data: NA if unknown
@@ -370,35 +407,82 @@ layer_with_data <- function(layer, data) {
 }
 
 # Opens the off-screen device the proxy is laid out on. Text metrics decide
-# legend and axis widths, hence panel size, so the proxy should measure text
-# the way the real device will: a ragg device (name "agg_*") gets an
-# in-memory ragg device of the same pixel size and resolution, which resolves
-# fonts through systemfonts exactly as the real one does. Any other device
-# gets pdf(NULL), whose built-in Helvetica metrics can differ from the real
-# device's font (e.g. DejaVu Sans as "sans" on Linux) by a few pixels of
-# panel width.
+# legend and axis widths, hence panel size, so the proxy measures text with
+# a device of the same kind as the real one, of the same size and
+# resolution, writing to no file: a ragg device (name "agg_*") gets an
+# in-memory ragg device; cairo devices (png, jpeg, tiff, bmp, svg,
+# cairo_pdf, cairo_ps, X11 cairo) a cairo device of the same kind writing
+# to nullfile(); Quartz devices an off-screen Quartz PDF device (the same
+# text metrics as Quartz bitmaps) writing to nullfile(); everything else, or when that device cannot be opened,
+# pdf(NULL), whose Helvetica metrics can differ from the real device's font.
+# Font families given to the real device when it was opened cannot be read
+# back, so the proxy uses the device default.
 open_proxy_device <- function(dev_name, size_px, res, size_in) {
-  if (is.character(dev_name) && startsWith(dev_name, "agg_") &&
-      requireNamespace("ragg", quietly = TRUE)) {
-    ok <- tryCatch({
-      ragg::agg_capture(width = size_px[1], height = size_px[2], units = "px",
-                        res = res)
+  try_open <- function(expr) {
+    tryCatch({
+      expr
       TRUE
     }, error = function(e) FALSE)
-    if (ok) return(invisible("agg_capture"))
+  }
+  if (!is.character(dev_name)) dev_name <- ""
+  if (startsWith(dev_name, "agg_") && requireNamespace("ragg", quietly = TRUE) &&
+      try_open(ragg::agg_capture(width = size_px[1], height = size_px[2], units = "px",
+                                 res = res))) {
+    return(invisible("agg_capture"))
+  }
+  # cairo and Quartz vector devices truncate their size to whole points:
+  # nudge up so a size of exactly n points stays n points
+  size_pt <- size_in * (1 + 1e-9)
+  windows <- .Platform$OS.type == "windows"
+  if (!windows && isTRUE(capabilities("cairo"))) {
+    if (dev_name %in% c("png", "jpeg", "tiff", "bmp", "X11cairo") &&
+        try_open(grDevices::png(nullfile(), width = size_px[1], height = size_px[2],
+                                res = round(res), type = "cairo"))) {
+      return(invisible("png"))
+    }
+    if (dev_name == "svg" &&
+        try_open(grDevices::svg(nullfile(), width = size_pt[1], height = size_pt[2]))) {
+      return(invisible("svg"))
+    }
+    if (dev_name %in% c("cairo_pdf", "cairo_ps") &&
+        try_open(grDevices::cairo_pdf(nullfile(), width = size_pt[1], height = size_pt[2]))) {
+      return(invisible("cairo_pdf"))
+    }
+  }
+  if (dev_name %in% c("quartz", "quartz_off_screen") && isTRUE(capabilities("aqua")) &&
+      try_open(grDevices::quartz(type = "pdf", file = nullfile(), width = size_pt[1],
+                                 height = size_pt[2]))) {
+    return(invisible("quartz_off_screen"))
   }
   grDevices::pdf(NULL, width = size_in[1], height = size_in[2])
   invisible("pdf")
 }
 
+# A grob tree reduced to the probes it contains (a null grob if none).
+keep_probes <- function(g) {
+  if (inherits(g, "ggfast_probe")) return(g)
+  if (!inherits(g, "gTree") || !length(g$children)) return(grid::nullGrob())
+  kids <- lapply(g$children, keep_probes)
+  kids <- kids[!vapply(kids, inherits, TRUE, "null")]
+  if (!length(kids)) return(grid::nullGrob())
+  grid::setChildren(g, do.call(grid::gList, kids))
+}
+
 proxy_other_max_rows <- 1e5
 proxy_sample_rows <- 1e4
 
-measure_panels <- function(plot, tiny, show.legend, colour_mode = FALSE, self = NULL) {
+# panel_rows: when the layer's data is the plot data, one row of it per
+# facet panel; a big plot data frame is then replaced by those rows in the
+# proxy (it only decides the facet panels there: layers inheriting it get
+# their sample below), so the facet variables are not evaluated on every row
+# at each layout.
+measure_panels <- function(plot, tiny, show.legend, colour_mode = FALSE, self = NULL,
+                           panel_rows = NULL) {
   if (grDevices::dev.cur() <= 1L) return(NULL)
   if (isTRUE(.ggfast_state$measuring)) return(NULL)  # nested fast layer
   size_in <- grDevices::dev.size("in")
-  dpi <- grDevices::dev.size("px") / size_in
+  px <- grDevices::dev.size("px")
+  dpi <- px / size_in
   rec <- new.env(); rec$geo <- list()
   # other layers can change panel size (legends, axis label widths). Small
   # ones are included as they are; big ones with an evenly spaced row sample
@@ -445,6 +529,10 @@ measure_panels <- function(plot, tiny, show.legend, colour_mode = FALSE, self = 
     check.aes = FALSE, params = list(rec = rec))
   proxy <- plot
   proxy@layers <- c(others, list(probe))
+  if (!is.null(panel_rows) && is.data.frame(plot@data) &&
+      nrow(plot@data) > proxy_other_max_rows) {
+    proxy@data <- plot@data[panel_rows, , drop = FALSE]
+  }
   prev <- grDevices::dev.cur()
   .ggfast_state$measuring <- TRUE
   open_proxy_device(names(prev), grDevices::dev.size("px"), dpi[1], size_in)
@@ -453,23 +541,39 @@ measure_panels <- function(plot, tiny, show.legend, colour_mode = FALSE, self = 
     grDevices::dev.off(); grDevices::dev.set(prev)
   }, add = TRUE)
   grid::grid.newpage()
-  grid::grid.draw(ggplot2::ggplotGrob(proxy))
+  # only the probes are drawn: a gtable keeps its widths and heights as
+  # units of its own, so the other grobs are not needed to place the panels
+  gt <- ggplot2::ggplotGrob(proxy)
+  gt$grobs <- lapply(gt$grobs, keep_probes)
+  grid::grid.draw(gt)
   lapply(rec$geo, function(g) {
-    g$w_px <- g$w_in * dpi[1]; g$h_px <- g$h_in * dpi[2]; g
+    g$w_px <- g$w_in * dpi[1]; g$h_px <- g$h_in * dpi[2]
+    g$box <- panel_device_box(g$ll, g$ur, px, dpi)
+    g
   })
+}
+
+# Smallest and largest positive count of a count vector (none: NULL).
+range2d_positive <- function(cg) {
+  if (!length(cg)) return(NULL)
+  m <- max(cg)
+  if (m <= 0L) return(NULL)
+  c(min(cg[cg > 0L]), m)
 }
 
 # Tiny layer data: per panel one row per distinct count (fill scale trains on
 # counts) plus the rows holding the x / y extremes (position scales train on
 # the data range). Carries the original columns of a representative row so
 # facet expressions evaluate; label attributes keep the user's titles.
-tiny_frame <- function(data, r, win, pc, G, x_raw, y_raw, m) {
+tiny_frame <- function(data, r, win, pc, G, x_raw, y_raw, m, extra = NULL) {
   rows <- vector("list", G)
   for (g in seq_len(G)) {
     if (r[5, g] == 0 || any(!is.finite(win[, g])) || is.null(pc[[g]])) next
     cg <- pc[[g]]
     u <- sort(unique(cg[cg > 0L]))
     if (!length(u)) next
+    # counts the legend has to cover besides those present (one panel)
+    u <- sort(unique(c(u, extra))); extra <- NULL
     k <- max(2L, length(u))
     sm <- data[rep.int(as.integer(r[5, g]), k), , drop = FALSE]
     ix <- c(r[5, g], r[6, g], rep.int(r[5, g], k - 2L))
@@ -495,13 +599,16 @@ tiny_frame <- function(data, r, win, pc, G, x_raw, y_raw, m) {
 # Colour mode: per panel one row per colour level present (the colour scale
 # trains on the original values), plus the x / y extreme rows.
 tiny_frame_colour <- function(data, r, win, lc, G, L, level_values,
-                              x_raw, y_raw, m, totals = NULL) {
+                              x_raw, y_raw, m, totals = NULL, extra = NULL) {
   rows <- vector("list", G)
   for (g in seq_len(G)) {
     if (r[5, g] == 0 || any(!is.finite(win[, g])) || is.null(lc[[g]])) next
     present <- which(vapply(lc[[g]], function(cv) any(cv > 0L), logical(1)))
     if (!length(present)) next
     u <- if (is.null(totals)) integer() else sort(unique(totals[[g]][totals[[g]] > 0L]))
+    if (length(u)) {
+      u <- sort(unique(c(u, extra))); extra <- NULL
+    }
     k <- max(2L, length(present), length(u))
     lv <- c(present, rep.int(present[1], k - length(present)))
     sm <- data[rep.int(as.integer(r[5, g]), k), , drop = FALSE]
@@ -693,10 +800,10 @@ point_fast_reduce <- function(self, data, plot, store, quiet = FALSE) {
     compat_add_scale(plot, ggplot2::scale_alpha_continuous(
       name = "count", transform = "log10", range = c(0.3, 1)))
   }
-  tiny <- function(cnt) {
+  tiny <- function(cnt, extra = NULL) {
     if (colour_mode) tiny_frame_colour(data, r, win, cnt$lc, G, L, level_values, x_raw, y_raw, m,
-                                       totals = cnt$pc)
-    else tiny_frame(data, r, win, cnt$pc, G, x_raw, y_raw, m)
+                                       totals = cnt$pc, extra = extra)
+    else tiny_frame(data, r, win, cnt$pc, G, x_raw, y_raw, m, extra = extra)
   }
   bins <- self$bins
   if (is.null(bins)) bins <- "panel"
@@ -707,36 +814,143 @@ point_fast_reduce <- function(self, data, plot, store, quiet = FALSE) {
     bins <- pmax(1L, as.integer(round(default_px() * 0.9 / rev(facet_dims(fq, fac, n)))))
   }
   ws <- rep(as.integer(bins[1]), G); hs <- rep(as.integer(bins[2]), G)
-  cnt <- bin(win, ws, hs)
-  if (panel_mode) {
-    tf <- tiny(cnt)
-    geo <- if (nrow(tf)) measure_panels(plot, tf, self$show.legend, colour_mode, self) else NULL
-    if (length(geo)) {
-      # bin each panel over its full expanded range at its own pixel size, so
-      # the raster maps 1:1 onto that panel
-      for (key in names(geo)) {
-        gi <- as.integer(key)
-        win[, gi] <- c(geo[[key]]$xr, geo[[key]]$yr)
-        ws[gi] <- max(1L, as.integer(round(geo[[key]]$w_px)))
-        hs[gi] <- max(1L, as.integer(round(geo[[key]]$h_px)))
-      }
-      cnt <- bin(win, ws, hs)
+  # panel mode on a linear, unflipped coord: the grid is the device pixels
+  # each panel touches (panel_pixel_grid()), measured on the proxy here and again
+  # when the panel is drawn (makeContent.ggfast_fast_raster()), which
+  # re-bins if the two differ
+  exact <- panel_mode && compat_coord_is_linear(plot) && !compat_coord_is_flipped(plot)
+  grids <- vector("list", G)
+  extra <- NULL
+  # first grids: those of this layer's last build on a device of the same
+  # kind and size if there was one (then one proxy layout usually confirms
+  # them), else the estimate
+  dev_key <- if (exact && grDevices::dev.cur() > 1L) {
+    list(names(grDevices::dev.cur()), grDevices::dev.size("px"), grDevices::dev.size("in"))
+  }
+  cache <- store$grid_cache
+  if (!is.null(dev_key) && identical(cache$key, dev_key) && length(cache$grids) == G) {
+    grids <- cache$grids
+    for (gi in seq_len(G)) if (!is.null(grids[[gi]])) {
+      win[, gi] <- grids[[gi]]$window; ws[gi] <- grids[[gi]]$w; hs[gi] <- grids[[gi]]$h
     }
   }
-  out <- tiny(cnt)
+  cnt <- bin(win, ws, hs)
+  if (panel_mode) {
+    apply_geo <- function(geo) {
+      changed <- FALSE
+      for (key in names(geo)) {
+        gi <- as.integer(key)
+        gr <- if (exact) panel_pixel_grid(geo[[key]]$box, geo[[key]]$xr, geo[[key]]$yr)
+        if (!is.null(gr)) {
+          changed <- changed || !same_pixel_grid(gr, grids[[gi]])
+          grids[[gi]] <<- gr
+          win[, gi] <<- gr$window; ws[gi] <<- gr$w; hs[gi] <<- gr$h
+        } else {
+          # bin over the panel's full expanded range at its pixel size
+          win[, gi] <<- c(geo[[key]]$xr, geo[[key]]$yr)
+          ws[gi] <<- max(1L, as.integer(round(geo[[key]]$w_px)))
+          hs[gi] <<- max(1L, as.integer(round(geo[[key]]$h_px)))
+          changed <- TRUE
+        }
+      }
+      changed
+    }
+    count_range <- function(cnt) {
+      v <- unlist(lapply(cnt$pc, function(cg) range2d_positive(cg)))
+      if (length(v)) range(v) else c(NA, NA)
+    }
+    tf <- tiny(cnt)
+    # one plot data row per facet panel, when the layer's data is the plot data
+    # (the row of each panel's smallest x; a panel without finite x: its
+    # first row)
+    panel_rows <- if (inherits(self$data, "waiver") && is.data.frame(plot@data) &&
+                      nrow(plot@data) == n) {
+      pr <- as.integer(r[5, ])
+      miss <- which(pr == 0L)
+      if (length(miss)) pr[miss] <- if (length(pid$id)) match(miss, pid$id) else 1L
+      pr[!is.na(pr)]
+    }
+    measure <- function(tf) {
+      measure_panels(plot, tf, self$show.legend, colour_mode, self, panel_rows)
+    }
+    geo <- if (nrow(tf)) measure(tf) else NULL
+    extra <- NULL
+    if (length(geo)) {
+      used <- count_range(cnt)
+      if (apply_geo(geo)) cnt <- bin(win, ws, hs)
+      if (exact) {
+        # The proxy's count legend was trained on the counts of the previous
+        # grid. The legend depends on their range, the panel size on the
+        # legend's labels. Measure again while the range changes (at most
+        # twice more), keeping each step: legend range -> grids -> counts.
+        steps <- list(list(range = used, grids = grids, cnt = cnt))
+        sc <- compat_get_scale(plot, if (colour_mode) "alpha" else "fill") %||%
+          ggplot2::scale_fill_continuous()
+        for (i in 1:2) {
+          rc <- count_range(cnt)
+          if (identical(rc, used)) break
+          # same breaks and labels: the same legend, so the same panels
+          txt <- compat_scale_guide_text(sc, rc)
+          if (!is.null(txt) && identical(txt, compat_scale_guide_text(sc, used))) {
+            steps[[length(steps) + 1L]] <- list(range = rc, grids = grids, cnt = cnt)
+            break
+          }
+          used <- rc
+          geo <- measure(tiny(cnt))
+          if (!length(geo)) break
+          if (apply_geo(geo)) cnt <- bin(win, ws, hs)
+          steps[[length(steps) + 1L]] <- list(range = used, grids = grids, cnt = cnt)
+        }
+        # Use the last step whose counts lie within the range its legend
+        # was trained on, with the legend trained on that whole range: then
+        # the legend is the one measured and the panel has those grids. (The
+        # size can alternate between two values, e.g. legend labels 2.5 to
+        # 10.0 for counts 1 to 10 and 2 to 8 for counts 1 to 9.) If there is
+        # none, the last grids are kept and the draw re-bins.
+        for (st_i in rev(steps)) {
+          rc <- count_range(st_i$cnt)
+          if (all(is.finite(c(rc, st_i$range))) && rc[1] >= st_i$range[1] &&
+              rc[2] <= st_i$range[2]) {
+            grids <- st_i$grids; cnt <- st_i$cnt
+            for (gi in seq_len(G)) if (!is.null(grids[[gi]])) {
+              win[, gi] <- grids[[gi]]$window; ws[gi] <- grids[[gi]]$w; hs[gi] <- grids[[gi]]$h
+            }
+            if (!identical(rc, st_i$range)) extra <- as.integer(st_i$range)
+            break
+          }
+        }
+      }
+    }
+  }
+  out <- tiny(cnt, extra)
   panels <- lapply(seq_len(G), function(g) {
     if (r[5, g] == 0 || any(!is.finite(win[, g]))) return(NULL)
     list(counts = if (colour_mode) unlist(cnt$lc[[g]]) else cnt$pc[[g]],
-         window = win[, g], w = ws[g], h = hs[g], levels = if (colour_mode) L)
+         window = win[, g], w = ws[g], h = hs[g], levels = if (colour_mode) L,
+         grid = grids[[g]])
   })
   tot_max <- max(1L, vapply(cnt$pc, function(v) if (length(v)) max(v) else 0L, 0L))
   store$last_draw <- NULL
   # build token: lets several built-but-not-drawn plots share one layer
   store$counter <- (store$counter %||% 0L) + 1L
   token <- store$counter
-  store$builds[[as.character(token)]] <- list(panels = panels, max_total = tot_max,
-                                              blend = self$blend %||% "linear")
+  rec <- list(panels = panels, max_total = tot_max, blend = self$blend %||% "linear")
+  if (exact && compat_draw_ok()) {
+    # what re-binning at draw time needs: the positions, panel ids and
+    # colour codes of the rows, the counts the legend was trained on and
+    # the build's scale list (C12)
+    tots <- c(unlist(lapply(cnt$pc, range2d_positive)), extra)
+    rec$rebin <- list(x = xt, y = yt, pid = pid$id, G = G,
+                      lev = if (colour_mode) lev[c("code", "cmin", "lut", "na_level", "L")],
+                      count_range = if (length(tots)) range(tots) else c(1, 1),
+                      scales = compat_scales_list(plot), parallel = isTRUE(self$parallel))
+  }
+  if (!is.null(dev_key)) store$grid_cache <- list(key = dev_key, grids = grids)
+  store$builds[[as.character(token)]] <- rec
   if (length(store$builds) > 8L) store$builds <- utils::tail(store$builds, 8L)
+  # keep the per-row vectors of the two newest builds only
+  heavy <- names(store$builds)[vapply(store$builds, function(b) !is.null(b$rebin), TRUE)]
+  for (k in utils::head(heavy, -2L)) store$builds[[k]]$rebin <- NULL
   if (nrow(out)) out$.ggfast_token <- token
   self$computed_mapping <- if (colour_mode) {
     ggplot2::aes(x = .ggfast_x, y = .ggfast_y, colour = .ggfast_colour,
@@ -785,16 +999,14 @@ GeomPointFast <- ggplot2::ggproto("GeomPointFast", ggplot2::Geom,
         av[is.na(av)] <- 0  # censored by the scale: hidden, like dropped points
         o <- order(ak); ak <- ak[o]; av <- av[o]
       }
-      px <- blend_native_raw(pan$counts, L, pan$w, pan$h, as.double(rgbm),
-                             identical(st$blend, "linear"), ak, av,
-                             as.double(st$max_total), 0.3)
+      paint <- list(L = L, rgbm = rgbm, ak = ak, av = av, has_alpha = !is.null(data$alpha))
     } else {
-    keep <- !duplicated(data$ggfast_count)
-    keys <- data$ggfast_count[keep]; cols <- data$fill[keep]
-    o <- order(keys)
-    px <- counts_to_native_raw(pan$counts, pan$w, pan$h, as.integer(keys[o]),
-                               colours_to_native(cols[o]))
+      keep <- !duplicated(data$ggfast_count)
+      keys <- data$ggfast_count[keep]; cols <- data$fill[keep]
+      o <- order(keys)
+      paint <- list(keys = as.integer(keys[o]), cols = colours_to_native(cols[o]))
     }
+    px <- fast_raster_paint(st, paint, pan$counts, pan$w, pan$h)
     nr <- structure(px, dim = c(pan$h, pan$w), class = "nativeRaster", channels = 4L)
     win <- pan$window
     corners <- coord$transform(data.frame(x = win[1:2], y = win[3:4]), panel_params)
@@ -804,13 +1016,65 @@ GeomPointFast <- ggplot2::ggproto("GeomPointFast", ggplot2::Geom,
                            just = c("left", "bottom"), interpolate = FALSE,
                            name = "ggfast_point_fast")
     # draw-time probe: records how many device pixels the raster covers, so
-    # the bins-vs-pixels mismatch can be measured (see last_draw_geometry())
+    # the bins-vs-pixels mismatch can be measured (see last_draw_geometry());
+    # in panel mode on a linear coord it also re-bins to the drawn pixels
+    exact <- !is.null(st$rebin) || !is.null(pan$grid)
     grid::gTree(children = grid::gList(rg), store = ggfast_store,
                 panel = data$ggfast_panel[1],
                 npc = c(corners$x, corners$y), cells = c(pan$w, pan$h),
+                exact = if (exact) list(st = st, pan = pan, paint = paint,
+                                        xr = panel_params$x.range, yr = panel_params$y.range),
                 cl = "ggfast_fast_raster", name = "ggfast_point_fast")
   }
 )
+
+# Packed nativeRaster ints for a count grid (count mode) or per-level count
+# grids (colour mode), with the colour tables taken from the layer's mapped
+# rows (`paint`). Counts missing from the tables (re-binned at draw time)
+# are mapped through the build's fill or alpha scale after being limited to
+# the range the legend was trained on.
+fast_raster_paint <- function(st, paint, counts, w, h, rebinned = FALSE) {
+  if (!is.null(paint$L)) {
+    ak <- paint$ak; av <- paint$av
+    if (rebinned && paint$has_alpha) {
+      tot <- Reduce(`+`, lapply(seq_len(paint$L), function(l) counts[(l - 1) * w * h + seq_len(w * h)]))
+      u <- sort(unique(tot[tot > 0L]))
+      nu <- u[!u %in% ak]
+      if (length(nu)) {
+        a <- count_scale_map(st, "alpha", nu)
+        a[is.na(a)] <- 0
+        ak <- c(ak, nu); av <- c(av, as.double(a))
+        o <- order(ak); ak <- ak[o]; av <- av[o]
+      }
+    }
+    return(blend_native_raw(counts, paint$L, w, h, as.double(paint$rgbm),
+                            identical(st$blend, "linear"), ak, av,
+                            as.double(st$max_total), 0.3))
+  }
+  keys <- paint$keys; cols <- paint$cols
+  if (rebinned) {
+    u <- sort(unique(counts[counts > 0L]))
+    nu <- u[!u %in% keys]
+    if (length(nu)) {
+      keys <- c(keys, nu); cols <- c(cols, colours_native(count_scale_map(st, "fill", nu)))
+      o <- order(keys); keys <- keys[o]; cols <- cols[o]
+    }
+  }
+  counts_to_native_raw(counts, w, h, keys, cols)
+}
+
+# Counts through the build's trained scale for `aes`, limited to the count
+# range that scale was trained on (C12).
+count_scale_map <- function(st, aes, u) {
+  rb <- st$rebin
+  sc <- compat_list_scale(rb$scales, aes)
+  u <- pmin(pmax(as.double(u), rb$count_range[1]), rb$count_range[2])
+  tr <- compat_scale_transformation(sc)
+  v <- if (is.null(tr)) u else tr$transform(u)
+  lim <- compat_scale_get_limits(sc)
+  if (is.numeric(lim) && length(lim) == 2L) v <- as.double(compat_scale_oob(sc, v, range = lim))
+  compat_scale_map(sc, v)
+}
 
 #' Scatter layer for big data, drawn as one image per panel
 #'
@@ -850,8 +1114,17 @@ GeomPointFast <- ggplot2::ggproto("GeomPointFast", ggplot2::Geom,
 #'   mappings; legend levels missing from the sample are not seen). Layers
 #'   with function-valued `data` have the function applied to the plot data
 #'   first (as ggplot2 does, so it runs once more per render); if it errors,
-#'   that layer is left out of the measurement. If a skipped or sampled layer changes the panel size, the grid
-#'   is off by that many pixels.
+#'   that layer is left out of the measurement. If a skipped or sampled
+#'   layer changes the panel size, the panel is binned again when drawn.
+#' * Panel mode keeps the positions of the layer's two most recent builds
+#'   for binning again at draw time; an older build that needs it is drawn
+#'   at its measured grid, scaled to the panel.
+#' * Sometimes no panel size is consistent with its own legend: counts at
+#'   one size give legend labels that make the panel the other size, and
+#'   back. The layer then uses the size whose counts lie within the range
+#'   of the legend it was measured with and trains the legend on that whole
+#'   range, so the legend can reach one or two counts above the largest
+#'   count drawn.
 #' * Windows: `coord_cartesian()` limits, else scale limits, else the panel's
 #'   own data range (correct for fixed and free facet scales). Transformed
 #'   position scales are binned in transformed space.
@@ -967,21 +1240,30 @@ GeomPointFast <- ggplot2::ggproto("GeomPointFast", ggplot2::Geom,
 #' @inheritParams ggplot2::geom_point
 #' @param inherit.aes If `FALSE`, the layer does not combine its mapping
 #'   with the plot's default aesthetics (as in ggplot2 layers).
-#' @param bins Grid size per panel. `"panel"` (default) measures the real
-#'   panel size by laying out a tiny proxy of the plot off-screen (same
-#'   theme, scales, coord, facets and legend; other layers included, big
-#'   ones row-sampled) and bins over each panel's full range at one bin per
-#'   device pixel (measured within 0.3 percent of the pixel size; costs ~50 ms
-#'   per render plus ~35 ms per extra facet panel). When drawing to a ragg
-#'   device the proxy uses an in-memory ragg device, so text is measured with
-#'   the same fonts; on other devices it uses `pdf(NULL)` and its Helvetica
-#'   metrics, which can put the panel a few pixels off (up to ~2 percent of
-#'   its width with long legend labels) when the device's sans font is wider
-#'   or narrower, e.g. DejaVu Sans on Linux. `"estimate"` uses about 90 percent of the device size
-#'   divided by the facet layout (no fixed cost; measured 1-10 percent more bins
-#'   than pixels with legends or facets, so some bin columns are dropped when
-#'   the raster is resampled). Or an explicit `c(w, h)`. Without an open
-#'   device `"panel"` behaves like `"estimate"`.
+#' @param bins Grid size per panel. `"panel"` (default): the cells are the
+#'   device pixels each panel touches (partly covered edge pixels included),
+#'   so the image is drawn without scaling. The layer finds them at build
+#'   time by laying out a tiny proxy of the plot off-screen on a device of
+#'   the same kind and size (ragg: in-memory ragg; png, svg, cairo_pdf on
+#'   cairo: the same cairo device writing to no file; Quartz: an off-screen
+#'   Quartz device; otherwise `pdf(NULL)`), with the same theme, scales,
+#'   coord, facets and legend (other layers included, big ones
+#'   row-sampled). The count legend's labels depend on the counts, so it
+#'   measures again when they change (at most three proxy layouts, ~50 ms
+#'   each plus ~35 ms per extra facet panel). When the panel is drawn, its
+#'   pixels are read again; if they differ from the measured ones (the plot
+#'   drawn at another size, or text laid out differently than on the proxy)
+#'   the panel's rows are binned again for the drawn pixels. The legend
+#'   stays the one trained at build time: cells with more points than its
+#'   maximum get the maximum's colour. With `coord_flip()` or a non-linear
+#'   coord the image is binned on a grid of about the panel's size and
+#'   scaled to the panel (with `coord_flip()` measured 7.6 percent off in
+#'   width). `"estimate"` uses about 90 percent of the device size divided
+#'   by the facet layout (no fixed cost; measured 1-10 percent more bins
+#'   than pixels with legends or facets, so some bin columns are dropped
+#'   when the raster is resampled). Or an explicit `c(w, h)`. Without an
+#'   open device `"panel"` bins like `"estimate"` at build time and bins
+#'   again for the device pixels when drawn.
 #' @param blend Colour mode only: how level colours are averaged per cell.
 #'   `"linear"` (default) decodes sRGB to linear light, takes the
 #'   count-weighted mean and re-encodes; `"srgb"` averages the sRGB values
@@ -1104,17 +1386,82 @@ geom_point_fast <- function(mapping = NULL, data = NULL, ..., bins = "panel",
 #' @importFrom grid makeContent
 #' @export
 makeContent.ggfast_fast_raster <- function(x) {
-  if (grDevices::dev.cur() > 1L) {
-    ll <- grid::deviceLoc(grid::unit(x$npc[1], "npc"), grid::unit(x$npc[3], "npc"), valueOnly = TRUE)
-    ur <- grid::deviceLoc(grid::unit(x$npc[2], "npc"), grid::unit(x$npc[4], "npc"), valueOnly = TRUE)
-    dpi <- grDevices::dev.size("px") / grDevices::dev.size("in")
-    if (is.null(x$store$last_draw)) x$store$last_draw <- list()
-    x$store$last_draw[[as.character(x$panel)]] <- data.frame(
-      panel = x$panel,
-      raster_px_w = (ur$x - ll$x) * dpi[1], raster_px_h = (ur$y - ll$y) * dpi[2],
-      cells_w = x$cells[1], cells_h = x$cells[2])
-  }
+  if (grDevices::dev.cur() <= 1L) return(x)
+  if (!is.null(x$exact)) return(fast_raster_exact(x))
+  ll <- grid::deviceLoc(grid::unit(x$npc[1], "npc"), grid::unit(x$npc[3], "npc"), valueOnly = TRUE)
+  ur <- grid::deviceLoc(grid::unit(x$npc[2], "npc"), grid::unit(x$npc[4], "npc"), valueOnly = TRUE)
+  dpi <- grDevices::dev.size("px") / grDevices::dev.size("in")
+  if (is.null(x$store$last_draw)) x$store$last_draw <- list()
+  x$store$last_draw[[as.character(x$panel)]] <- data.frame(
+    panel = x$panel,
+    raster_px_w = (ur$x - ll$x) * dpi[1], raster_px_h = (ur$y - ll$y) * dpi[2],
+    cells_w = x$cells[1], cells_h = x$cells[2], rebinned = FALSE)
   x
+}
+
+# Panel mode on a linear coord: the image's cells are the device pixels the
+# panel touches. If they are the ones measured at build time, the build's
+# counts are drawn; otherwise (another device size, a legend of another
+# width, other font metrics) the panel's rows are binned again for these
+# pixels. If the rows are no longer kept, the build's image is stretched.
+fast_raster_exact <- function(x) {
+  e <- x$exact
+  pan <- e$pan; st <- e$st
+  ll <- grid::deviceLoc(grid::unit(0, "npc"), grid::unit(0, "npc"), valueOnly = TRUE)
+  ur <- grid::deviceLoc(grid::unit(1, "npc"), grid::unit(1, "npc"), valueOnly = TRUE)
+  gr <- panel_pixel_grid(panel_device_box(c(ll$x, ll$y), c(ur$x, ur$y)), e$xr, e$yr)
+  if (is.null(gr)) return(grid::setChildren(x, grid::gList()))
+  rebinned <- !same_pixel_grid(gr, pan$grid)
+  sc_aes <- if (is.null(e$paint$L)) "fill" else if (isTRUE(e$paint$has_alpha)) "alpha"
+  if (rebinned && (is.null(st$rebin) ||
+                   (!is.null(sc_aes) && is.null(compat_list_scale(st$rebin$scales, sc_aes))))) {
+    x$exact <- NULL
+    return(makeContent.ggfast_fast_raster(x))
+  }
+  counts <- if (rebinned) rebin_panel(st$rebin, x$panel, gr) else pan$counts
+  px <- fast_raster_paint(st, e$paint, counts, gr$w, gr$h, rebinned)
+  nr <- structure(px, dim = c(gr$h, gr$w), class = "nativeRaster", channels = 4L)
+  dev_px <- grDevices::dev.size("px")
+  dpi <- dev_px / grDevices::dev.size("in")
+  rg <- grid::rasterGrob(nr,
+    x = grid::unit(gr$px0 / dpi[1] - ll$x, "inches"),
+    y = grid::unit((dev_px[2] - gr$py0 - gr$h) / dpi[2] - ll$y, "inches"),
+    width = grid::unit(gr$w / dpi[1], "inches"), height = grid::unit(gr$h / dpi[2], "inches"),
+    just = c("left", "bottom"), interpolate = FALSE, name = "ggfast_point_fast")
+  store <- x$store
+  if (is.environment(store)) {
+    key <- as.character(x$panel)
+    if (is.null(store$last_draw)) store$last_draw <- list()
+    store$last_draw[[key]] <- data.frame(
+      panel = x$panel, raster_px_w = gr$w, raster_px_h = gr$h,
+      cells_w = gr$w, cells_h = gr$h, rebinned = rebinned)
+    store$last_raster[[key]] <- nr
+    # device pixels the image covers (1-based rows and columns, top left first)
+    store$last_raster_box[[key]] <- c(rows = gr$py0 + c(1, gr$h), cols = gr$px0 + c(1, gr$w))
+  }
+  grid::setChildren(x, grid::gList(rg))
+}
+
+# Counts of one panel's rows on the grid `gr` (bin2d layout; colour mode:
+# the level blocks one after another).
+rebin_panel <- function(rb, g, gr) {
+  G <- rb$G
+  win <- matrix(NaN, 4L, G); win[, g] <- gr$window
+  ws <- rep(1L, G); hs <- rep(1L, G); ws[g] <- gr$w; hs[g] <- gr$h
+  cells <- gr$w * gr$h
+  if (is.null(rb$lev)) {
+    flat <- bin2d_grouped_var_raw(rb$x, rb$y, rb$pid, G, as.double(win), ws, hs, rb$parallel)
+    return(flat[(g - 1L) + seq_len(cells)])
+  }
+  lev <- rb$lev
+  L <- as.integer(lev$L)
+  flat <- bin2d_levels_var_raw(rb$x, rb$y, rb$pid, G, lev$code, lev$cmin, lev$lut,
+                               lev$na_level, L, as.double(win), ws, hs, rb$parallel)
+  # blocks are level-major: (panel 1..G) for level 1, then level 2, ...
+  unlist(lapply(seq_len(L), function(l) {
+    off <- (l - 1L) * (G - 1L + cells) + (g - 1L)
+    flat[off + seq_len(cells)]
+  }))
 }
 
 #' Geometry of the last geom_point_fast() rasters drawn by a layer
@@ -1123,7 +1470,10 @@ makeContent.ggfast_fast_raster <- function(x) {
 #' the number of bins it holds. A ratio of 1 means one bin per pixel.
 #' @param layer A layer returned by [geom_point_fast()] (e.g. `p@layers[[1]]`).
 #' @return A data frame with one row per drawn panel (columns panel,
-#'   raster_px_w, raster_px_h, cells_w, cells_h, ratio_w, ratio_h), or NULL.
+#'   raster_px_w, raster_px_h, cells_w, cells_h, rebinned, ratio_w,
+#'   ratio_h), or NULL. `rebinned` is `TRUE` when a count image was binned
+#'   again at draw time because the panel's pixels differed from those
+#'   measured when the plot was built.
 #' @examples
 #' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
 #'   ggplot2::theme(
@@ -1152,6 +1502,10 @@ last_draw_geometry <- function(layer) {
   st <- layer$geom_params$ggfast_store
   ld <- if (is.environment(st)) st$last_draw else NULL
   if (!length(ld)) return(NULL)
+  ld <- lapply(ld, function(d) {
+    if (is.null(d$rebinned)) d$rebinned <- NA
+    d
+  })
   out <- do.call(rbind, ld)
   out$ratio_w <- out$raster_px_w / out$cells_w
   out$ratio_h <- out$raster_px_h / out$cells_h
