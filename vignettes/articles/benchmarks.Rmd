@@ -535,7 +535,8 @@ R process; the time is from opening the file to the closed PNG
 (`/usr/bin/time -l`), which includes R, ggplot2 and the reader (DuckDB or
 arrow) themselves. ggplot2's own layers were run at 10 million rows
 only; `geom_point()` of 100 million rows needs more memory than the 16 GB
-laptop has.
+laptop has, and `geom_line()` of this noisy line of 10 million rows was
+stopped after 19 minutes without finishing.
 
 ```{r sources}
 src_mode <- c(stock = "`collect()`, ggplot2", collect = "`collect()`, ggfast",
@@ -563,8 +564,10 @@ st <- do.call(rbind, lapply(seq_len(nrow(keys)), function(i) {
 knitr::kable(st, align = c("l", "l", "l", "r", "r", "r"), row.names = FALSE)
 ```
 
-Reading in batches keeps the memory flat as the rows grow, at the cost of
-time: the source is read two to four times per plot (ranges and groups
+Reading in batches keeps the peak memory between 0.3 and 0.9 GB from 10
+to 100 million rows, where `collect()` and the fast layer need 1.7 to
+3.5 GB at 100 million. It costs time: at 100 million rows it took 1.5 to
+4 times as long, because the source is read two to four times per plot (ranges and groups
 first, then the counts; the scatter plot again after measuring the
 panel), where `collect()` reads it once. With the data already in
 memory, `collect()` and the fast layer is the faster choice.

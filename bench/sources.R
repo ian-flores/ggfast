@@ -77,6 +77,9 @@ run_all <- function(dir, rows = NULL) {
   cells <- cells[!(cells$engine == "arrow" & !cells$layer %in% c("points", "histogram")), ]
   cells <- cells[!(cells$mode == "stock" & cells$rows == "1e+08"), ]
   cells <- cells[!(cells$mode == "stock" & cells$engine == "arrow"), ]
+  # geom_line() of this noisy line of 1e7 rows ran for over 19 minutes
+  # without finishing (stopped); not run
+  cells <- cells[!(cells$mode == "stock" & cells$layer == "line"), ]
   if (!is.null(rows)) cells <- cells[cells$rows == rows, ]
   before <- system("uptime", intern = TRUE)
   # earlier results for other cells are kept

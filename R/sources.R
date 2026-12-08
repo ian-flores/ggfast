@@ -384,6 +384,17 @@ source_scan_ <- function(src, cols, fun) {
     }
     return(off)
   }
+  if (source_parquet_files(obj, cols)) {
+    # Parquet files: row group by row group, without memory-mapping the
+    # files (arrow's scanner maps them, and the mapped pages count as the
+    # process's memory)
+    for (f in obj$files) {
+      r <- arrow::ParquetFileReader$create(f, mmap = FALSE)
+      idx <- match(cols, names(r$GetSchema())) - 1L
+      for (g in seq_len(r$num_row_groups) - 1L) emit(as.data.frame(r$ReadRowGroup(g, idx)))
+    }
+    return(off)
+  }
   rdr <- if (inherits(obj, "Dataset")) {
     arrow::Scanner$create(obj, projection = cols, batch_size = bs)$ToRecordBatchReader()
   } else {
@@ -391,6 +402,19 @@ source_scan_ <- function(src, cols, fun) {
   }
   while (!is.null(b <- rdr$read_next_batch())) emit(as.data.frame(b))
   off
+}
+
+# TRUE for an Arrow dataset of Parquet files that hold every column in
+# `cols` (no partition columns).
+source_parquet_files <- function(obj, cols) {
+  if (!inherits(obj, "FileSystemDataset") || !inherits(obj$format, "ParquetFileFormat")) {
+    return(FALSE)
+  }
+  ok <- tryCatch(all(vapply(obj$files, function(f) {
+    r <- arrow::ParquetFileReader$create(f, mmap = FALSE)
+    all(cols %in% names(r$GetSchema()))
+  }, logical(1))), error = function(e) FALSE)
+  isTRUE(ok)
 }
 
 source_dbi_arrow <- function() {

@@ -60,6 +60,8 @@ expect_source_same <- function(p_src, p_df, tol = NULL) {
   a <- build_msgs(p_src)
   compat_reset()
   b <- build_msgs(p_df)
+  # without nanoarrow, DuckDB results are fetched whole, which is said once
+  a$messages <- a$messages[!grepl("nanoarrow", a$messages)]
   expect_false(any(grepl("reads all rows", a$messages)))
   if (is.null(tol)) {
     expect_identical(a$data, b$data)
