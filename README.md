@@ -75,6 +75,14 @@ device pixel.
 | `geom_histogram_fast()`, `geom_freqpoly_fast()` | the same bars and lines |
 | `geom_bin_2d_fast()`, `geom_hex_fast()` | the same tiles and hexagons, without hexbin |
 
+**Densities.** The same layer data as ggplot2, up to rounding; the passes
+over every row run in Rust.
+
+| layer | gives |
+|---|---|
+| `geom_density_fast()` | the same curves (within 1e-9 of the largest value) |
+| `geom_density_2d_fast()`, `geom_density_2d_filled_fast()` | the same contours, from `MASS::kde2d()`'s exact sums |
+
 ## How much faster
 
 Seconds to draw 10 million rows to a 1600 x 1000 PNG on a laptop:
@@ -107,8 +115,10 @@ measured.
   shows whichever point was drawn last. With `size` or `alpha`, dense
   translucent regions differ slightly from ragg, which rounds to 8 bits
   after every point.
-* **Histograms, 2D bins, hexagons.** Nothing changes; only sums of
+* **Histograms, 2D bins, hexagons, bars, counts.** Nothing changes; only sums of
   non-integer weights can differ in the last digits.
+* **Densities.** Nothing visible changes; the values differ from
+  ggplot2's by rounding only (about 1e-14 of the largest value).
 
 What a layer cannot draw this way, such as a mapped `shape`, it leaves to
 ggplot2, with a message. [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html)

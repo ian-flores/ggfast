@@ -25,12 +25,12 @@ test_that("canary C13: an aesthetic added in setup_layer() reaches draw_panel();
   canary(ggfast:::compat_path_ink_ok(), paste("C13:", ggfast:::.ggfast_state$path_ink_why %||% ""))
 })
 
-test_that("canary C14: ggplot2 draws lines and steps with the vertices the raster mode makes", {
+test_that("canary C16: ggplot2 draws lines and steps with the vertices the raster mode makes", {
   ggfast:::compat_reset()
-  canary(ggfast:::compat_line_ink_ok(), paste("C14:", ggfast:::.ggfast_state$line_ink_why %||% ""))
+  canary(ggfast:::compat_line_ink_ok(), paste("C16:", ggfast:::.ggfast_state$line_ink_why %||% ""))
 })
 
-test_that("C14 probe notices a different expansion; failing, lines and steps draw M4 rows", {
+test_that("C16 probe notices a different expansion; failing, lines and steps draw M4 rows", {
   ggfast:::compat_reset()
   on.exit(ggfast:::compat_reset())
   real <- ggfast:::line_ink_vertices
@@ -55,7 +55,7 @@ test_that("C14 probe notices a different expansion; failing, lines and steps dra
   p <- ggplot(d, aes(x, y)) + geom_line_fast(raster = TRUE, n_bins = 100)
   expect_message(layer_data(p), "does not behave as expected")
   expect_identical(p@layers[[1]]$last_reduction$mode, "rows")
-  # paths do not depend on C14
+  # paths do not depend on C16
   p <- ggplot(d, aes(x, y)) + geom_path_fast(raster = TRUE, n_bins = 100)
   expect_no_message(layer_data(p))
   expect_identical(p@layers[[1]]$last_reduction$mode, "raster")
@@ -249,6 +249,36 @@ test_that("canary C10/C11: the fast binned stats give ggplot2's layer data", {
   ggfast:::compat_reset()
 })
 
+test_that("canary C14: the fast count stats give ggplot2's layer data", {
+  ggfast:::compat_reset()
+  for (k in c("count", "sum")) {
+    canary(ggfast:::bins_ok(k), paste("C14 probe:", ggfast:::.ggfast_state$bins_why %||% ""))
+  }
+  canary(identical(geom_bar()$stat, StatCount) && identical(geom_count()$stat, StatSum) &&
+           identical(class(StatCount), class(ggfast:::StatCountFast)) &&
+           identical(class(StatSum), class(ggfast:::StatSumFast)),
+         "C14 (stock stats StatCount, StatSum)")
+  canary(identical(names(formals(environment(StatCount$compute_group)$f)),
+                   c("self", "data", "scales", "width", "flipped_aes")) &&
+           identical(names(formals(environment(StatSum$compute_panel)$f)),
+                     c("data", "scales")),
+         "C14 (StatCount$compute_group / StatSum$compute_panel arguments)")
+  canary(isTRUE(scale_x_discrete()$na.translate) &&
+           isFALSE(scale_x_discrete(na.translate = FALSE)$na.translate),
+         "C14 (discrete scale field na.translate)")
+  ggfast:::compat_reset()
+})
+
+test_that("count layers: stock layers when the probe fails", {
+  ggfast:::compat_reset()
+  local_mocked_bindings(bins_ok = function(kind) FALSE)
+  expect_warning(l <- geom_bar_fast(), "slower fallback")
+  expect_identical(l$stat, StatCount)
+  expect_no_warning(l2 <- geom_count_fast())
+  expect_identical(l2$stat, StatSum)
+  ggfast:::compat_reset()
+})
+
 test_that("binned layers: stock layers when the probe fails, full data when an accessor breaks", {
   d <- data.frame(x = rnorm(500), y = rnorm(500))
   ggfast:::compat_reset()
@@ -289,4 +319,37 @@ test_that("binned layers: breaks that differ from ggplot2's send the group to gg
   expect_message(ld <- layer_data(ggplot(d, aes(x)) + l), "did not match")
   expect_identical(ld, layer_data(ggplot(d, aes(x)) + geom_histogram(bins = 3)))
   expect_identical(ggfast:::bins_last_build(l)$stock, 1L)
+})
+
+# ---- C15: the density layers --------------------------------------------------
+
+test_that("canary C15: the fast density stats give ggplot2's layer data", {
+  ggfast:::compat_reset()
+  for (k in c("density", "density2d", "density2d_filled")) {
+    canary(ggfast:::dens_ok(k), paste("C15 probe:", ggfast:::.ggfast_state$dens_why %||% ""))
+  }
+  canary(identical(names(formals(environment(StatDensity$compute_group)$f)),
+                   c("data", "scales", "bw", "adjust", "kernel", "n", "trim", "na.rm",
+                     "bounds", "flipped_aes")),
+         "C15 (StatDensity$compute_group arguments)")
+  canary(identical(names(formals(environment(StatDensity2d$compute_group)$f)),
+                   c("data", "scales", "na.rm", "h", "adjust", "n", "...")),
+         "C15 (StatDensity2d$compute_group arguments)")
+  canary(identical(names(formals(getS3method("density", "default")))[1:6],
+                   c("x", "bw", "adjust", "kernel", "weights", "window")),
+         "C15 (stats::density.default arguments)")
+  ggfast:::compat_reset()
+})
+
+test_that("density layers: stock layers when the probe fails", {
+  ggfast:::compat_reset()
+  local({
+    local_mocked_bindings(dens_ok = function(kind) FALSE)
+    expect_warning(l <- geom_density_fast(), "slower fallback")
+    expect_identical(l$stat, StatDensity)
+    expect_no_warning(l2 <- geom_density_2d_fast())
+    expect_identical(l2$stat, StatDensity2d)
+    expect_identical(geom_density_2d_filled_fast()$stat, StatDensity2dFilled)
+  })
+  ggfast:::compat_reset()
 })

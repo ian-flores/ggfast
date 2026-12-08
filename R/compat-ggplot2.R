@@ -82,7 +82,32 @@
 #     Checked once per session by compat_path_ink_ok(); if it fails, the
 #     layer draws its reduced rows (one message). geom_line_fast() and
 #     geom_step_fast() use the same mechanism for their raster mode.
-#  C14 (geom_line_fast() / geom_step_fast() raster mode) The vertices
+#  C14 (count layers only: geom_bar_fast(), geom_count_fast()) The count
+#     stats rely on C11 and on ggplot2 4.0's StatCount and StatSum:
+#     StatCount$compute_group() sums data$weight per distinct x (rowsum())
+#     and StatSum$compute_panel() sums it per combination of the aesthetic
+#     columns, so stand-in rows whose weights are replaced by the sums of
+#     the rows they stand for give the same counts; StatCount$setup_params()
+#     takes the bar width from resolution() of the layer's positions, which
+#     depends only on their distinct values; Stat$compute_layer() removes
+#     rows whose position is not finite (and reports how many) before the
+#     stat; a discrete position scale maps every value, NA included unless
+#     its $na.translate field (undocumented) is FALSE, to a position. Checked
+#     once per session by bins_ok("count") and bins_ok("sum") (layer_data()
+#     of the fast and stock layers on probe plots); if a probe fails, that
+#     layer is the stock layer.
+#  C15 (density layers only) The fast density stats mirror ggplot2 4.0's
+#     StatDensity$compute_group(), compute_density(), fit_data_to_bounds(),
+#     precompute_bw() and reflect_density(), stats::density.default()
+#     (R >= 4.2: BinDist, the 2n FFT grid, approx()), bw.nrd0(), bw.nrd(),
+#     quantile(type = 7) and var(), and StatDensity2d$compute_group() with
+#     precompute_2d_bw(), MASS::kde2d() and MASS::bandwidth.nrd(). They use
+#     the stand-in reduction of C11 (bins_reduce()) and leave the contours
+#     to StatDensity2d$compute_layer(). Checked once per session and layer
+#     by dens_ok(), which compares layer_data() of the fast and stock layers
+#     on probe plots within dens_close(); if the probe fails, that fast
+#     density layer is the stock layer.
+#  C16 (geom_line_fast() / geom_step_fast() raster mode) The vertices
 #     ggplot2 draws for a line or step, which the raster mode reproduces
 #     in Rust instead of letting ggplot2 make them: GeomLine$setup_data()
 #     sorts the rows by PANEL, group and x (order(), stable, NA last;
@@ -214,6 +239,14 @@ compat_scale_na_value_is_na <- function(sc) {
   if (is.null(sc)) return(TRUE)
   v <- compat_guard("Scale$na.value", sc$na.value)
   length(v) == 1L && is.na(v)
+}
+
+# A discrete scale's $na.translate (C14): FALSE when NA values become
+# missing (and their rows are removed) instead of a position of their own.
+compat_scale_na_translate <- function(sc) {
+  if (is.null(sc)) return(TRUE)
+  v <- compat_guard("Scale$na.translate", sc$na.translate)
+  !isFALSE(v)
 }
 
 # The stock compute_aesthetics of a layer extended with compat_extend_layer()
@@ -512,7 +545,7 @@ compat_path_ink_probe <- function() {
   TRUE
 }
 
-# --- geom_line_fast() / geom_step_fast() raster mode (C14) -------------------
+# --- geom_line_fast() / geom_step_fast() raster mode (C16) -------------------
 
 compat_line_ink_ok <- function() {
   if (!is.null(.ggfast_state$line_ink_ok)) return(.ggfast_state$line_ink_ok)
@@ -526,7 +559,7 @@ compat_line_ink_ok <- function() {
 
 # The vertices line_ink_raw() draws for one group (step: 0 line, 1 "hv",
 # 2 "vh", 3 "mid", as stairstep() sees the direction; run_y: sort by y).
-# NA marks a break. Used by the C14 probe only.
+# NA marks a break. Used by the C16 probe only.
 line_ink_vertices <- function(x, y, step = 0L, run_y = FALSE) {
   r <- if (run_y) y else x
   v <- if (run_y) x else y
@@ -551,7 +584,7 @@ line_ink_vertices <- function(x, y, step = 0L, run_y = FALSE) {
   if (run_y) list(x = vv, y = rr) else list(x = rr, y = vv)
 }
 
-# C14: the polylines ggplot2 draws for small lines and steps are those of
+# C16: the polylines ggplot2 draws for small lines and steps are those of
 # line_ink_vertices() (after the rows handle_na() drops).
 compat_line_ink_probe <- function() {
   # ties at x = 2, a missing y inside, a missing x, and rows with a missing

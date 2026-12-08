@@ -74,13 +74,35 @@ to what the device can show before ggplot2 processes it.
   needing hexbin), checked against ggplot2's own breaks at every build,
   and pass ggplot2 a few stand-in rows per group and panel. Sums of
   non-integer weights can differ in the last digits.
+* `geom_bar_fast()` and `geom_count_fast()` give the same layer data as
+  `geom_bar()` and `geom_count()`: they count the rows per position, group
+  and panel in Rust and pass ggplot2 one row per bar or location, whose
+  counts `stat_count()` / `stat_sum()` then sum. About 12 to 16 times
+  faster at 10 million rows in the benchmarks.
+* Binned layers with a constant mapped aesthetic such as
+  `aes(group = 1)` no longer fail while setting up the layer.
+
+## Densities
+
+* `geom_density_fast()` gives `geom_density()`'s layer data up to
+  rounding (within 1e-9 of each column's largest value; about 1e-14
+  measured): it runs `stats::density()`'s steps with the passes over all
+  rows (bandwidth, weight sums, linear binning) in Rust and the FFT,
+  interpolation and `bounds` reflection in R, for every kernel, bandwidth
+  rule, weights, positions and orientation.
+* `geom_density_2d_fast()` and `geom_density_2d_filled_fast()` compute
+  `MASS::kde2d()`'s exact kernel sums in Rust without its n x 100
+  matrices, and leave the contours to ggplot2's own code.
+* `ggfast_enable()` switches these layers, and `stat_density()` layers
+  drawn as areas, lines or points, with new arguments `density` and
+  `density_rows`.
 
 ## Everywhere at once
 
 * `ggfast_enable()` switches plain `geom_line()`, `geom_step()`,
   `geom_area()`, `geom_ribbon()`, `geom_path()`, `geom_point()`,
-  `geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()` and `geom_hex()`
-  layers (and `stat_bin()`, `stat_bin_2d()` and `stat_bin_hex()` layers
+  `geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()`, `geom_hex()`,
+  `geom_bar()` and `geom_count()` layers (and `stat_bin()`, `stat_bin_2d()` and `stat_bin_hex()` layers
   they cover) to the fast layers above a row threshold, for the session.
   Families switch separately (`lines`, `steps`, `areas`, `paths`,
   `points`, `bins`) with thresholds `line_rows`, `point_rows` and

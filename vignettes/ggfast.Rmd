@@ -332,11 +332,32 @@ Weights, groups, positions, facets, transformed scales and date axes
 work as in ggplot2. Sums of non-integer weights can differ in the last
 digits, because they are added in a different order.
 
+## Densities
+
+`geom_density_fast()`, `geom_density_2d_fast()` and
+`geom_density_2d_filled_fast()` draw the same curves and contours as the
+ggplot2 layers. They run the same steps as `stats::density()` and
+`MASS::kde2d()` with the passes over every row in Rust, so the layer data
+agrees to rounding (within 1e-9 of each column's largest value; the
+differences measured are about 1e-14):
+
+```{r density, fig.alt = "Density curves of the x values of the million points, one per cluster."}
+ggplot(pts, aes(x, colour = cluster)) +
+  geom_density_fast()
+```
+
+```{r density-same}
+p <- ggplot(pts, aes(x, colour = cluster)) + geom_density()
+q <- ggplot(pts, aes(x, colour = cluster)) + geom_density_fast()
+all.equal(layer_data(p), layer_data(q), tolerance = 1e-9)
+```
+
 ## Everywhere at once: `ggfast_enable()`
 
 `ggfast_enable()` switches plain `geom_line()`, `geom_step()`,
 `geom_area()`, `geom_ribbon()`, `geom_path()`, `geom_point()`,
-`geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()` and `geom_hex()`
+`geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()`, `geom_hex()`,
+`geom_bar()`, `geom_count()`, `geom_density()`, `geom_density_2d()` and `geom_density_2d_filled()`
 layers with more than 100,000 rows to the fast layers, for the rest of
 the session. Code that calls them, yours or a package's, needs no
 changes:
