@@ -3,17 +3,19 @@
 geom_area(), geom_ribbon(), geom_path() and geom_point() layers
 draw through geom_line_fast(), geom_step_fast(), geom_area_fast(),
 geom_ribbon_fast(), geom_path_fast() and geom_point_fast(), and
-plain geom_histogram(), geom_bin_2d() and geom_hex() layers bin
-through geom_histogram_fast(), geom_bin_2d_fast() and
-geom_hex_fast(), when their data is big, for the rest of the session. Your own code and every
+plain geom_histogram(), geom_freqpoly(), geom_bin_2d() and
+geom_hex() layers bin through geom_histogram_fast(),
+geom_freqpoly_fast(), geom_bin_2d_fast() and geom_hex_fast(), when
+their data is big, for the rest of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. ggfast_disable() turns it off."><meta property="og:description" content="ggfast_enable() makes plain geom_line(), geom_step(),
 geom_area(), geom_ribbon(), geom_path() and geom_point() layers
 draw through geom_line_fast(), geom_step_fast(), geom_area_fast(),
 geom_ribbon_fast(), geom_path_fast() and geom_point_fast(), and
-plain geom_histogram(), geom_bin_2d() and geom_hex() layers bin
-through geom_histogram_fast(), geom_bin_2d_fast() and
-geom_hex_fast(), when their data is big, for the rest of the session. Your own code and every
+plain geom_histogram(), geom_freqpoly(), geom_bin_2d() and
+geom_hex() layers bin through geom_histogram_fast(),
+geom_freqpoly_fast(), geom_bin_2d_fast() and geom_hex_fast(), when
+their data is big, for the rest of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. ggfast_disable() turns it off."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -61,9 +63,10 @@ edited. ggfast_disable() turns it off."></head><body>
 <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_ribbon()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> layers
 draw through <code><a href="geom_line_fast.html">geom_line_fast()</a></code>, <code><a href="geom_step_fast.html">geom_step_fast()</a></code>, <code><a href="geom_area_fast.html">geom_area_fast()</a></code>,
 <code><a href="geom_ribbon_fast.html">geom_ribbon_fast()</a></code>, <code><a href="geom_path_fast.html">geom_path_fast()</a></code> and <code><a href="geom_point_fast.html">geom_point_fast()</a></code>, and
-plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code> layers bin
-through <code><a href="geom_histogram_fast.html">geom_histogram_fast()</a></code>, <code><a href="geom_bin_2d_fast.html">geom_bin_2d_fast()</a></code> and
-<code><a href="geom_hex_fast.html">geom_hex_fast()</a></code>, when their data is big, for the rest of the session. Your own code and every
+plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_freqpoly()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code> and
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code> layers bin through <code><a href="geom_histogram_fast.html">geom_histogram_fast()</a></code>,
+<code><a href="geom_freqpoly_fast.html">geom_freqpoly_fast()</a></code>, <code><a href="geom_bin_2d_fast.html">geom_bin_2d_fast()</a></code> and <code><a href="geom_hex_fast.html">geom_hex_fast()</a></code>, when
+their data is big, for the rest of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. <code>ggfast_disable()</code> turns it off.</p>
     </div>
@@ -120,8 +123,9 @@ family alone.</p></dd>
 
 
 <dt id="arg-bins">bins<a class="anchor" aria-label="anchor" href="#arg-bins"></a></dt>
-<dd><p>Switch <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code>
-layers.</p></dd>
+<dd><p>Switch <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_freqpoly()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code>
+and <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code> layers, and <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">stat_bin()</a></code> layers drawn as lines, steps,
+areas or points.</p></dd>
 
 
 <dt id="arg-bin-rows">bin_rows<a class="anchor" aria-label="anchor" href="#arg-bin-rows"></a></dt>
@@ -151,15 +155,18 @@ that <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" cl
 <code><a href="https://ggplot2.tidyverse.org/reference/position_stack.html" class="external-link">position_stack()</a></code> (or uses <code><a href="https://ggplot2.tidyverse.org/reference/position_identity.html" class="external-link">position_identity()</a></code>);</p></li>
 <li><p>the positions are continuous and the coord is linear
 (<code><a href="https://ggplot2.tidyverse.org/reference/coord_cartesian.html" class="external-link">coord_cartesian()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/coord_flip.html" class="external-link">coord_flip()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/coord_fixed.html" class="external-link">coord_fixed()</a></code>);</p></li>
-<li><p>for points, the only mapped aesthetics are x, y, <code>group</code> and <code>colour</code>
-(discrete with at most 64 levels, or numeric), and either nothing is
-set, or <code>size</code>, <code>alpha</code>, <code>shape</code> (16, 19, 20 or <code>"."</code>) or <code>stroke</code> is
-set, optionally with a constant <code>colour</code> (a numeric <code>colour</code> only when
-nothing is set; <code>geom_point(colour = "red")</code> alone is not switched);</p></li>
+<li><p>for points, the only mapped aesthetics are x, y, <code>group</code>, <code>colour</code>
+(discrete with at most 64 levels, or numeric), <code>size</code> and <code>alpha</code>
+(discrete or numeric), and either nothing is set, or <code>size</code>, <code>alpha</code>,
+<code>shape</code> (16, 19, 20 or <code>"."</code>) or <code>stroke</code> is set, optionally with a
+constant <code>colour</code> (<code>geom_point(colour = "red")</code> alone is not
+switched);</p></li>
 <li><p>for binned layers, the geom and stat are those of <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code>,
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code> or <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code>, or of <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">stat_bin()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">stat_bin_2d()</a></code> or
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">stat_bin_hex()</a></code> with their default geoms (any position, coord and
-arguments; not <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_freqpoly()</a></code>);
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_freqpoly()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code> or <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code>, or of <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">stat_bin()</a></code>,
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">stat_bin_2d()</a></code> or <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">stat_bin_hex()</a></code> with their default geoms, or of
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">stat_bin()</a></code> with <code>geom = "line"</code>, <code>"step"</code>, <code>"area"</code> or <code>"point"</code>
+(any position, coord and arguments). A layer with <code>stat = "bin"</code> is
+only ever switched as a binned layer, never as a line or point layer;
 <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code> is switched only if the hexbin package is installed, so
 that a plot that fails without it still fails.</p></li>
 </ul><p>Whether a switched layer then uses the fast path is decided each time
@@ -176,8 +183,9 @@ sections of each layer). The point swap depends on the layer: with
 nothing set it draws counts per pixel instead of points (one raster per
 panel with a "count" legend); with a numeric colour, the mean colour
 value per pixel through the plot's colour scale (same colourbar); with
-size, alpha, shape or stroke set, the points themselves as ragg draws
-them (within a few levels of 255 per pixel, see <code><a href="geom_point_fast.html">geom_point_fast()</a></code>).
+size, alpha, shape or stroke set or size or alpha mapped, the points
+themselves as ragg draws them, each in its own colour (within a few
+levels of 255 per pixel, see <code><a href="geom_point_fast.html">geom_point_fast()</a></code>).
 The binned swaps
 draw the same bars, tiles and hexagons as ggplot2 (see the "Same output"
 sections of each layer). Turn any family off with its argument, e.g.
@@ -216,7 +224,7 @@ your <code>.Rprofile</code>.</p>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Lower thresholds than the defaults, to keep the example small</span></span></span>
 <span class="r-in"><span><span class="fu">ggfast_enable</span><span class="op">(</span>line_rows <span class="op">=</span> <span class="fl">1e4</span>, point_rows <span class="op">=</span> <span class="fl">1e4</span>, bin_rows <span class="op">=</span> <span class="fl">1e4</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 10,000 rows, geom_point() above 10,000 rows, geom_histogram(), geom_bin_2d(), geom_hex() above 10,000 rows. Turn it off with ggfast_disable().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 10,000 rows, geom_point() above 10,000 rows, geom_histogram(), geom_freqpoly(), geom_bin_2d(), geom_hex() above 10,000 rows. Turn it off with ggfast_disable().</span>
 <span class="r-in"><span><span class="fu">ggfast_enabled</span><span class="op">(</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] TRUE</span>
 <span class="r-in"><span></span></span>

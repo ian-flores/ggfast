@@ -20,7 +20,10 @@ last_draw_geometry(layer)
 ## Value
 
 A data frame with one row per drawn panel (columns panel, raster_px_w,
-raster_px_h, cells_w, cells_h, ratio_w, ratio_h), or NULL.
+raster_px_h, cells_w, cells_h, rebinned, ratio_w, ratio_h), or NULL.
+`rebinned` is `TRUE` when a count image was binned again at draw time
+because the panel's pixels differed from those measured when the plot
+was built.
 
 ## Examples
 
@@ -35,6 +38,6 @@ print(p)
 
 # A ratio of 1 means one bin per device pixel
 last_draw_geometry(p@layers[[1]])
-#>   panel raster_px_w raster_px_h cells_w cells_h   ratio_w  ratio_h
-#> 1     1    389.6552     443.367     390     443 0.9991158 1.000828
+#>   panel raster_px_w raster_px_h cells_w cells_h rebinned ratio_w ratio_h
+#> 1     1         391         444     391     444    FALSE       1       1
 ```

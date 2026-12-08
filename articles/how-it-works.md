@@ -19,7 +19,7 @@ guides, themes and facets behave as usual.
 | line, step | every row | first, last, lowest and highest row per bucket |
 | ribbon, area | every row | first, last and the extremes of both edges per bucket |
 | stacked area | every row | the same x positions for every group, from the extremes of every band boundary |
-| path | every row | a row whenever the path has moved a quarter pixel |
+| path | every row | a row whenever the path has moved a quarter pixel; a dense path is drawn as an image |
 | scatter | every row | a count per pixel, drawn as one image per panel |
 | histogram, 2D bins, hexagons | every row | a few rows per group and panel; every row is counted in Rust |
 
@@ -171,6 +171,20 @@ default. The number of rows kept depends on the length of the path,
 about four per pixel it travels. A finely sampled path shrinks a lot; a
 path whose rows are a pixel or more apart keeps nearly all of them.
 
+Such a path, a random walk for example, is drawn as an image instead,
+when the reduction would keep more than one row per 16 device pixels and
+more than one row in 16. The layer keeps every row and, when the panel
+is drawn, strokes the path into an image the size of the panel the way
+ragg strokes a polyline: the outline of the stroke with its round joins
+and caps is built with the same formulas as ragg’s graphics library
+(AGG), filled with the same coverage arithmetic and clipped to the panel
+in the same way. With ragg the image is therefore the one
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+draws; the help page lists the few cases that differ by a level or two.
+Different colours per group are drawn group by group in ggplot2’s order;
+a colour that changes within a group, a dashed line, an arrow or a
+non-round join is drawn from the reduced rows instead.
+
 ## Scatter plots: a count per pixel
 
 [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
@@ -245,10 +259,19 @@ the tests, and the total ink of isolated points by at most 0.11 percent.
 Pixels on the panel’s edge can differ more, because ragg clips each
 point there separately and the image only once.
 
-Mapped sizes, alphas and shapes are drawn by
+A numeric colour, a mapped `size` and a mapped `alpha` are mapped
+through the plot’s trained scales when the panel is drawn, once per row
+(the scale’s own `map()`, so limits, `oob`, transformations and
+`na.value` are those of
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)),
+and every point is drawn in its own colour, size and alpha, still in
+data order. A panel with at most 16 distinct sizes gets one footprint
+table per size. With more, each point is rasterised on its own at its
+exact centre and radius, by accumulating the signed area each polygon
+edge sweeps in each pixel (the same areas as the tables, without the
+centre steps). Mapped shapes, strokes and fills are drawn by
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
-itself: every point would need its own footprint, and an alpha scale
-would have to be evaluated for every row.
+itself.
 
 ## Measuring the panel
 
@@ -257,16 +280,30 @@ be, after the axes, legends, titles and facet strips take their share of
 the device. By default (`bins = "panel"`) it lays out a tiny copy of the
 plot on an off-screen device of the same size: the same theme, scales,
 facets and legend, with large layers replaced by a sample of their rows.
-It then reads each panel’s size in pixels. This costs about 50
-milliseconds per plot, plus about 35 for each extra panel.
+It then reads where each panel’s edges fall on the device and bins over
+the pixels the panel touches, the partly covered ones at its edges
+included, so each cell is one device pixel. This costs about 50
+milliseconds per layout, plus about 35 for each extra panel.
 
-When the plot is drawn to a ragg device, the copy is laid out on an
-in-memory ragg device too, so text is measured with the same fonts. On
-other devices it is laid out with `pdf(NULL)`, whose font metrics are
-Helvetica’s. If the real device’s font is wider or narrower, for example
-DejaVu Sans on many Linux systems, a long legend label can leave the
-panel up to about 2 percent smaller than the grid. The image is then
-scaled slightly to fit.
+The copy is laid out on a device of the same kind, so text is measured
+with the same fonts: an in-memory ragg device for ragg, the same cairo
+device writing to no file for png, svg and cairo_pdf on cairo, an
+off-screen Quartz device for Quartz, and `pdf(NULL)` for anything else.
+The count legend depends on the counts, and its width on the labels of
+their range, so when the counts at the measured size would change the
+legend’s labels the copy is laid out again (at most three times). The
+size can alternate between two values (counts 1 to 10 give labels up to
+10.0 and a narrower panel, where the largest count is 9, whose labels
+make the panel wider again); the layer then keeps the size whose counts
+lie within its legend and trains the legend on that legend’s whole
+range.
+
+When the panel is drawn, the layer reads its pixels again. If they are
+not the ones measured, because the plot is drawn at another size or the
+device laid out text differently than the copy, it bins the panel’s rows
+again for the drawn pixels. The image is not scaled; the legend is the
+one from the build, and cells with more points than its maximum get the
+maximum’s colour.
 
 `bins = "estimate"` skips the measurement and uses about 90 percent of
 the device size divided by the facet layout. `bins = c(w, h)` sets the
@@ -276,18 +313,23 @@ grid yourself.
 
 The binned layers do not reduce what is drawn:
 [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
+[`geom_freqpoly_fast()`](https://ian-flores.github.io/ggfast/reference/geom_freqpoly_fast.md),
 [`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md)
 and
 [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
 give the same layer data as
 [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
 [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
 and
-[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html).
-What they save is ggplot2’s per-row work before its stat runs:
-evaluating the aesthetics, transforming and mapping every value, and
-splitting the data by group, which at 10 million rows takes most of the
-2 to 3 seconds such a plot needs. ggplot2’s own counting
+[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html). A
+frequency polygon is the histogram’s stat drawn as a line, so
+[`geom_freqpoly_fast()`](https://ian-flores.github.io/ggfast/reference/geom_freqpoly_fast.md)
+uses the histogram’s fast stat unchanged. What they save is ggplot2’s
+per-row work before its stat runs: evaluating the aesthetics,
+transforming and mapping every value, and splitting the data by group,
+which at 10 million rows takes most of the 2 to 3 seconds such a plot
+needs. ggplot2’s own counting
 ([`cut()`](https://rdrr.io/r/base/cut.html) and
 [`tapply()`](https://rdrr.io/r/base/tapply.html)) is a smaller part.
 
@@ -386,11 +428,12 @@ see the
   [`position_fill()`](https://ggplot2.tidyverse.org/reference/position_stack.html),
   are drawn in full.
 - **Scatter aesthetics.** The count image uses x, y and a discrete
-  colour with up to 64 levels; a numeric colour gives a per-pixel
-  summary; set `size`, `alpha`, `shape` (16, 19, 20, `"."`) and `stroke`
-  give the points themselves. Mapped `size`, `alpha`, `shape`, `stroke`
-  or `fill`, other shapes, and a numeric colour with a set `size` or
-  `alpha` are drawn by
+  colour with up to 64 levels; a numeric colour alone gives a per-pixel
+  summary; set `size`, `alpha`, `shape` (16, 19, 20, `"."`) and
+  `stroke`, or a mapped `size` or `alpha`, give the points themselves
+  (with a numeric colour, each point in its own colour). Mapped `shape`,
+  `stroke` or `fill`, other shapes, and sizes or alphas that are neither
+  numeric nor discrete are drawn by
   [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
   itself, with a message.
 - **Binned layers and weights.** Sums of non-integer weights are added

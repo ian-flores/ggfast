@@ -371,22 +371,6 @@ little noise on every row; the walk is a random walk in two dimensions.
 <td align="right">68x</td>
 <td align="right">45,117</td>
 </tr>
-<tr class="odd">
-<td align="left">path, 2D random walk</td>
-<td align="left">1 million</td>
-<td align="right">1.37 s</td>
-<td align="right">1.23 s</td>
-<td align="right">1.1x</td>
-<td align="right">853,605</td>
-</tr>
-<tr class="even">
-<td align="left">path, 2D random walk</td>
-<td align="left">10 million</td>
-<td align="right">14.3 s *</td>
-<td align="right">6.49 s</td>
-<td align="right">2.2x</td>
-<td align="right">4,493,236</td>
-</tr>
 </tbody>
 </table>
 <p>* One render. ggplot2 stacks an area one x position at a time, and
@@ -394,10 +378,90 @@ little noise on every row; the walk is a random walk in two dimensions.
 area at 10 million rows was not drawn with <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code> (it
 would take over ten minutes). <code><a href="../reference/geom_area_fast.html">geom_area_fast()</a></code> replaces
 that step with a vectorised equivalent after reducing the stack.</p>
-<p>The 2D random walk shows where <code><a href="../reference/geom_path_fast.html">geom_path_fast()</a></code> gains
-little: at a million rows its steps are about a pixel long, so 85
-percent of the rows are needed to stay within 0.35 px of the full path.
-At 10 million rows the steps are shorter and 45 percent are kept.</p>
+<div class="section level3">
+<h3 id="dense-paths">Dense paths<a class="anchor" aria-label="anchor" href="#dense-paths"></a>
+</h3>
+<p>A random walk in two dimensions is where reducing rows gains little:
+at a million rows its steps are about a pixel long, so 85 percent of the
+rows are needed to stay within 0.35 px of the full path, and 45 percent
+at 10 million rows. <code><a href="../reference/geom_path_fast.html">geom_path_fast()</a></code> draws such a path as
+an image instead (see the help page). The table compares it with
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> and with the reduced rows alone
+(<code>raster = FALSE</code>) on the same data as above; the smooth
+spiral stays with the reduced rows. “Max difference” is the largest
+difference from the <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> PNG over all pixels and
+channels (0 to 255), at the sizes where <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> was run
+here.</p>
+<table class="table">
+<colgroup>
+<col width="15%">
+<col width="11%">
+<col width="9%">
+<col width="15%">
+<col width="7%">
+<col width="13%">
+<col width="13%">
+<col width="15%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">path</th>
+<th align="left">rows</th>
+<th align="right">ggplot2</th>
+<th align="right">raster = FALSE</th>
+<th align="right">ggfast</th>
+<th align="right">times faster</th>
+<th align="left">drawn</th>
+<th align="right">max difference</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">2D random walk</td>
+<td align="left">1 million</td>
+<td align="right">1.30 s</td>
+<td align="right">1.16 s</td>
+<td align="right">0.26 s</td>
+<td align="right">5.1x</td>
+<td align="left">image</td>
+<td align="right">1</td>
+</tr>
+<tr class="even">
+<td align="left">2D random walk</td>
+<td align="left">10 million</td>
+<td align="right">14.3 s *</td>
+<td align="right">6.21 s</td>
+<td align="right">1.20 s</td>
+<td align="right">12x</td>
+<td align="left">image</td>
+<td align="right"></td>
+</tr>
+<tr class="odd">
+<td align="left">spiral</td>
+<td align="left">1 million</td>
+<td align="right">1.29 s</td>
+<td align="right">0.15 s</td>
+<td align="right">0.14 s</td>
+<td align="right">9.4x</td>
+<td align="left">reduced rows</td>
+<td align="right">252</td>
+</tr>
+<tr class="even">
+<td align="left">spiral</td>
+<td align="left">10 million</td>
+<td align="right">14.0 s *</td>
+<td align="right">0.18 s</td>
+<td align="right">0.19 s</td>
+<td align="right">75x</td>
+<td align="left">reduced rows</td>
+<td align="right"></td>
+</tr>
+</tbody>
+</table>
+<p>* <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> at 10 million rows was not run again: one
+render from the line-family run above, on the same data. The machine was
+loaded (load average 4 to 11 during the run, recorded in the results
+file). The image matches <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> except for pixels
+covered exactly half by black ink, which differ by one level in red.</p>
+</div>
 </div>
 <div class="section level2">
 <h2 id="histograms-2d-bins-and-hexagons">Histograms, 2D bins and hexagons<a class="anchor" aria-label="anchor" href="#histograms-2d-bins-and-hexagons"></a>
@@ -405,12 +469,14 @@ At 10 million rows the steps are shorter and 45 percent are kept.</p>
 <p>The binned layers against their ggplot2 counterparts, on the scatter
 data (a normal x, and a y skewed by x):
 <code>geom_histogram(bins = 100)</code> with one group and with three
-stacked groups (<code>fill</code>), <code>geom_bin_2d(bins = 100)</code>
-and <code>geom_hex(bins = 60)</code>. The fast layers give the same
-layer data as the ggplot2 layers (checked with <code><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical()</a></code>
-before each timing), so the picture is the same. “Rows to ggplot2” is
-how many rows the fast layer passed on to ggplot2’s pipeline; every row
-is counted.</p>
+stacked groups (<code>fill</code>),
+<code>geom_freqpoly(bins = 100)</code> with three groups
+(<code>colour</code>), <code>geom_bin_2d(bins = 100)</code> and
+<code>geom_hex(bins = 60)</code>. The fast layers give the same layer
+data as the ggplot2 layers (checked with <code><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical()</a></code> before
+each timing), so the picture is the same. “Rows to ggplot2” is how many
+rows the fast layer passed on to ggplot2’s pipeline; every row is
+counted.</p>
 <table style="width:100%;" class="table">
 <colgroup>
 <col width="33%">
@@ -459,6 +525,22 @@ is counted.</p>
 <td align="right">1.94 s</td>
 <td align="right">0.22 s</td>
 <td align="right">9.0x</td>
+<td align="right">9</td>
+</tr>
+<tr class="odd">
+<td align="left">frequency polygon, 3 groups</td>
+<td align="left">1 million</td>
+<td align="right">0.32 s</td>
+<td align="right">0.13 s</td>
+<td align="right">2.4x</td>
+<td align="right">9</td>
+</tr>
+<tr class="even">
+<td align="left">frequency polygon, 3 groups</td>
+<td align="left">10 million</td>
+<td align="right">2.03 s</td>
+<td align="right">0.22 s</td>
+<td align="right">9.3x</td>
 <td align="right">9</td>
 </tr>
 <tr class="odd">
@@ -737,11 +819,12 @@ than it saves, and about twice as fast at 10 million.</p>
 GB) with R 4.5.2, ggplot2 4.0.5, ragg 1.5.0, scattermore 1.2, hexbin
 1.28.6 and data.table 1.18.6, drawing to a 1600 x 1000 PNG at 72 dpi.
 The binned layers were timed with a load average of about 4 to 5
-(recorded in their results file). Other software was running on the
-laptop during every run, so absolute times vary from run to run: in a
-few cells the slowest of three renders took a third longer than the
-fastest, or more. The gaps between layers are much larger than that, and
-they are what to read from these tables.</p>
+(recorded in their results file), the frequency polygons later with a
+load average of about 10. Other software was running on the laptop
+during every run, so absolute times vary from run to run: in a few cells
+the slowest of three renders took a third longer than the fastest, or
+more. The gaps between layers are much larger than that, and they are
+what to read from these tables.</p>
 <p>The scripts and raw results are in <a href="https://github.com/ian-flores/ggfast/tree/main/bench" class="external-link"><code>bench/</code></a>.
 To run them yourself, from the package source after installing it:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="ex">Rscript</span> bench/bench.R <span class="at">--sizes</span><span class="op">=</span>1e5,1e6,1e7 <span class="at">--big</span><span class="op">=</span> <span class="at">--split</span><span class="op">=</span>1e6,1e7 <span class="dt">\</span></span>

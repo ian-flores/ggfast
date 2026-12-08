@@ -20,6 +20,7 @@ geom_path_fast(
   arrow.fill = NULL,
   n_bins = NULL,
   multiplier = 4,
+  raster = NA,
   na.rm = FALSE,
   show.legend = NA,
   inherit.aes = TRUE
@@ -144,6 +145,11 @@ geom_path_fast(
 
   Tolerance units per device pixel when `n_bins` is `NULL`.
 
+- raster:
+
+  `NA` (default) draws a dense path as an image (see Details), `TRUE`
+  always when supported, `FALSE` never (the reduced rows are drawn).
+
 - na.rm:
 
   If `FALSE`, the default, missing values are removed with a warning. If
@@ -187,7 +193,33 @@ How much the data shrinks depends on the path: about `multiplier` rows
 per pixel of path length are kept, so a densely sampled track (many rows
 per pixel of length) shrinks a lot, while a path whose consecutive rows
 are a pixel or more apart (e.g. a long random walk) keeps nearly every
-row and gains little.
+row.
+
+Such dense paths are drawn as one image per panel instead ("raster
+mode"): when the reduction would keep more than one row per 16 device
+pixels and more than one row in 16 (or always with `raster = TRUE`),
+every row is kept in the layer and the path is drawn when the panel is
+drawn, at the device's resolution, the way ragg draws a polyline: the
+same stroke outline (AGG's round joins and caps) and the same coverage
+arithmetic, clipped to the panel as ragg clips it. ggplot2 gets a few
+rows (one per group and two per panel) for the scales and the legend.
+With ragg the image is the same as
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)'s,
+pixel for pixel, for paths of one opaque colour; where pieces of a path
+(split by `NA`) or groups overlap with `alpha` below 1 or in different
+colours, the colours are composited in floating point rather than in 8
+bits per piece, within 3 levels of 255; a pixel covered exactly half by
+black ink is stored with red 1, as R cannot store black at alpha 128 in
+an image. Other devices draw lines with their own anti-aliasing, so
+there the image is close to, not the same as,
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html);
+on vector devices (pdf, svg) the layer is an image. Raster mode needs a
+solid linetype, round joins (the default), no arrow, the identity
+position and `colour`, `alpha` and `linewidth` constant within each
+group (as
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+then draws each group as one polyline); otherwise, and when the coord
+does not clip to the panel, the reduced rows are drawn, with a message.
 
 Groups follow ggplot2 (the `group` aesthetic if mapped, otherwise every
 discrete mapped aesthetic, within each facet panel); rows of a group
@@ -205,6 +237,9 @@ Arrows are drawn at the same ends.
 
 ## Not pixel-identical to geom_path()
 
+This section is about the reduced rows; raster mode is described above
+(measured on a 1e6-row random walk at 1600 x 1000 px: 0.005 percent of
+the pixels differed, by one level, all from the alpha 128 case).
 Measured on a 1e6-row spiral drawn to a 1600 x 1000 ragg PNG with the
 default `multiplier = 4`. The layer kept 3.9 percent of the rows. With a
 smooth spiral the two images were nearly identical (mean grayscale
@@ -234,5 +269,14 @@ ggplot(track, aes(lon, lat)) +
 p <- ggplot(track, aes(lon, lat)) + geom_path_fast()
 invisible(ggplot_build(p))
 p@layers[[1]]$last_reduction$n_out
-#> [1] 14612
+#> [1] 3
+
+# A random walk: nearly every row is a quarter pixel or more from the
+# last, so the path is drawn as an image
+walk <- data.frame(x = cumsum(rnorm(n)), y = cumsum(rnorm(n)))
+p <- ggplot(walk, aes(x, y)) + geom_path_fast()
+p
+
+p@layers[[1]]$last_reduction$mode
+#> [1] "raster"
 ```

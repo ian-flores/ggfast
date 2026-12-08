@@ -292,19 +292,27 @@ colour the groups overlap as they do with <code><a href="https://ggplot2.tidyver
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">20000</span>, <span class="op">]</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, colour <span class="op">=</span> <span class="va">cluster</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="../reference/geom_point_fast.html">geom_point_fast</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">2</span>, alpha <span class="op">=</span> <span class="fl">0.3</span><span class="op">)</span></span></code></pre></div>
 <p><img src="ggfast_files/figure-html/size-alpha-colour-1.png" class="r-plt" alt="" width="100%"></p>
+<p>Mapped <code>size</code> and <code>alpha</code> work too, and so does
+a numeric colour with <code>size</code> or <code>alpha</code> set: each
+point is drawn in its own colour, size and alpha, as
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> draws it, and the legends are those of
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>:</p>
+<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">20000</span>, <span class="op">]</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, colour <span class="op">=</span> <span class="va">x</span> <span class="op">*</span> <span class="va">y</span>, size <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">y</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="../reference/geom_point_fast.html">geom_point_fast</a></span><span class="op">(</span>alpha <span class="op">=</span> <span class="fl">0.3</span><span class="op">)</span></span></code></pre></div>
+<p><img src="ggfast_files/figure-html/size-mapped-1.png" class="r-plt" alt="" width="100%"></p>
 <p>Against <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> drawn by ragg, no pixel inside the
 panel differed by more than 14 of 255 levels in the tests. Shapes 16, 19
 (the default), 20 and <code>"."</code> are drawn this way. Mapped
-<code>size</code>, <code>alpha</code> or <code>shape</code>, other
-shapes, and a numeric colour together with a set <code>size</code> or
-<code>alpha</code> are drawn by <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> itself, with a
-message saying so.</p>
+<code>shape</code>, <code>stroke</code> or <code>fill</code> and other
+shapes are drawn by <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> itself, with a message
+saying so.</p>
 </div>
 <div class="section level2">
 <h2 id="facets">Facets<a class="anchor" aria-label="anchor" href="#facets"></a>
 </h2>
 <p>Both layers work per panel, with fixed or free scales:</p>
-<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="../reference/geom_point_fast.html">geom_point_fast</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/facet_wrap.html" class="external-link">facet_wrap</a></span><span class="op">(</span><span class="op">~</span><span class="va">cluster</span><span class="op">)</span></span></code></pre></div>
@@ -318,7 +326,7 @@ message saying so.</p>
 be drawn, legends and facet strips included, and uses one bin per pixel.
 You can also give the grid size yourself. A coarse grid shows the
 bins:</p>
-<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="../reference/geom_point_fast.html">geom_point_fast</a></span><span class="op">(</span>bins <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">60</span>, <span class="fl">40</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p><img src="ggfast_files/figure-html/bins-1.png" class="r-plt" alt="" width="100%"></p>
@@ -336,19 +344,21 @@ layer data is the same as that of <code><a href="https://ggplot2.tidyverse.org/r
 arguments. They compute the bins with the same arithmetic as ggplot2 and
 count the rows in Rust, and they hand ggplot2 only a few rows per group
 and panel instead of every row:</p>
-<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, fill <span class="op">=</span> <span class="va">cluster</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="../reference/geom_histogram_fast.html">geom_histogram_fast</a></span><span class="op">(</span>binwidth <span class="op">=</span> <span class="fl">0.1</span>, boundary <span class="op">=</span> <span class="fl">0</span><span class="op">)</span></span></code></pre></div>
 <p><img src="ggfast_files/figure-html/hist-1.png" class="r-plt" alt="A histogram of the x values of the million points, stacked by cluster in three colours." width="100%"></p>
-<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, fill <span class="op">=</span> <span class="va">cluster</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram</a></span><span class="op">(</span>binwidth <span class="op">=</span> <span class="fl">0.1</span>, boundary <span class="op">=</span> <span class="fl">0</span><span class="op">)</span></span>
 <span><span class="va">q</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, fill <span class="op">=</span> <span class="va">cluster</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/geom_histogram_fast.html">geom_histogram_fast</a></span><span class="op">(</span>binwidth <span class="op">=</span> <span class="fl">0.1</span>, boundary <span class="op">=</span> <span class="fl">0</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot_build.html" class="external-link">layer_data</a></span><span class="op">(</span><span class="va">p</span><span class="op">)</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot_build.html" class="external-link">layer_data</a></span><span class="op">(</span><span class="va">q</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] TRUE</span></span></code></pre></div>
+<p><code><a href="../reference/geom_freqpoly_fast.html">geom_freqpoly_fast()</a></code> bins the same way and draws the
+counts as lines, as <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_freqpoly()</a></code> does.</p>
 <p>The two-dimensional layers work the same way.
 <code><a href="../reference/geom_hex_fast.html">geom_hex_fast()</a></code> gives the hexagons the hexbin package would
 compute for <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code>, without needing hexbin:</p>
-<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="../reference/geom_hex_fast.html">geom_hex_fast</a></span><span class="op">(</span>bins <span class="op">=</span> <span class="fl">60</span><span class="op">)</span></span></code></pre></div>
 <p><img src="ggfast_files/figure-html/hex-1.png" class="r-plt" alt="The million points binned into hexagons, coloured by count: three dense centres on a light background." width="100%"></p>
@@ -368,19 +378,19 @@ still exact but gains less. The help pages list these cases.</p>
 <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_step()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code>,
 <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_ribbon()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code>,
 <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code>,
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code> layers to the
-fast layers when they have more than 100,000 rows, for the rest of the
-session. Code that calls them, yours or a package’s, then needs no
-changes:</p>
-<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_freqpoly()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code> and
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code> layers to the fast layers when they have more
+than 100,000 rows, for the rest of the session. Code that calls them,
+yours or a package’s, then needs no changes:</p>
+<div class="sourceCode" id="cb26"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/ggfast_enable.html">ggfast_enable</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="co">#&gt; ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 100,000 rows, geom_point() above 100,000 rows, geom_histogram(), geom_bin_2d(), geom_hex() above 100,000 rows. Turn it off with ggfast_disable().</span></span>
+<span><span class="co">#&gt; ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 100,000 rows, geom_point() above 100,000 rows, geom_histogram(), geom_freqpoly(), geom_bin_2d(), geom_hex() above 100,000 rows. Turn it off with ggfast_disable().</span></span>
 <span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="op">)</span>                     <span class="co"># geom_line_fast()</span></span></code></pre></div>
 <p><img src="ggfast_files/figure-html/enable-1.png" class="r-plt" alt="The million-point random walk and the three clusters, drawn with geom_line() and geom_point() while ggfast_enable() is on: they look like the geom_line_fast() and geom_point_fast() plots above." width="100%"></p>
-<div class="sourceCode" id="cb26"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, colour <span class="op">=</span> <span class="va">cluster</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span><span class="op">)</span>   <span class="co"># geom_point_fast()</span></span></code></pre></div>
 <p><img src="ggfast_files/figure-html/enable-2.png" class="r-plt" alt="The million-point random walk and the three clusters, drawn with geom_line() and geom_point() while ggfast_enable() is on: they look like the geom_line_fast() and geom_point_fast() plots above." width="100%"></p>
-<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/ggfast_enable.html">ggfast_disable</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 <p>Only plain layers are switched: one of those geoms with its default
 stat and the identity position (<code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code> keeps
@@ -391,11 +401,13 @@ aesthetics may be x, y, <code>group</code> and a discrete
 <code>colour</code>. Everything else is drawn by ggplot2 as usual, and
 so is every layer at or below the threshold, and every stacked area that
 cannot be reduced exactly. <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code>,
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code> (and
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">stat_bin()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">stat_bin_2d()</a></code> and
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">stat_bin_hex()</a></code> with their default geoms) are switched with
-any arguments, position and coord, since the fast versions give the same
-output; <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code> only when hexbin is installed.</p>
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_freqpoly()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code> and
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code> (and <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">stat_bin()</a></code>,
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">stat_bin_2d()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">stat_bin_hex()</a></code> with their
+default geoms, and <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">stat_bin()</a></code> drawn as lines, steps, areas
+or points) are switched with any arguments, position and coord, since
+the fast versions give the same output; <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code> only
+when hexbin is installed.</p>
 <p>The line-family swaps barely change the picture; the point swap draws
 counts instead of points; the binned swaps do not change it. Switch each
 family on or off with <code>lines</code>, <code>steps</code>,
@@ -419,7 +431,7 @@ It registers a method of ggplot2’s <code><a href="https://ggplot2.tidyverse.or
 </h2>
 <p>The counting and sorting code runs on several threads.
 <code><a href="../reference/ggfast_threads.html">ggfast_threads()</a></code> reports or sets how many:</p>
-<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/ggfast_threads.html">ggfast_threads</a></span><span class="op">(</span><span class="op">)</span>    <span class="co"># current number</span></span>
 <span><span class="fu"><a href="../reference/ggfast_threads.html">ggfast_threads</a></span><span class="op">(</span><span class="fl">4</span><span class="op">)</span>   <span class="co"># use 4 threads</span></span>
 <span><span class="fu"><a href="../reference/ggfast_threads.html">ggfast_threads</a></span><span class="op">(</span><span class="fl">0</span><span class="op">)</span>   <span class="co"># use all cores</span></span></code></pre></div>

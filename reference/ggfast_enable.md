@@ -18,11 +18,13 @@ and
 [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md),
 and plain
 [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
 [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
 and
 [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
 layers bin through
 [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
+[`geom_freqpoly_fast()`](https://ian-flores.github.io/ggfast/reference/geom_freqpoly_fast.md),
 [`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md)
 and
 [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md),
@@ -92,10 +94,13 @@ ggfast_enabled(
 
   Switch
   [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+  [`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
   [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
   and
   [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
-  layers.
+  layers, and
+  [`stat_bin()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html)
+  layers drawn as lines, steps, areas or points.
 
 - bin_rows:
 
@@ -138,14 +143,16 @@ is on, and only if it is plain:
   [`coord_flip()`](https://ggplot2.tidyverse.org/reference/coord_flip.html),
   [`coord_fixed()`](https://ggplot2.tidyverse.org/reference/coord_fixed.html));
 
-- for points, the only mapped aesthetics are x, y, `group` and `colour`
-  (discrete with at most 64 levels, or numeric), and either nothing is
-  set, or `size`, `alpha`, `shape` (16, 19, 20 or `"."`) or `stroke` is
-  set, optionally with a constant `colour` (a numeric `colour` only when
-  nothing is set; `geom_point(colour = "red")` alone is not switched);
+- for points, the only mapped aesthetics are x, y, `group`, `colour`
+  (discrete with at most 64 levels, or numeric), `size` and `alpha`
+  (discrete or numeric), and either nothing is set, or `size`, `alpha`,
+  `shape` (16, 19, 20 or `"."`) or `stroke` is set, optionally with a
+  constant `colour` (`geom_point(colour = "red")` alone is not
+  switched);
 
 - for binned layers, the geom and stat are those of
   [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+  [`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
   [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
   or
   [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html),
@@ -154,8 +161,11 @@ is on, and only if it is plain:
   [`stat_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
   or
   [`stat_bin_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
-  with their default geoms (any position, coord and arguments; not
-  [`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html));
+  with their default geoms, or of
+  [`stat_bin()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html)
+  with `geom = "line"`, `"step"`, `"area"` or `"point"` (any position,
+  coord and arguments). A layer with `stat = "bin"` is only ever
+  switched as a binned layer, never as a line or point layer;
   [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
   is switched only if the hexbin package is installed, so that a plot
   that fails without it still fails.
@@ -178,8 +188,9 @@ sections of each layer). The point swap depends on the layer: with
 nothing set it draws counts per pixel instead of points (one raster per
 panel with a "count" legend); with a numeric colour, the mean colour
 value per pixel through the plot's colour scale (same colourbar); with
-size, alpha, shape or stroke set, the points themselves as ragg draws
-them (within a few levels of 255 per pixel, see
+size, alpha, shape or stroke set or size or alpha mapped, the points
+themselves as ragg draws them, each in its own colour (within a few
+levels of 255 per pixel, see
 [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)).
 The binned swaps draw the same bars, tiles and hexagons as ggplot2 (see
 the "Same output" sections of each layer). Turn any family off with its
@@ -227,7 +238,7 @@ walk <- data.frame(x = seq_len(n), y = cumsum(rnorm(n)))
 
 # Lower thresholds than the defaults, to keep the example small
 ggfast_enable(line_rows = 1e4, point_rows = 1e4, bin_rows = 1e4)
-#> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 10,000 rows, geom_point() above 10,000 rows, geom_histogram(), geom_bin_2d(), geom_hex() above 10,000 rows. Turn it off with ggfast_disable().
+#> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 10,000 rows, geom_point() above 10,000 rows, geom_histogram(), geom_freqpoly(), geom_bin_2d(), geom_hex() above 10,000 rows. Turn it off with ggfast_disable().
 ggfast_enabled()
 #> [1] TRUE
 

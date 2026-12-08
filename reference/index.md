@@ -10,6 +10,7 @@ Switch plain
 [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
 [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
 [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
 and
 [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
@@ -48,6 +49,8 @@ ggplot2 processes a few rows per group instead of every row.
 
 - [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md)
   : Histogram layer that bins in Rust
+- [`geom_freqpoly_fast()`](https://ian-flores.github.io/ggfast/reference/geom_freqpoly_fast.md)
+  : Frequency polygon layer that bins in Rust
 - [`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md)
   : Heatmap of 2D bin counts that bins in Rust
 - [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)

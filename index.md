@@ -26,9 +26,10 @@ the one it replaces:
 | [`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html) | [`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md) | the same rows, drawn as steps |
 | [`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html) | [`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md) | per x bucket: first, last and the extremes of `ymin` and `ymax` |
 | [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html) | [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md) | one area like a ribbon; stacks whose groups share their x values |
-| [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html) | [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md) | rows in data order; the drawn path stays within 0.35 px of the full one |
-| [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html) | [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md) | a count per pixel; with a numeric colour, the mean per pixel; with size or alpha set, the points themselves drawn per pixel |
+| [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html) | [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md) | rows in data order; the drawn path stays within 0.35 px of the full one; a dense path (e.g. a random walk) is drawn as an image, as ragg draws it |
+| [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html) | [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md) | a count per pixel; with a numeric colour alone, the mean per pixel; with size or alpha set or mapped, the points themselves drawn per pixel, each in its own colour |
 | [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html) | [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md) | the same bars: bins as ggplot2 computes them, counted in Rust |
+| [`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html) | [`geom_freqpoly_fast()`](https://ian-flores.github.io/ggfast/reference/geom_freqpoly_fast.md) | the same lines, binned as [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md) bins |
 | [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html) | [`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md) | the same tiles, counted in Rust |
 | [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html) | [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md) | the same hexagons as with hexbin, counted in Rust (hexbin not needed) |
 
@@ -130,7 +131,9 @@ pixels (each help page gives the measured difference). A stacked area is
 reduced only when every group has the same x values; otherwise it is
 drawn in full, with a message.
 [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)
-drops rows that stay within a quarter pixel of the last row it kept.
+drops rows that stay within a quarter pixel of the last row it kept;
+when that would keep most rows, as on a random walk, it draws the whole
+path into an image the way ragg draws it.
 
 **Scatter plots.**
 [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
@@ -146,24 +149,28 @@ colourbar as
 This is a different picture from
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
 which shows whichever point was drawn last and covers several pixels per
-point. Set `size`, `alpha`, `shape` (16, 19, 20 or `"."`) or `stroke`
-and the layer draws the points themselves the way ragg draws them,
-composited in data order: measured against
+point. Set `size`, `alpha`, `shape` (16, 19, 20 or `"."`) or `stroke`,
+or map `size` or `alpha`, and the layer draws the points themselves the
+way ragg draws them, each in its own colour, size and alpha, composited
+in data order, with
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)’s
+legends: measured against
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
 no pixel inside the panel differs by more than 14 of 255 levels (at most
-6 at 1 and 10 million rows with `alpha = 0.1`). Mapped `size`, `alpha`
-or `shape`, other shapes, and a numeric colour together with a set
-`size` or `alpha` are drawn by
+10 at 1 million rows). Mapped `shape`, `stroke` or `fill` and other
+shapes are drawn by
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
 itself, with a message.
 
 **Histograms, 2D bins and hexagons.**
 [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
+[`geom_freqpoly_fast()`](https://ian-flores.github.io/ggfast/reference/geom_freqpoly_fast.md),
 [`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md)
 and
 [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
 change nothing in the picture: they give the same layer data as
 [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
 [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
 and
 [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html),

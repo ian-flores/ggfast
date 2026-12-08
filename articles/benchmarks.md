@@ -90,8 +90,6 @@ little noise on every row; the walk is a random walk in two dimensions.
 | stacked area (4 groups) | 10 million |   not run | 2.12 s |              |    210,188 |
 | path, spiral            | 1 million  |    1.31 s | 0.14 s |         9.4x |     38,729 |
 | path, spiral            | 10 million | 14.0 s \* | 0.21 s |          68x |     45,117 |
-| path, 2D random walk    | 1 million  |    1.37 s | 1.23 s |         1.1x |    853,605 |
-| path, 2D random walk    | 10 million | 14.3 s \* | 6.49 s |         2.2x |  4,493,236 |
 
 \* One render. ggplot2 stacks an area one x position at a time, and
 [`stat_align()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
@@ -103,17 +101,46 @@ not drawn with
 replaces that step with a vectorised equivalent after reducing the
 stack.
 
-The 2D random walk shows where
+### Dense paths
+
+A random walk in two dimensions is where reducing rows gains little: at
+a million rows its steps are about a pixel long, so 85 percent of the
+rows are needed to stay within 0.35 px of the full path, and 45 percent
+at 10 million rows.
 [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)
-gains little: at a million rows its steps are about a pixel long, so 85
-percent of the rows are needed to stay within 0.35 px of the full path.
-At 10 million rows the steps are shorter and 45 percent are kept.
+draws such a path as an image instead (see the help page). The table
+compares it with
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+and with the reduced rows alone (`raster = FALSE`) on the same data as
+above; the smooth spiral stays with the reduced rows. “Max difference”
+is the largest difference from the
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+PNG over all pixels and channels (0 to 255), at the sizes where
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+was run here.
+
+| path | rows | ggplot2 | raster = FALSE | ggfast | times faster | drawn | max difference |
+|:---|:---|---:|---:|---:|---:|:---|---:|
+| 2D random walk | 1 million | 1.30 s | 1.16 s | 0.26 s | 5.1x | image | 1 |
+| 2D random walk | 10 million | 14.3 s \* | 6.21 s | 1.20 s | 12x | image |  |
+| spiral | 1 million | 1.29 s | 0.15 s | 0.14 s | 9.4x | reduced rows | 252 |
+| spiral | 10 million | 14.0 s \* | 0.18 s | 0.19 s | 75x | reduced rows |  |
+
+\*
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+at 10 million rows was not run again: one render from the line-family
+run above, on the same data. The machine was loaded (load average 4 to
+11 during the run, recorded in the results file). The image matches
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+except for pixels covered exactly half by black ink, which differ by one
+level in red.
 
 ## Histograms, 2D bins and hexagons
 
 The binned layers against their ggplot2 counterparts, on the scatter
 data (a normal x, and a y skewed by x): `geom_histogram(bins = 100)`
 with one group and with three stacked groups (`fill`),
+`geom_freqpoly(bins = 100)` with three groups (`colour`),
 `geom_bin_2d(bins = 100)` and `geom_hex(bins = 60)`. The fast layers
 give the same layer data as the ggplot2 layers (checked with
 [`identical()`](https://rdrr.io/r/base/identical.html) before each
@@ -126,6 +153,8 @@ the fast layer passed on to ggplot2’s pipeline; every row is counted.
 | histogram | 10 million | 1.83 s | 0.16 s | 11x | 3 |
 | histogram, 3 stacked groups | 1 million | 0.33 s | 0.13 s | 2.5x | 9 |
 | histogram, 3 stacked groups | 10 million | 1.94 s | 0.22 s | 9.0x | 9 |
+| frequency polygon, 3 groups | 1 million | 0.32 s | 0.13 s | 2.4x | 9 |
+| frequency polygon, 3 groups | 10 million | 2.03 s | 0.22 s | 9.3x | 9 |
 | 2D bins | 1 million | 0.43 s | 0.12 s | 3.6x | 5 |
 | 2D bins | 10 million | 2.88 s | 0.21 s | 14x | 5 |
 | hexagons | 1 million | 0.38 s | 0.13 s | 3.0x | 5 |
@@ -229,11 +258,12 @@ Measured on 7 December 2026 on an Apple M1 Pro laptop (10 cores, 16 GB)
 with R 4.5.2, ggplot2 4.0.5, ragg 1.5.0, scattermore 1.2, hexbin 1.28.6
 and data.table 1.18.6, drawing to a 1600 x 1000 PNG at 72 dpi. The
 binned layers were timed with a load average of about 4 to 5 (recorded
-in their results file). Other software was running on the laptop during
-every run, so absolute times vary from run to run: in a few cells the
-slowest of three renders took a third longer than the fastest, or more.
-The gaps between layers are much larger than that, and they are what to
-read from these tables.
+in their results file), the frequency polygons later with a load average
+of about 10. Other software was running on the laptop during every run,
+so absolute times vary from run to run: in a few cells the slowest of
+three renders took a third longer than the fastest, or more. The gaps
+between layers are much larger than that, and they are what to read from
+these tables.
 
 The scripts and raw results are in
 [`bench/`](https://github.com/ian-flores/ggfast/tree/main/bench). To run

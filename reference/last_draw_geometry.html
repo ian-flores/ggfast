@@ -63,7 +63,10 @@ the number of bins it holds. A ratio of 1 means one bin per pixel.</p>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A data frame with one row per drawn panel (columns panel,
-raster_px_w, raster_px_h, cells_w, cells_h, ratio_w, ratio_h), or NULL.</p>
+raster_px_w, raster_px_h, cells_w, cells_h, rebinned, ratio_w,
+ratio_h), or NULL. <code>rebinned</code> is <code>TRUE</code> when a count image was binned
+again at draw time because the panel's pixels differed from those
+measured when the plot was built.</p>
     </div>
 
     <div class="section level2">
@@ -78,8 +81,8 @@ raster_px_w, raster_px_h, cells_w, cells_h, ratio_w, ratio_h), or NULL.</p>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># A ratio of 1 means one bin per device pixel</span></span></span>
 <span class="r-in"><span><span class="fu">last_draw_geometry</span><span class="op">(</span><span class="va">p</span><span class="op">@</span><span class="va">layers</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   panel raster_px_w raster_px_h cells_w cells_h   ratio_w  ratio_h</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1     1    389.6552     443.367     390     443 0.9991158 1.000828</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   panel raster_px_w raster_px_h cells_w cells_h rebinned ratio_w ratio_h</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     1         391         444     391     444    FALSE       1       1</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

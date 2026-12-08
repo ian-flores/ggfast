@@ -325,12 +325,27 @@ ggplot(pts[1:20000, ], aes(x, y, colour = cluster)) +
 
 ![](ggfast_files/figure-html/size-alpha-colour-1.png)
 
+Mapped `size` and `alpha` work too, and so does a numeric colour with
+`size` or `alpha` set: each point is drawn in its own colour, size and
+alpha, as
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+draws it, and the legends are those of
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html):
+
+``` r
+
+ggplot(pts[1:20000, ], aes(x, y, colour = x * y, size = abs(y))) +
+  geom_point_fast(alpha = 0.3)
+```
+
+![](ggfast_files/figure-html/size-mapped-1.png)
+
 Against
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
 drawn by ragg, no pixel inside the panel differed by more than 14 of 255
 levels in the tests. Shapes 16, 19 (the default), 20 and `"."` are drawn
-this way. Mapped `size`, `alpha` or `shape`, other shapes, and a numeric
-colour together with a set `size` or `alpha` are drawn by
+this way. Mapped `shape`, `stroke` or `fill` and other shapes are drawn
+by
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
 itself, with a message saying so.
 
@@ -400,6 +415,11 @@ identical(layer_data(p), layer_data(q))
 #> [1] TRUE
 ```
 
+[`geom_freqpoly_fast()`](https://ian-flores.github.io/ggfast/reference/geom_freqpoly_fast.md)
+bins the same way and draws the counts as lines, as
+[`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html)
+does.
+
 The two-dimensional layers work the same way.
 [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
 gives the hexagons the hexbin package would compute for
@@ -436,6 +456,7 @@ switches plain
 [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
 [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
 [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
 and
 [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
@@ -446,7 +467,7 @@ needs no changes:
 ``` r
 
 ggfast_enable()
-#> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 100,000 rows, geom_point() above 100,000 rows, geom_histogram(), geom_bin_2d(), geom_hex() above 100,000 rows. Turn it off with ggfast_disable().
+#> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 100,000 rows, geom_point() above 100,000 rows, geom_histogram(), geom_freqpoly(), geom_bin_2d(), geom_hex() above 100,000 rows. Turn it off with ggfast_disable().
 ggplot(walk, aes(x, y)) + geom_line()                     # geom_line_fast()
 ```
 
@@ -483,6 +504,7 @@ may be x, y, `group` and a discrete `colour`. Everything else is drawn
 by ggplot2 as usual, and so is every layer at or below the threshold,
 and every stacked area that cannot be reduced exactly.
 [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
 [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
 and
 [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
@@ -491,8 +513,10 @@ and
 [`stat_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
 and
 [`stat_bin_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
-with their default geoms) are switched with any arguments, position and
-coord, since the fast versions give the same output;
+with their default geoms, and
+[`stat_bin()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html)
+drawn as lines, steps, areas or points) are switched with any arguments,
+position and coord, since the fast versions give the same output;
 [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
 only when hexbin is installed.
 
