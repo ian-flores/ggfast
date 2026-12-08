@@ -17,25 +17,54 @@
 
 point_ink_aes <- c("size", "alpha", "shape", "stroke")
 
-# Shapes drawn in ink mode: 16 (filled circle, no border), 19 (filled
-# circle with border), 20 (small filled circle with border), "." (46).
-point_shape_code <- function(shape) {
-  if (length(shape) != 1L || is.na(shape)) return(NA_character_)
+# Aesthetics that can be mapped in ink mode, and the kinds of values each
+# accepts ("d" discrete, "n" plain numbers).
+point_per_aes <- list(size = c("d", "n"), alpha = c("d", "n"), shape = "d",
+                      stroke = "n", fill = c("d", "n"))
+
+# The pch R draws for a shape value (0 to 25, or 46 for "."), NA_integer_
+# for anything else (other characters, which R draws as text, and NA).
+# Vectorised; names as in ggplot2::translate_shape_string().
+point_pch <- function(shape) {
+  if (!length(shape)) return(integer())
+  if (is.factor(shape)) shape <- as.character(shape)
   if (is.character(shape)) {
-    if (identical(shape, ".")) return("dot")
-    shape <- tryCatch(ggplot2::translate_shape_string(shape), error = function(e) NA)
-    if (is.character(shape) || is.na(shape)) return(NA_character_)
+    out <- rep(NA_integer_, length(shape))
+    dot <- !is.na(shape) & shape == "."
+    out[dot] <- 46L
+    one <- !is.na(shape) & nchar(shape) == 1L & !dot
+    named <- !is.na(shape) & !dot & !one
+    if (any(named)) {
+      u <- unique(shape[named])
+      tr <- vapply(u, function(s) {
+        v <- tryCatch(ggplot2::translate_shape_string(s), error = function(e) NA)
+        if (is.numeric(v) && length(v) == 1L) as.integer(v) else NA_integer_
+      }, 0L)
+      out[named] <- tr[match(shape[named], u)]
+    }
+    return(out)
   }
-  if (!is.numeric(shape)) return(NA_character_)
-  switch(as.character(shape), "16" = "c16", "19" = "c19", "20" = "c20", "46" = "dot",
-         NA_character_)
+  if (!is.numeric(shape)) return(rep(NA_integer_, length(shape)))
+  ok <- !is.na(shape) & shape == round(shape) & ((shape >= 0 & shape <= 25) | shape == 46)
+  out <- rep(NA_integer_, length(shape))
+  out[ok] <- as.integer(shape[ok])
+  out
+}
+
+# Shapes drawn by the disc kernel (footprint tables): 16 (filled circle,
+# no border), 19 (filled circle with border), 20 (small filled circle with
+# border), "." (46). Every other pch is drawn by the shape kernel.
+point_shape_code <- function(shape) {
+  if (length(shape) != 1L) return(NA_character_)
+  switch(as.character(point_pch(shape)), "16" = "c16", "19" = "c19", "20" = "c20",
+         "46" = "dot", NA_character_)
 }
 
 # Is a set constant usable in ink mode? (one finite value; alpha may be NA)
 point_param_ok <- function(name, v) {
   if (length(v) != 1L) return(FALSE)
   switch(name,
-    shape = !is.na(point_shape_code(v)),
+    shape = !is.na(point_pch(v)),
     alpha = (is.logical(v) && is.na(v)) || (is.numeric(v) && (is.na(v) || (v >= 0 && v <= 1))),
     size = , stroke = is.numeric(v) && is.finite(v) && v >= 0,
     TRUE)
@@ -49,21 +78,22 @@ point_param_ok <- function(name, v) {
 point_mode <- function(self, m, data, n) {
   set <- names(self$aes_params)
   m <- m[setdiff(names(m), set)]  # set constants win over mappings, as in ggplot2
-  mapped <- intersect(names(m), c("shape", "stroke", "fill"))
-  if (length(mapped)) {
-    return(list(mode = "stock", why = paste0("It does not draw a mapped ",
-                                             paste(mapped, collapse = ", "), ".")))
-  }
-  # a mapped size or alpha: discrete, or plain numbers
+  # a mapped size, alpha, shape, stroke or fill: discrete or plain numbers
+  # (see point_per_aes)
   per <- list()
-  for (a in intersect(c("size", "alpha"), names(m))) {
+  for (a in intersect(names(point_per_aes), names(m))) {
     v <- eval_mapped(m[[a]], data)
     if (length(v) == 1L) v <- rep(v, n)
+    kinds <- point_per_aes[[a]]
     ok <- length(v) == n &&
-      (is_discrete_vec(v) || ((is.double(v) || is.integer(v)) && !is.object(v)))
+      (("d" %in% kinds && is_discrete_vec(v)) ||
+         ("n" %in% kinds && (is.double(v) || is.integer(v)) && !is.object(v)))
     if (!ok) {
-      return(list(mode = "stock", why = paste0("It does not draw a mapped ", a,
-                                               " of class ", class(v)[1], ".")))
+      what <- if (length(v) == n && is_discrete_vec(v)) "that is discrete" else
+        if ("d" %in% kinds && !"n" %in% kinds) "that is numeric" else
+          paste("of class", class(v)[1])
+      return(list(mode = "stock", why = paste0("It does not draw a mapped ", a, " ",
+                                               what, ".")))
     }
     per[[a]] <- v
   }
@@ -85,7 +115,7 @@ point_mode <- function(self, m, data, n) {
     if (length(bad)) {
       return(list(mode = "stock", why = paste0("It does not draw this ",
                                                paste(bad, collapse = ", "),
-                                               " (shapes 16, 19, 20 and \".\" only).")))
+                                               " (shapes 0 to 25 and \".\" only).")))
     }
   }
   if (length(ink) || length(per)) {
@@ -128,9 +158,6 @@ point_draw_reduce <- function(self, data, plot, store, mode) {
   if (!compat_draw_ok()) {
     return(list(stock = paste("ggplot2 does not behave as expected:",
                               .ggfast_state$draw_why %||% "draw check failed")))
-  }
-  if (!compat_coord_is_linear(plot)) {
-    return(list(stock = "It does not draw on a non-linear coord."))
   }
   x_raw <- eval_mapped(m$x, data)
   y_raw <- eval_mapped(m$y, data)
@@ -180,6 +207,9 @@ point_draw_reduce <- function(self, data, plot, store, mode) {
     v <- mode$per[[a]]
     if (is_discrete_vec(v)) {
       lev <- colour_levels(v, n)
+      if (as.integer(lev$L) > 64L) {
+        return(list(stock = paste0("It draws a mapped ", a, " with at most 64 levels.")))
+      }
       present <- levels_present(lev)
       extra[[a]] <- list(vals = lev$level_values[present], ids = present)
       rec$per[[a]] <- list(lev = lev[c("code", "cmin", "lut", "na_level", "L")])
@@ -301,30 +331,60 @@ npc_affine <- function(data, panel_params, coord) {
 # Draw side: one gTree per panel, rasterised in makeContent().
 point_draw_panel <- function(st, data, panel_params, coord, store) {
   g <- data$ggfast_panel[1]
-  aff <- npc_affine(data, panel_params, coord)
-  x <- list(st = st, panel = g, aff = aff, store = store)
+  # a non-linear coord: the rows' panel npc positions come from the coord's
+  # transform() when the panel is drawn (point_draw_xy()); the map from npc
+  # to the panel is the identity
+  nonlin <- !compat_guard("Coord$is_linear()", isTRUE(coord$is_linear()))
+  aff <- if (nonlin) c(0, 1, 0, 0, 0, 1) else npc_affine(data, panel_params, coord)
+  x <- list(st = st, panel = g, aff = aff, store = store,
+            npc = if (nonlin) list(coord = coord, pp = panel_params))
   if (st$mode == "ink") {
     d1 <- data[1, , drop = FALSE]
-    shape <- point_shape_code(d1$shape)
-    size <- d1$size; stroke <- d1$stroke
     size_mapped <- !is.null(st$per$size)
     alpha_mapped <- !is.null(st$per$alpha)
+    stroke_mapped <- !is.null(st$per$stroke)
     x$token <- data$ggfast_token[1]
-    # per-level values of a discrete size / alpha (as mapped in the tiny rows)
+    # per-level values of a discrete mapped aesthetic (as mapped in the
+    # tiny rows; the same in every panel)
     for (aa in names(st$per)) {
       id <- data[[paste0("ggfast_", aa, "_level")]]
       if (is.null(st$per[[aa]]$lev) || is.null(id)) next
-      tab <- rep(NA_real_, st$per[[aa]]$lev$L)
+      tab <- rep(data[[aa]][NA_integer_], st$per[[aa]]$lev$L)
       k <- !is.na(id)
       tab[id[k]] <- data[[aa]][k]
       x[[paste0(aa, "_tab")]] <- tab
     }
-    ok <- !is.na(shape) && is.numeric(stroke) && is.finite(stroke) && stroke >= 0 &&
-      (size_mapped || (is.numeric(size) && is.finite(size) && size >= 0))
+    stroke <- d1$stroke; size <- d1$size
+    ok_num <- function(v) is.numeric(v) && length(v) == 1L && is.finite(v) && v >= 0
+    shape <- point_shape_code(d1$shape)
+    # the disc kernel: a constant 16, 19, 20 or "." and no mapped shape,
+    # stroke or fill; every other shape goes to the shape kernel
+    x$kernel <- if (!is.na(shape) && !any(c("shape", "stroke", "fill") %in% names(st$per))) {
+      "disc"
+    } else {
+      "shape"
+    }
+    if (x$kernel == "shape") {
+      if (!is.null(st$per$shape)) {
+        # mapped shape: every level the scale maps to a value must be a
+        # shape the kernel draws (NA: those rows are not drawn)
+        pt <- point_pch(x$shape_tab)
+        bad <- !is.na(x$shape_tab) & is.na(pt)
+        x$pch_tab <- pt
+        ok_shape <- !any(bad)
+      } else {
+        x$pch0 <- point_pch(d1$shape)
+        ok_shape <- length(x$pch0) == 1L && !is.na(x$pch0)
+      }
+    } else {
+      ok_shape <- TRUE
+    }
+    ok <- ok_shape && (stroke_mapped || ok_num(stroke)) && (size_mapped || ok_num(size))
     if (!ok) {
       inform_once("point_ink_theme", paste(
-        "geom_point_fast() drew a panel with geom_point(): the point shape, size or",
-        "stroke from the theme is not one it draws (shapes 16, 19, 20 and \".\")."))
+        "geom_point_fast() drew a panel with geom_point(): a point shape, size or",
+        "stroke from the theme or a shape scale is not one it draws (shapes 0 to",
+        "25 and \".\")."))
       return(point_stock_grob(st, x, data, panel_params, coord))
     }
     # colour per level (data rows carry one level each; single colour: row 1);
@@ -335,19 +395,28 @@ point_draw_panel <- function(st, data, panel_params, coord, store) {
     keep <- if (nl == 1L) 1L else which(!duplicated(lv) & !is.na(lv))
     cols <- ggplot2::alpha(data$colour[keep], if (alpha_mapped) NA else data$alpha[keep])
     m8 <- grDevices::col2rgb(cols, alpha = TRUE) / 255
+    if (x$kernel == "shape") m8[, is.na(cols)] <- NaN  # no colour, also with a mapped alpha
     rgba[, if (nl == 1L) 1L else lv[keep]] <- m8
     x$rgba <- as.double(rgba)
     x$alpha <- if (alpha_mapped) NA else d1$alpha
     x$shape <- shape
-    x$stroke_pt <- stroke * ggplot2::.stroke / 2
-    x$fontsize <- if (!size_mapped) size * ggplot2::.pt + x$stroke_pt
-    x$lwd <- stroke * ggplot2::.stroke / 2
+    x$stroke_pt <- if (!stroke_mapped) stroke * ggplot2::.stroke / 2
+    x$fontsize <- if (!size_mapped && !stroke_mapped) size * ggplot2::.pt + x$stroke_pt
+    x$lwd <- x$stroke_pt
+    x$size <- if (!size_mapped) size
+    if (x$kernel == "shape" && is.null(st$per$fill)) {
+      # a constant fill (NA unless set): with a set alpha as ggplot2 applies it
+      x$fill0 <- ggplot2::alpha(d1$fill, if (alpha_mapped) NA else d1$alpha)
+    }
+    if (!is.null(x$fill_tab) && !alpha_mapped) {
+      x$fill_tab <- ggplot2::alpha(x$fill_tab, d1$alpha)
+    }
   }
   grid::gTree(x = x, name = "ggfast_point_fast", cl = "ggfast_point_draw")
 }
 
 # Stock geom_point() drawing of one panel from the kept rows (used when the
-# theme's shape / size / stroke cannot be drawn in ink mode).
+# theme's or a scale's shape / size / stroke cannot be drawn in ink mode).
 point_stock_grob <- function(st, a, data, panel_params, coord) {
   if (is.null(st$x)) return(grid::nullGrob())
   g <- data$ggfast_panel[1]
@@ -366,37 +435,74 @@ point_stock_grob <- function(st, a, data, panel_params, coord) {
     id <- rows$colid[idx]
     d1$colour <- rows$pal[ifelse(id > 0L, id, NA_integer_)]
   }
-  for (aa in names(st$per)) d1[[aa]] <- rows[[aa]][idx]
+  for (aa in names(st$per)) {
+    p <- st$per[[aa]]
+    d1[[aa]] <- if (aa %in% c("shape", "fill") && !is.null(p$lev)) {
+      a[[paste0(aa, "_tab")]][row_levels(p$lev, idx)]
+    } else if (aa == "fill") {
+      id <- rows$fillid[idx]
+      rows$fillpal[ifelse(id > 0L, id, NA_integer_)]
+    } else {
+      rows[[aa]][idx]
+    }
+  }
   ggplot2::GeomPoint$draw_panel(d1, panel_params, coord)
 }
 
-# Per-row colour, size and alpha of an ink build, mapped through the trained
-# scales once per build (cached in the layer's store): colid (1-based index
-# into pal, the distinct colours; 0 = missing colour, not drawn) for a
-# continuous colour; size and alpha (doubles) when mapped. Continuous values
-# go through the scale's map() (its oob, limits and na.value apply as for
-# geom_point()); discrete ones use the level values the tiny rows were
-# mapped to.
+# Distinct colours of a colour vector and each element's 1-based index
+# into them (0 = missing colour, not drawn).
+colour_ids <- function(cols) {
+  u <- unique(cols)
+  id <- match(cols, u)
+  miss <- which(is.na(u))
+  if (length(miss)) id[id == miss] <- 0L
+  list(id = id, pal = u)
+}
+
+# Per-row values of an ink build, mapped through the trained scales once
+# per build (cached in the layer's store): colid / pal (a continuous
+# colour: 1-based index into pal, the distinct colours; 0 = missing
+# colour, not drawn), fillid / fillpal (a continuous fill, the same way),
+# size, alpha and stroke (doubles) when mapped, pch (integer, NA = not
+# drawn) for a mapped shape. Continuous values go through the scale's map()
+# (its oob, limits and na.value apply as for geom_point()); a stroke has no
+# scale and is used as it is. Discrete ones use the level values the tiny
+# rows were mapped to (a discrete fill: fillid is the row's level, the
+# palette the levels' colours).
 point_rows <- function(st, a) {
   store <- a$store
   key <- as.character(a$token)
   if (is.environment(store) && !is.null(store$mapped[[key]])) return(store$mapped[[key]])
   out <- list()
   if (!is.null(st$cz)) {
-    cols <- compat_scale_map(compat_list_scale(st$scales, "colour"), st$cz)
-    u <- unique(cols)
-    id <- match(cols, u)
-    miss <- which(is.na(u))
-    if (length(miss)) id[id == miss] <- 0L
-    out$colid <- id
-    out$pal <- u
+    ci <- colour_ids(compat_scale_map(compat_list_scale(st$scales, "colour"), st$cz))
+    out$colid <- ci$id
+    out$pal <- ci$pal
   }
+  all_rows <- seq_along(st$x)
   for (aa in names(st$per)) {
     p <- st$per[[aa]]
+    if (aa == "fill") {
+      if (!is.null(p$vt)) {
+        ci <- colour_ids(compat_scale_map(compat_list_scale(st$scales, "fill"), p$vt))
+        out$fillid <- ci$id
+        out$fillpal <- ci$pal
+      } else {
+        id <- row_levels(p$lev, all_rows)
+        id[is.na(id)] <- 0L
+        out$fillid <- id
+      }
+      next
+    }
+    if (aa == "shape") {
+      out$pch <- point_pch(a$shape_tab)[row_levels(p$lev, all_rows)]
+      next
+    }
     out[[aa]] <- if (!is.null(p$vt)) {
-      as.double(compat_scale_map(compat_list_scale(st$scales, aa), p$vt))
+      sc <- if (!is.null(st$scales)) compat_list_scale(st$scales, aa)
+      as.double(if (is.null(sc)) p$vt else compat_scale_map(sc, p$vt))
     } else {
-      as.double(a[[paste0(aa, "_tab")]][row_levels(p$lev, seq_along(st$x))])
+      as.double(a[[paste0(aa, "_tab")]][row_levels(p$lev, all_rows)])
     }
   }
   if (is.environment(store)) {
@@ -449,8 +555,14 @@ makeContent.ggfast_point_draw <- function(x) {
            B - py0 - f[4] * sy, -f[5] * sy, -f[6] * sy,
            L - px0, R - px0, Tp - py0, B - py0)
   g <- as.integer(a$panel)
+  if (!is.null(a$npc)) {
+    st <- point_draw_xy(st, g, a$npc)
+    if (is.null(st)) return(grid::setChildren(x, grid::gList()))
+  }
   nr <- if (st$mode == "value") {
     point_value_native(st, g, map, w, h)
+  } else if (identical(a$kernel, "shape")) {
+    point_shape_native(st, a, g, map, w, h, c(px0, py0), dpi[1])
   } else {
     point_ink_native(st, a, g, map, w, h, c(px0, py0), dpi[1])
   }
@@ -530,3 +642,89 @@ point_ink_native <- function(st, a, g, map, w, h, origin, dpi) {
                    colid, if (is.null(rows$alpha)) double() else rows$alpha, rad,
                    isTRUE(st$parallel))
 }
+
+# Colours as 4 x n straight RGBA values 0-1; a missing colour is NaN (never
+# drawn, also when a mapped alpha replaces the alpha).
+rgba_values <- function(cols) {
+  m <- grDevices::col2rgb(cols, alpha = TRUE) / 255
+  m[, is.na(cols)] <- NaN
+  as.double(m)
+}
+
+# The shape kernel: every pch 0 to 25 and ".", with per-row shape, size,
+# stroke, colour, fill and alpha.
+point_shape_native <- function(st, a, g, map, w, h, origin, dpi) {
+  rows <- point_rows(st, a)
+  n <- length(st$x)
+  # colours: one palette, colour entries first, then fill entries
+  cid <- integer()
+  if (!is.null(rows$colid)) {
+    pal <- if (is.na(a$alpha)) rows$pal else ggplot2::alpha(rows$pal, a$alpha)
+    cpal <- rgba_values(pal)
+    cid <- rows$colid
+  } else if (!is.null(st$lev)) {
+    cpal <- a$rgba
+    cid <- row_levels(st$lev, seq_len(n))
+    cid[is.na(cid)] <- 0L
+  } else {
+    cpal <- a$rgba[1:4]
+  }
+  nc <- as.integer(length(cpal) / 4)
+  fid <- integer()
+  if (!is.null(rows$fillid)) {
+    fp <- if (!is.null(rows$fillpal)) {
+      if (is.na(a$alpha)) rows$fillpal else ggplot2::alpha(rows$fillpal, a$alpha)
+    } else {
+      a$fill_tab
+    }
+    fpal <- rgba_values(fp)
+    fid <- rows$fillid
+    k <- fid > 0L
+    fid[k] <- fid[k] + nc
+    fid0 <- 0L
+  } else {
+    fpal <- rgba_values(a$fill0)
+    fid0 <- nc + 1L
+  }
+  # symbol size (font size) and line width in device pixels
+  sz <- rows$size %||% a$size
+  stp <- if (!is.null(rows$stroke)) {
+    s <- rows$stroke
+    s[is.na(s)] <- 0  # as geom_point(): a missing stroke draws no border
+    s * ggplot2::.stroke / 2
+  } else {
+    a$stroke_pt
+  }
+  fs <- (sz * ggplot2::.pt + stp) / 72 * dpi
+  lw <- stp * dpi / 96
+  one <- function(v) if (length(v) == 1L) v else 0
+  many <- function(v) if (length(v) == 1L) double() else as.double(v)
+  stamp_shapes_raw(st$x, st$y, st$pid, g, map, w, h, as.double(origin),
+                   if (is.null(rows$pch)) integer() else rows$pch,
+                   if (is.null(rows$pch)) as.integer(a$pch0) else 0L,
+                   many(fs), as.double(one(fs)), many(lw), as.double(one(lw)),
+                   cid, 1L, fid, as.integer(fid0), c(cpal, fpal),
+                   if (is.null(rows$alpha)) double() else rows$alpha,
+                   max(0.5, 0.005 * dpi), isTRUE(st$parallel))
+}
+
+# A build record whose x / y are the panel npc positions of panel g's rows
+# (other rows NaN, so no kernel draws them), through a non-linear coord's
+# transform() with the panel's parameters. NULL if the transform fails
+# (with a message: the panel is drawn without the layer).
+point_draw_xy <- function(st, g, npc) {
+  n <- length(st$x)
+  idx <- if (length(st$pid)) which(st$pid == g) else seq_len(n)
+  pos <- tryCatch(point_npc(npc$coord, npc$pp, st$x[idx], st$y[idx]), error = function(e) {
+    inform_once("point_npc_failed", paste(
+      "geom_point_fast() did not draw a panel: the coord's transform() failed:",
+      conditionMessage(e)))
+    NULL
+  })
+  if (is.null(pos)) return(NULL)
+  x <- rep(NaN, n); y <- rep(NaN, n)
+  x[idx] <- pos$x; y[idx] <- pos$y
+  st$x <- x; st$y <- y
+  st
+}
+

@@ -182,26 +182,38 @@ test_that("decision table: points", {
                          geom_point()))                                     # date colour
   many <- transform(d, m = factor(seq_len(nrow(d)) %% 65))
   expect_false(swapped(ggplot(many, aes(x, y, colour = m)) + geom_point())) # > 64 levels
-  for (a in c("shape", "stroke", "fill")) {
-    m <- aes(x, y); m[[a]] <- if (a %in% c("shape", "fill")) quote(f) else quote(z)
-    expect_false(swapped(ggplot(d, m) + geom_point()), label = paste("mapped", a))
+  # mapped shape (discrete), stroke (numeric) and fill (either): switched
+  for (a in c("shape", "stroke", "fill", "fill_num")) {
+    m <- aes(x, y)
+    m[[sub("_num", "", a)]] <- if (a %in% c("shape", "fill")) quote(f) else quote(z)
+    expect_true(swapped(ggplot(d, m) + geom_point()), label = paste("mapped", a))
   }
+  # a numeric shape: left to geom_point(), which stops as it does without ggfast
+  expect_error(swapped(ggplot(d, aes(x, y, shape = z)) + geom_point()), "continuous variable")
+  expect_false(swapped(ggplot(d, aes(x, y, stroke = f)) + geom_point()))  # discrete stroke
   expect_false(swapped(ggplot(d, aes(x, y, label = f)) + geom_point()))    # other aesthetic
   expect_false(swapped(ggplot(d, aes(k, y)) + geom_point()))               # discrete x
-  expect_false(swapped(base + geom_point() + coord_polar()))
-  # set size / alpha / stroke / shapes 16, 19, 20, "." (with a colour or a
-  # discrete colour mapping): switched
+  # non-linear coords: counts, a numeric colour and drawn points
+  for (cs in list(coord_polar(), coord_radial(), coord_transform(x = "reverse"))) {
+    expect_true(swapped(base + geom_point() + cs))
+    expect_true(swapped(ggplot(d, aes(x, y, colour = z)) + geom_point() + cs))
+    expect_true(swapped(base + geom_point(shape = 21, size = 2) + cs))
+  }
+  # set size / alpha / stroke / shapes 0 to 25 and "." (with a colour, a
+  # fill or a discrete colour mapping): switched
   ok <- list(list(size = 2), list(alpha = 0.5), list(stroke = 1), list(shape = 16),
              list(shape = "."), list(size = 3, alpha = 0.2, colour = "red"),
-             list(shape = "circle small", alpha = NA))
+             list(shape = "circle small", alpha = NA), list(shape = 3),
+             list(shape = 21, alpha = 0.5, fill = "red"), list(shape = "triangle open"))
   for (a in ok) {
     expect_true(swapped(base + do.call(geom_point, a)), label = paste(names(a), collapse = " "))
   }
   expect_true(swapped(ggplot(d, aes(x, y, colour = k)) + geom_point(size = 2, alpha = 0.3)))
-  # not wrapped: other shapes, fill or colour alone, vectors, other
+  # not wrapped: text shapes, fill or colour alone, vectors, other
   # positions and stats, other geoms
-  set <- list(list(shape = 3), list(shape = 21, alpha = 0.5), list(fill = "red"),
-              list(colour = "red"), list(size = -1), list(alpha = 2), list(size = 1:2 / 2))
+  set <- list(list(shape = "a"), list(shape = 26), list(fill = "red"),
+              list(colour = "red"), list(size = -1), list(alpha = 2), list(size = 1:2 / 2),
+              list(shape = 21, fill = c("red", "blue")))
   for (a in set) {
     l <- do.call(geom_point, a)
     expect_identical((base + l)@layers[[1]], l, label = paste("set", names(a), collapse = " "))
@@ -282,11 +294,17 @@ test_that("an enabled geom_point() with a continuous colour, set alpha or mapped
   expect_identical(png_bytes(pa(geom_point(size = 2, alpha = 0.3))), explicit_a)
   expect_identical(png_bytes(pz(geom_point(alpha = 0.3))), explicit_za)
   expect_identical(suppressWarnings(png_bytes(ps(geom_point()))), explicit_s)
+  # other shapes, mapped shape and fill
+  pf <- function(l) ggplot(d, aes(x, y, shape = k, fill = z)) + l
+  explicit_f <- png_bytes(pf(geom_point_fast(size = 2)))
+  explicit_21 <- png_bytes(pa(geom_point_fast(shape = 21, alpha = 0.3)))
+  expect_identical(png_bytes(pf(geom_point(size = 2))), explicit_f)
+  expect_identical(png_bytes(pa(geom_point(shape = 21, alpha = 0.3))), explicit_21)
   expect_false(identical(explicit_a, stock_a))  # rounding differs from ragg's
   # not switched: drawn by ggplot2 exactly
-  stock_21 <- png_bytes(pa(geom_point(shape = 21, alpha = 0.3)))
+  stock_a <- png_bytes(pa(geom_point(shape = "a", alpha = 0.3)))
   ggfast_disable()
-  expect_identical(png_bytes(pa(geom_point(shape = 21, alpha = 0.3))), stock_21)
+  expect_identical(png_bytes(pa(geom_point(shape = "a", alpha = 0.3))), stock_a)
 })
 
 test_that("facets and groups match the explicit fast layers", {

@@ -314,9 +314,9 @@ reproduces pixel for pixel at 72 dpi.
 
 ### Size and alpha: the points themselves
 
-With `size`, `alpha`, `shape` or `stroke` set, or `size` or `alpha`
-mapped, the layer draws the points themselves into the image, the way
-ragg draws them. ragg draws a circle as a polygon, with 4 to 64 vertices
+With `size`, `alpha`, `shape` or `stroke` set, or `size`, `alpha`,
+`shape`, `stroke` or `fill` mapped, the layer draws the points themselves
+into the image, the way ragg draws them. ragg draws a circle as a polygon, with 4 to 64 vertices
 depending on the radius, fills it, then strokes its outline with round
 joins, compositing fill and stroke separately; the stroke is why
 translucent points have a slightly darker rim. The layer computes the
@@ -324,6 +324,16 @@ exact area of the filled polygon and of the stroke inside each pixel, for
 32 by 32 positions of the centre within a pixel (16 by 16 for points over
 24 px in radius), and stamps those tables for every point. Shapes 16, 19
 (the default), 20 and `"."` are drawn this way.
+
+Every other shape, and every point when `shape`, `stroke` or `fill` is
+mapped, is drawn the way R's graphics engine hands a symbol to ragg: as
+the rectangles, circles, polygons and lines it is made of, each filled
+and then stroked, each pass composited on its own. The passes go through
+the same port of AGG's stroker and rasteriser as the path image, so their
+coverage is ragg's, and inside the panel a point differs from
+`geom_point()` by at most 2 of 255 levels, from the compositing. This
+costs about 2 microseconds per point on one thread, several times the
+tables' cost.
 
 A numeric colour, a mapped `size` and a mapped `alpha` are mapped through
 the plot's trained scales, once per row, and every point is drawn in its
@@ -372,6 +382,15 @@ grid yourself.
 
 The other modes, a numeric colour and drawn points, read the panel's
 pixels only when it is drawn, so they need no copy.
+
+With `coord_flip()` the counts are binned with the data's y across and x
+up, on the same pixel grid. On a non-linear coord, such as
+`coord_transform()`, `coord_polar()` or `coord_radial()`, each point is
+first sent through the coord's `transform()`, with the panel's
+parameters taken from the measurement, and counted in the device pixel
+it lands in; the drawn modes do the same when the panel is drawn. The
+counts are binned again if the panel's parameters at drawing differ from
+the measured ones.
 
 ## Dense paths as images
 
@@ -425,7 +444,8 @@ plus one row per distinct count. The images are then drawn through the
 scales ggplot2 trained, using each scale's own `map()`, so limits, `oob`,
 transformations, binned scales, `na.value` and anything you add with
 `scale_*()` act as they do on the ggplot2 layers. Facets, free scales,
-`coord_cartesian()` limits and `coord_flip()` work the same way.
+`coord_cartesian()` limits, `coord_flip()` and, for scatter plots,
+non-linear coords work the same way.
 
 ## Compatibility and fallbacks
 
@@ -452,17 +472,17 @@ draws the full data, so the picture is right but no faster, and except
 where noted it says so in a message.
 
 * **Non-linear coords.** With `coord_polar()` or `coord_transform()` the
-  line family draws the full data. `geom_point_fast()` still counts, but
-  a numeric colour or a set or mapped size or alpha is drawn by
-  `geom_point()`.
+  line family draws the full data. `geom_point_fast()` counts there only
+  with `bins = "panel"`; other `bins` are drawn by `geom_point()`.
 * **Stacked areas** whose groups do not share their x values, have
   missing values or both signs, and `position_fill()`.
 * **Paths, lines and steps drawn as images** need what is listed above;
   otherwise the reduced rows are drawn.
-* **Scatter aesthetics.** A mapped `shape`, `stroke` or `fill`, shapes
-  other than 16, 19, 20 and `"."`, sizes, alphas or colours that are
-  neither numeric nor discrete (such as dates), and more than 64 colour
-  levels with size or alpha set are drawn by `geom_point()`.
+* **Scatter aesthetics.** Shapes drawn as text (`shape = "a"`, set, from
+  a shape scale or from the theme), a discrete `stroke`, sizes, alphas,
+  fills or colours that are neither numeric nor discrete (such as dates),
+  and more than 64 levels of a colour with size or alpha set, or of a
+  mapped shape or fill, are drawn by `geom_point()`.
 * **Binned layers** with scale limits (`xlim()`), function-valued `bins`,
   `binwidth` or `breaks`, a continuous `fill` and a few other cases are
   not reduced before the stat, but still counted in Rust. Groups with infinite (or, for 2D bins and hexagons, missing)
@@ -500,9 +520,6 @@ Each of these is described above; they are collected here.
   8-bit compositing.
 * **The path and line images** match ragg pixel for pixel only for one
   opaque colour; other devices get an image close to their own drawing.
-* **`coord_flip()` and non-linear coords** use an older measurement for
-  count images: a grid of about the panel's size, scaled to the panel
-  (with `coord_flip()` measured 7.6 percent off in width).
 * **Weights.** Sums of non-integer weights in the binned layers can
   differ from ggplot2's in the last digits.
 * **ggplot2 internals.** A future ggplot2 can turn the fast layers into

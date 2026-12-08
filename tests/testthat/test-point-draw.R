@@ -623,27 +623,36 @@ test_that("unsupported cases are drawn by geom_point() with one message", {
   d <- pd_data(3000)
   d$day <- as.Date("2020-01-01") + seq_len(nrow(d))
   cases <- list(
-    mapped_shape = list(aes(x, y, shape = f), list()),
-    mapped_stroke = list(aes(x, y, stroke = z), list()),
-    shape_21 = list(aes(x, y), list(shape = 21, alpha = 0.5)),
+    text_shape = list(aes(x, y), list(shape = "a", alpha = 0.5)),
+    explicit_bins_polar = list(aes(x, y), list(bins = c(30, 30)), coord_polar()),
     date_size = list(aes(x, y, size = day), list()),
     date_colour = list(aes(x, y, colour = day), list()))
-  if (!full_run) cases <- cases[c("mapped_shape", "date_size")]
+  if (!full_run) cases <- cases[c("text_shape", "date_size")]
   for (nm in names(cases)) {
     cs <- cases[[nm]]
-    fast <- ggplot(d, cs[[1]]) + do.call(geom_point_fast, cs[[2]])
-    stock <- ggplot(d, cs[[1]]) + do.call(geom_point, cs[[2]])
+    fast <- ggplot(d, cs[[1]]) + do.call(geom_point_fast, cs[[2]]) + cs[3]
+    stock <- ggplot(d, cs[[1]]) + do.call(geom_point, cs[[2]][names(cs[[2]]) != "bins"]) + cs[3]
     expect_message(B <- render_arr(fast), "drew this layer with", label = nm)
     A <- render_arr(stock)
     expect_identical(A, B, label = nm)
   }
-  # a theme point shape the layer does not draw: geom_point() at draw time
-  th <- theme(geom = element_geom(pointshape = 21))
+  # a theme point shape or a shape scale value the layer does not draw
+  # (text): geom_point() at draw time
+  th <- theme(geom = element_geom(pointshape = "a"))
   fast <- ggplot(d, aes(x, y)) + geom_point_fast(alpha = 0.5) + th
   stock <- ggplot(d, aes(x, y)) + geom_point(alpha = 0.5) + th
   ggfast:::compat_reset()
   expect_message(B <- render_arr(fast), "theme")
   expect_identical(render_arr(stock), B)
+  sc <- scale_shape_manual(values = c(a = "a", b = "b"))
+  fast <- ggplot(d, aes(x, y, shape = f)) + geom_point_fast() + sc
+  stock <- ggplot(d, aes(x, y, shape = f)) + geom_point() + sc
+  ggfast:::compat_reset()
+  expect_message(B <- render_arr(fast), "shape scale")
+  expect_identical(render_arr(stock), B)
+  # a discrete stroke: geom_point() (which stops, as it does without ggfast)
+  expect_message(expect_error(render_arr(ggplot(d, aes(x, y, stroke = f)) + geom_point_fast())),
+                 "stroke that is discrete")
 })
 
 test_that("only the two newest builds keep their rows", {
@@ -658,4 +667,142 @@ test_that("only the two newest builds keep their rows", {
   expect_message(grid::grid.draw(ggplot_gtable(b1)), "two most recent builds")
   expect_no_message(grid::grid.draw(ggplot_gtable(b3)))
   dev.off()
+})
+
+# ---- shapes 0 to 25 and mapped shape / fill / stroke (shape kernel) --------
+
+# Every pass of every primitive goes through the AGG port (stroker, cell
+# rasteriser, clipping), so the coverage is ragg's; what differs is the
+# compositing: ragg rounds to 8 bits after each pass, the image once.
+shape_check <- function(d, res, args, shift = 0, max_diff = 4, mapping = aes(x, y),
+                        extra = NULL) {
+  wh <- round(c(3.5, 2.5) * res)
+  th <- th_panel + theme(plot.margin = margin(5.5 + shift, 5.5 + shift * 0.7, 5.5 + shift,
+                                              5.5 + shift))
+  stock <- ggplot(d, mapping) + do.call(geom_point, args) + extra + th
+  fast <- ggplot(d, mapping) + do.call(geom_point_fast, args) + extra + th
+  A <- suppressWarnings(render_arr(stock, wh[1], wh[2], res))
+  expect_no_message(B <- suppressWarnings(render_arr(fast, wh[1], wh[2], res)),
+                    message = "drew")
+  info <- paste("res", res, "shift", shift, paste(names(args), args, collapse = " "))
+  # measured: at most 2 on isolated points (the compositing), 3 where
+  # translucent points overlap
+  expect_lte(max(interior_diff(A, B)), max_diff, label = info)
+  inkA <- sum(1 - A[, , 2]); inkB <- sum(1 - B[, , 2])
+  expect_lt(abs(inkA - inkB) / inkA, 0.001, label = info)
+  invisible(list(A = A, B = B, fast = fast))
+}
+
+test_that("shapes 0 to 25 match geom_point() (size, alpha, fill, stroke, dpi, offsets)", {
+  set.seed(3)
+  d <- data.frame(x = runif(25), y = runif(25))
+  # (16, 19 and 20 with nothing mapped are drawn from the disc tables,
+  # checked above)
+  shapes <- if (full_run) setdiff(0:25, c(16, 19, 20)) else c(0, 2, 4, 8, 11, 15, 17, 18, 21, 22, 25)
+  for (sh in shapes) {
+    shape_check(d, 72, list(shape = sh, size = 4, alpha = 0.4, fill = "orange",
+                            stroke = 1.2))
+    if (!full_run) next
+    shape_check(d, 72, list(shape = sh, size = 2, fill = "orange"), shift = 0.6)
+    shape_check(d, 150, list(shape = sh, size = 3, alpha = 0.6, fill = "#3366CC80",
+                             stroke = 0.3), shift = 0.3)
+  }
+  # names, zero stroke, an invisible border (ragg then snaps the square to
+  # whole pixels)
+  shape_check(d, 72, list(shape = "triangle down filled", size = 5, fill = "red"))
+  shape_check(d, 72, list(shape = 21, size = 5, stroke = 0, fill = "red"))
+  shape_check(d, 72, list(shape = 22, size = 5, colour = "transparent", fill = "red",
+                          alpha = 0.5))
+  # a missing colour: the point is not drawn, also with a fill
+  A <- suppressWarnings(render_arr(ggplot(d, aes(x, y)) + th_panel +
+                                     geom_point(shape = 22, size = 5, colour = NA, fill = "red")))
+  B <- render_arr(ggplot(d, aes(x, y)) + th_panel +
+                    geom_point_fast(shape = 22, size = 5, colour = NA, fill = "red"))
+  expect_identical(A, B)
+  if (full_run) {
+    shape_check(d, 300, list(shape = 8, size = 1.5, stroke = 2))
+    shape_check(d, 72, list(shape = 23, size = 0.5, fill = "red"))
+  }
+})
+
+test_that("mapped shape, fill and stroke match geom_point(); legends equal", {
+  set.seed(4)
+  n <- 3000
+  d <- data.frame(x = rnorm(n), y = rnorm(n), f = sample(c("a", "b", "c", "d"), n, TRUE),
+                  g = factor(sample(c("p", "q", NA), n, TRUE)), z = rexp(n),
+                  s = runif(n, 0, 2))
+  d$s[1:20] <- NA
+  cases <- list(
+    shape = list(aes(x, y, shape = f), list(alpha = 0.5)),
+    shape_colour_na = list(aes(x, y, shape = g, colour = f), list()),
+    shape_manual = list(aes(x, y, shape = f), list(size = 2),
+                        scale_shape_manual(values = c(21, 3, 17, 8))),
+    fill_discrete = list(aes(x, y, fill = f), list(shape = 21, size = 3, alpha = 0.6)),
+    fill_continuous = list(aes(x, y, fill = z), list(shape = 22, size = 3),
+                           scale_fill_viridis_c(transform = "log10")),
+    stroke = list(aes(x, y, stroke = s), list(shape = 21, fill = "white")),
+    everything = list(aes(x, y, shape = f, fill = z, stroke = s, size = z, alpha = s / 2),
+                      list(), scale_shape_manual(values = 21:24)))
+  if (!full_run) cases <- cases[c("shape", "fill_continuous", "everything")]
+  for (nm in names(cases)) for (sh in if (full_run) c(0, 0.6) else 0) {
+    cs <- cases[[nm]]
+    r <- shape_check(d, 72, cs[[2]], shift = sh, max_diff = 6, mapping = cs[[1]],
+                     extra = cs[3])
+    # outside the image every pixel is the same: axes and legends
+    boxes <- r$fast@layers[[1]]$geom_params$ggfast_store$last_raster_box
+    inside <- matrix(FALSE, dim(r$A)[1], dim(r$A)[2])
+    for (bx in boxes) inside[bx[["rows1"]]:bx[["rows2"]], bx[["cols1"]]:bx[["cols2"]]] <- TRUE
+    expect_identical(r$A[, , 1:3][rep(!inside, 3)], r$B[, , 1:3][rep(!inside, 3)], label = nm)
+  }
+  # the guides themselves
+  p <- function(l) ggplot(d, aes(x, y, shape = f, fill = z)) + l
+  expect_identical(get_guide_data(p(geom_point_fast()), "shape"),
+                   get_guide_data(p(geom_point()), "shape"))
+  expect_identical(get_guide_data(p(geom_point_fast()), "fill"),
+                   get_guide_data(p(geom_point()), "fill"))
+})
+
+test_that("shape kernel on large random data stays within measured bounds", {
+  skip_on_cran()
+  set.seed(6)
+  n <- 1e5
+  d <- data.frame(x = rnorm(n), y = rnorm(n), k = sample(c("a", "b", "c"), n, TRUE))
+  for (args in list(list(shape = 21, fill = "gold", alpha = 0.2, size = 2),
+                    list(shape = 4, alpha = 0.1), list(shape = 15, alpha = 0.05))) {
+    A <- render_arr(ggplot(d, aes(x, y, colour = k)) + do.call(geom_point, args) + th_panel,
+                    800, 600)
+    B <- render_arr(ggplot(d, aes(x, y, colour = k)) + do.call(geom_point_fast, args) +
+                      th_panel, 800, 600)
+    dd <- interior_diff(A, B)
+    info <- paste(names(args), args, collapse = " ")
+    # ragg's 8-bit rounding after each of many overlapping passes
+    expect_lte(max(dd), 12, label = info)
+    expect_lt(mean(dd), 1, label = info)
+  }
+})
+
+test_that("non-linear coords: numeric colour and drawn points after the coord's transform", {
+  set.seed(7)
+  n <- 4000
+  d <- data.frame(x = rnorm(n, 5), y = rexp(n), z = runif(n))
+  coords <- list(polar = coord_polar(), radial = coord_radial(inner.radius = 0.2),
+                 sqrt = coord_transform(y = "sqrt"))
+  if (!full_run) coords <- coords[c("polar", "sqrt")]
+  for (nm in names(coords)) {
+    cs <- coords[[nm]]
+    # a numeric colour, last value per pixel: exactly geom_point(shape = ".")
+    A <- render_arr(ggplot(d, aes(x, y, colour = z)) + geom_point(shape = ".") + cs + th_panel)
+    expect_no_message(B <- render_arr(ggplot(d, aes(x, y, colour = z)) +
+                                        geom_point_fast(colour_fun = "last") + cs + th_panel),
+                      message = "drew")
+    expect_gt(mean(A == B), 0.9999, label = nm)
+    # drawn points (disc kernel and shape kernel)
+    for (args in list(list(alpha = 0.3), list(shape = 24, fill = "red", alpha = 0.5))) {
+      A <- render_arr(ggplot(d, aes(x, y)) + do.call(geom_point, args) + cs + th_panel)
+      B <- render_arr(ggplot(d, aes(x, y)) + do.call(geom_point_fast, args) + cs + th_panel)
+      dd <- abs(A - B)[, , 1:3] * 255
+      expect_lte(max(dd), 16, label = paste(nm, names(args)[1]))
+      expect_lt(mean(dd), 0.2, label = paste(nm, names(args)[1]))
+    }
+  }
 })

@@ -52,6 +52,30 @@ point_raster_raw <- function(u, v, r, lw) .Call(wrap__point_raster_raw, u, v, r,
 #' @noRd
 stamp_points_raw <- function(x, y, panel, which_panel, code, cmin, lut, na_level, rgba, map, w, h, origin, shape, r, lw, dot_half, colid, alpha, rad, parallel) .Call(wrap__stamp_points_raw, x, y, panel, which_panel, code, cmin, lut, na_level, rgba, map, w, h, origin, shape, r, lw, dot_half, colid, alpha, rad, parallel)
 
+#' Geometry of every pass of the shapes of pch 0 to 25 and 46 (".") for
+#' tests: list of passes (empty list for an unknown pch), each list(role,
+#' stroke, contours = list of offsets from the centre in device pixels, v
+#' down, as c(u, v) of each contour's vertices).
+#' @noRd
+shape_template_raw <- function(pch, s, lw, dot) .Call(wrap__shape_template_raw, pch, s, lw, dot)
+
+#' Draws the points of one panel with per-row shape, size, line width,
+#' colour, fill and alpha, as ragg draws them (see pch_prims()), and
+#' returns the row-major nativeRaster (w x h ints, top row first). Per-row
+#' vectors (empty = the constant after it): shp (pch 0 to 25 or 46; others
+#' and NA not drawn) / shape0; fs, the symbol size in device pixels
+#' (font size, as grid passes it) / fs0; lw, the line width in device
+#' pixels / lw0; cid and fid, 1-based colour and fill entries of pal
+#' (4 straight RGBA values 0-1 per entry, NaN = missing colour) / cid0,
+#' fid0 (a missing colour: the row is not drawn, as geom_point() removes
+#' it; a missing fill: no fill); alpha (replaces the alpha of colour and fill after rounding to 8
+#' bits, as ggplot2::alpha(); NaN keeps it). dot: half size of "." in
+#' pixels. Passes are composited source-over in data order per pixel, in
+#' floating point (ragg rounds to 8 bits after every pass). Rows are split
+#' into bands drawn in parallel; each band draws its points in data order.
+#' @noRd
+stamp_shapes_raw <- function(x, y, panel, which_panel, map, w, h, origin, shp, shape0, fs, fs0, lw, lw0, cid, cid0, fid, fid0, pal, alpha, dot, parallel) .Call(wrap__stamp_shapes_raw, x, y, panel, which_panel, map, w, h, origin, shp, shape0, fs, fs0, lw, lw0, cid, cid0, fid, fid0, pal, alpha, dot, parallel)
+
 #' Packed nativeRaster ints for colour strings "#RRGGBB" / "#RRGGBBAA"
 #' (NA string -> 0, transparent). Other strings (colour names) give NA, for
 #' the caller to convert with col2rgb().

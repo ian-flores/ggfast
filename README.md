@@ -120,8 +120,8 @@ measured.
 * **Densities.** Nothing visible changes; the values differ from
   ggplot2's by rounding only (about 1e-14 of the largest value).
 
-What a layer cannot draw this way, such as a mapped `shape`, it leaves to
-ggplot2, with a message. [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html)
+What a layer cannot draw this way, such as a point shape drawn as text,
+it leaves to ggplot2, with a message. [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html)
 lists every such case.
 
 ## Learn more

@@ -383,17 +383,17 @@ To have the switch on in every session, add
 
 A fast layer that cannot draw a plot its own way draws it as ggplot2
 would, with a message that says why. `geom_point_fast()`, for example,
-draws shapes 16, 19, 20 and `"."` itself, and leaves other shapes to
-`geom_point()`:
+draws shapes 0 to 25 and `"."` itself, and leaves shapes that R draws as
+text to `geom_point()`:
 
-```{r fallback, fig.alt = "Five thousand points drawn as open circles by geom_point()."}
+```{r fallback, fig.alt = "Five thousand points drawn as the letter a by geom_point()."}
 ggplot(pts[1:5000, ], aes(x, y)) +
-  geom_point_fast(shape = 21)
+  geom_point_fast(shape = "a")
 ```
 
-The same happens for a mapped `shape`, `stroke` or `fill`, a stacked
-area whose groups have different x values, and a non-linear coord such
-as `coord_polar()`. The picture is then right but not faster. Each help
+The same happens for a discrete `stroke`, a stacked area whose groups
+have different x values, and a line on a non-linear coord such as
+`coord_polar()`. The picture is then right but not faster. Each help
 page lists its cases.
 
 Layers switched by `ggfast_enable()` fall back silently. To see whether

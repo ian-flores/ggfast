@@ -58,11 +58,11 @@
 #     (bins_verify()). Fields read from a user scale: $limits (NULL when not
 #     set) and $na.value (C4).
 #  C12 (geom_point_fast() with a continuous colour, or a set or mapped
-#     size / alpha) The ScalesList in plot@scales that setup_layer()
-#     receives (C1) is the object ggplot_build() later adds default scales
-#     to, trains and sets palettes on (it is not copied after
-#     setup_layer()), so the colour, size and alpha scales can be looked up
-#     in it when the panel is drawn
+#     size / alpha / shape / stroke / fill) The ScalesList in plot@scales
+#     that setup_layer() receives (C1) is the object ggplot_build() later
+#     adds default scales to, trains and sets palettes on (it is not copied
+#     after setup_layer()), so the colour, fill, size and alpha scales can
+#     be looked up in it when the panel is drawn
 #     (ScalesList$get_scales(), C3). A scale's $map(x) maps transformed
 #     values as map_df() does, $get_limits() gives its limits in
 #     transformed space, $oob(x, range =) is its out-of-bounds function and
@@ -488,6 +488,12 @@ compat_draw_probe <- function() {
   stopifnot(!is.null(ss), identical(ss, b3$plot@scales$get_scales("size")),
             identical(ss$map(d$z), b3$data[[1]]$size),
             identical(sa$map(log10(d$z)), b3$data[[1]]$alpha))
+  # and for a default continuous fill scale
+  p4 <- ggplot2::ggplot(d, ggplot2::aes(x, y, fill = z)) + probe
+  b4 <- ggplot2::ggplot_build(p4)
+  sf <- rec$scales$get_scales("fill")
+  stopifnot(!is.null(sf), identical(sf, b4$plot@scales$get_scales("fill")),
+            identical(sf$map(d$z), b4$data[[1]]$fill))
   TRUE
 }
 
