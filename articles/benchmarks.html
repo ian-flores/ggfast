@@ -161,6 +161,108 @@ package, which also rasterizes points, here at the device’s pixel size.
 “With colour” is <code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code> with <code>colour</code>
 mapped to the 3-level factor.</p>
 <p><img src="benchmarks_files/figure-html/scaling-1.png" class="r-plt" alt="Log-log chart of seconds against rows for five layers. geom_line() and geom_point() grow roughly in proportion to the rows, reaching 13 and 40 seconds at 10 million rows. geom_scattermore() reaches 5 seconds. geom_line_fast() and geom_point_fast() stay between 0.1 and 0.35 seconds at every size." width="1152"></p>
+<div class="section level3">
+<h3 id="continuous-colour-alpha-and-size">Continuous colour, alpha and size<a class="anchor" aria-label="anchor" href="#continuous-colour-alpha-and-size"></a>
+</h3>
+<p><code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code> with a numeric colour (the mean per
+pixel), with <code>alpha = 0.1</code>, and with
+<code>size = 3, alpha = 0.2</code>, against the same
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> calls, on normal x and y with colour
+<code>x * y</code> plus noise. For alpha and size, “largest pixel
+difference” and “mean” compare the two images over the panel (largest
+difference of any colour channel, 0 to 255, per pixel), and “within 3”
+is the share of pixels that differ by at most 3 levels. With a numeric
+colour the two layers draw different pictures (the mean per pixel
+against the last point drawn), so only the colourbar is compared: it was
+identical.</p>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="18%">
+<col width="9%">
+<col width="11%">
+<col width="15%">
+<col width="11%">
+<col width="21%">
+<col width="4%">
+<col width="7%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">layer</th>
+<th align="left">rows</th>
+<th align="right">geom_point()</th>
+<th align="right">geom_point_fast()</th>
+<th align="right">times faster</th>
+<th align="right">largest pixel difference</th>
+<th align="right">mean</th>
+<th align="right">within 3</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">continuous colour</td>
+<td align="left">1 million</td>
+<td align="right">4.39 s</td>
+<td align="right">0.29 s</td>
+<td align="right">15x</td>
+<td align="right"></td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="even">
+<td align="left">continuous colour</td>
+<td align="left">10 million</td>
+<td align="right">43.8 s *</td>
+<td align="right">0.43 s</td>
+<td align="right">102x</td>
+<td align="right"></td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="odd">
+<td align="left">alpha = 0.1</td>
+<td align="left">1 million</td>
+<td align="right">4.13 s</td>
+<td align="right">0.18 s</td>
+<td align="right">23x</td>
+<td align="right">6</td>
+<td align="right">0.60</td>
+<td align="right">92.1%</td>
+</tr>
+<tr class="even">
+<td align="left">alpha = 0.1</td>
+<td align="left">10 million</td>
+<td align="right">40.4 s *</td>
+<td align="right">0.48 s</td>
+<td align="right">85x</td>
+<td align="right">6</td>
+<td align="right">0.99</td>
+<td align="right">81.6%</td>
+</tr>
+<tr class="odd">
+<td align="left">size = 3, alpha = 0.2</td>
+<td align="left">1 million</td>
+<td align="right">6.57 s</td>
+<td align="right">0.18 s</td>
+<td align="right">36x</td>
+<td align="right">4</td>
+<td align="right">0.50</td>
+<td align="right">99.9%</td>
+</tr>
+<tr class="even">
+<td align="left">size = 3, alpha = 0.2</td>
+<td align="left">10 million</td>
+<td align="right">62.0 s *</td>
+<td align="right">0.55 s</td>
+<td align="right">112x</td>
+<td align="right">5</td>
+<td align="right">0.68</td>
+<td align="right">99.9%</td>
+</tr>
+</tbody>
+</table>
+<p>* One render: at 40 to 60 seconds the benchmark does not repeat it.
+The machine was not idle: the load average was between 3.4 and 6.1
+during these runs (recorded in the results file).</p>
+</div>
 </div>
 <div class="section level2">
 <h2 id="steps-ribbons-areas-and-paths">Steps, ribbons, areas and paths<a class="anchor" aria-label="anchor" href="#steps-ribbons-areas-and-paths"></a>

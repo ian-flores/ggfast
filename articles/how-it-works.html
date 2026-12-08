@@ -259,9 +259,68 @@ to a muddy dark (<code>blend = "srgb"</code> mixes the stored values
 instead). The cell’s total count sets its opacity through an
 <code>alpha</code> scale, which gives the second, <code>count</code>,
 legend.</p>
-<p>A point becomes one unit of a count, so it no longer has a size, a
-shape or its own transparency. Those mappings, and continuous colour,
-are ignored with a warning.</p>
+</div>
+<div class="section level2">
+<h2 id="scatter-plots-a-continuous-colour">Scatter plots: a continuous colour<a class="anchor" aria-label="anchor" href="#scatter-plots-a-continuous-colour"></a>
+</h2>
+<p>With <code>colour</code> mapped to a numeric variable there is
+nothing to count: the picture should show the variable. The layer keeps
+the transformed positions and colour values of the build, and gives
+ggplot2 the rows holding the x and y extremes and the smallest and
+largest colour value, so the colour scale trains on the same range as
+with <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> and draws the same colourbar. When the
+panel is drawn, the layer reads the panel’s position on the device, puts
+a grid of one cell per device pixel over it and, in Rust, takes per cell
+the mean (or minimum, maximum, or the value of the last row,
+<code>colour_fun</code>) of the colour values of the points in it. Those
+summaries go through the plot’s own colour scale, the object ggplot2
+trained during the build, so limits, <code>oob</code>, transformations,
+binned scales and <code>na.value</code> act as they do on
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>’s points.</p>
+<p>Two choices decide the picture. The summary is taken in the scale’s
+transformed space, where ggplot2 does its own computing: on a log10
+scale the mean colour is that of the geometric mean. Missing values (and
+values the scale’s <code>oob</code> censors) do not enter the summary; a
+pixel holding only missing values gets <code>na.value</code>. And a
+point counts in one pixel only, while <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> draws a
+disc a few pixels across: the image is that of
+<code>geom_point(shape = ".")</code>, which
+<code>colour_fun = "last"</code> reproduces pixel for pixel at 72
+dpi.</p>
+</div>
+<div class="section level2">
+<h2 id="scatter-plots-points-with-size-and-alpha">Scatter plots: points with size and alpha<a class="anchor" aria-label="anchor" href="#scatter-plots-points-with-size-and-alpha"></a>
+</h2>
+<p>With <code>size</code>, <code>alpha</code>, <code>shape</code> or
+<code>stroke</code> set, the layer draws the points themselves, again
+into one image per panel with one cell per device pixel and again when
+the panel is drawn, so the cells are the device’s pixels. It draws each
+point as ragg does. ragg draws a circle as a polygon, with 4 to 64
+vertices depending on the radius, fills it, then strokes its outline
+with round joins, compositing fill and stroke separately; the stroke is
+why translucent points have a slightly darker rim. The layer computes
+the exact area of the filled polygon and of the stroke inside each
+pixel, for 32 by 32 positions of the centre within a pixel (16 by 16 for
+points over 24 px in radius), and stamps those tables for every
+point.</p>
+<p>Points are composited in data order with source-over, in floating
+point. For one colour that is the closed form
+<code>1 - prod(1 - alpha * coverage)</code>, which for <code>n</code>
+points fully covering a pixel is <code>1 - (1 - alpha)^n</code>. For
+several colours the order is kept too, by drawing horizontal bands of
+the image in parallel, each band going through its points in data order.
+ragg instead rounds every pixel to 8 bits after each point, which makes
+dense translucent regions stop short of their exact value (200 points
+with <code>alpha = 0.01</code> reach 213 of 255 levels of ink in ragg,
+231 here, exactly 231.1 in theory). Apart from that and anti-aliased
+edges, the two agree: no pixel inside the panel differs by more than 14
+levels in the tests, and the total ink of isolated points by at most
+0.11 percent. Pixels on the panel’s edge can differ more, because ragg
+clips each point there separately and the image only once.</p>
+<p>Mapped sizes, alphas and shapes are drawn by
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> itself: every point would need its own
+footprint, and an alpha scale would have to be evaluated for every
+row.</p>
 </div>
 <div class="section level2">
 <h2 id="measuring-the-panel">Measuring the panel<a class="anchor" aria-label="anchor" href="#measuring-the-panel"></a>
@@ -381,8 +440,15 @@ measured against the ggplot2 layer.</li>
 share their x values and have one sign; other stacks, and
 <code><a href="https://ggplot2.tidyverse.org/reference/position_stack.html" class="external-link">position_fill()</a></code>, are drawn in full.</li>
 <li>
-<strong>Scatter aesthetics.</strong> Only x, y and a discrete colour
-with up to 64 levels are used.</li>
+<strong>Scatter aesthetics.</strong> The count image uses x, y and a
+discrete colour with up to 64 levels; a numeric colour gives a per-pixel
+summary; set <code>size</code>, <code>alpha</code>, <code>shape</code>
+(16, 19, 20, <code>"."</code>) and <code>stroke</code> give the points
+themselves. Mapped <code>size</code>, <code>alpha</code>,
+<code>shape</code>, <code>stroke</code> or <code>fill</code>, other
+shapes, and a numeric colour with a set <code>size</code> or
+<code>alpha</code> are drawn by <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> itself, with a
+message.</li>
 <li>
 <strong>Binned layers and weights.</strong> Sums of non-integer
 weights are added in a different order than in ggplot2 (which adds in

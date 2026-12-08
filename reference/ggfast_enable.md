@@ -138,9 +138,11 @@ is on, and only if it is plain:
   [`coord_flip()`](https://ggplot2.tidyverse.org/reference/coord_flip.html),
   [`coord_fixed()`](https://ggplot2.tidyverse.org/reference/coord_fixed.html));
 
-- for points, nothing is set (as in `geom_point(size = 2)`) and the only
-  mapped aesthetics are x, y, `group` and a discrete `colour` with at
-  most 64 levels;
+- for points, the only mapped aesthetics are x, y, `group` and `colour`
+  (discrete with at most 64 levels, or numeric), and either nothing is
+  set, or `size`, `alpha`, `shape` (16, 19, 20 or `"."`) or `stroke` is
+  set, optionally with a constant `colour` (a numeric `colour` only when
+  nothing is set; `geom_point(colour = "red")` alone is not switched);
 
 - for binned layers, the geom and stat are those of
   [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
@@ -172,11 +174,16 @@ left alone.
 The switches change the picture by different amounts. The line-family
 swaps keep every bucket's extremes (paths: every point within 0.35 px),
 so the drawing looks nearly the same (see the "Not pixel-identical"
-sections of each layer). The point swap draws counts per pixel instead
-of points: one raster per panel with a "count" legend. The binned swaps
-draw the same bars, tiles and hexagons as ggplot2 (see the "Same output"
-sections of each layer). Turn any family off with its argument, e.g.
-`points = FALSE`.
+sections of each layer). The point swap depends on the layer: with
+nothing set it draws counts per pixel instead of points (one raster per
+panel with a "count" legend); with a numeric colour, the mean colour
+value per pixel through the plot's colour scale (same colourbar); with
+size, alpha, shape or stroke set, the points themselves as ragg draws
+them (within a few levels of 255 per pixel, see
+[`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)).
+The binned swaps draw the same bars, tiles and hexagons as ggplot2 (see
+the "Same output" sections of each layer). Turn any family off with its
+argument, e.g. `points = FALSE`.
 
 The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
 at 1e5 rows
@@ -244,9 +251,14 @@ ggplot(walk, aes(y)) +
   geom_histogram(bins = 40)
 
 
-# Not plain (size is set): drawn by geom_point()
+# Alpha set: drawn by geom_point_fast(), the points themselves
+ggplot(walk, aes(x, y)) +
+  geom_point(alpha = 0.1)
+
+
+# Not plain (shape 21 is not drawn by the fast layer): drawn by geom_point()
 ggplot(walk[1:2000, ], aes(x, y)) +
-  geom_point(size = 0.5)
+  geom_point(shape = 21)
 
 
 ggfast_disable()

@@ -20,7 +20,7 @@ the one it replaces:
 | [`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html) | [`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md) | per x bucket: first, last and the extremes of `ymin` and `ymax` |
 | [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html) | [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md) | one area like a ribbon; stacks whose groups share their x values |
 | [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html) | [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md) | rows in data order; the drawn path stays within 0.35 px of the full one |
-| [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html) | [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md) | a count per pixel |
+| [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html) | [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md) | a count per pixel; with a numeric colour, the mean per pixel; with size or alpha set, the points themselves drawn per pixel |
 | [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html) | [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md) | the same bars: bins as ggplot2 computes them, counted in Rust |
 | [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html) | [`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md) | the same tiles, counted in Rust |
 | [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html) | [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md) | the same hexagons as with hexbin, counted in Rust (hexbin not needed) |
@@ -62,6 +62,7 @@ pts <- data.frame(x = rnorm(n), y = rnorm(n),
 ggplot(pts, aes(x, y)) + geom_point()        # before
 ggplot(pts, aes(x, y)) + geom_point_fast()   # after
 ggplot(pts, aes(x, y, colour = g)) + geom_point_fast()
+ggplot(pts, aes(x, y)) + geom_point_fast(alpha = 0.05)   # the points themselves
 ```
 
 To use the fast layers in existing code without editing it, turn on the
@@ -79,11 +80,14 @@ ggfast_disable()   # back to plain ggplot2
 Seconds to draw 10 million rows to a 1600 x 1000 PNG on an Apple M1 Pro
 laptop:
 
-|                                       | ggplot2 | ggfast | times faster |
-|---------------------------------------|--------:|-------:|-------------:|
-| line                                  |  13.4 s | 0.18 s |          74x |
-| scatter                               |  40.3 s | 0.33 s |         123x |
-| scatter, coloured by a 3-level factor |         | 0.44 s |              |
+|                                             | ggplot2 | ggfast | times faster |
+|---------------------------------------------|--------:|-------:|-------------:|
+| line                                        |  13.4 s | 0.18 s |          74x |
+| scatter                                     |  40.3 s | 0.33 s |         123x |
+| scatter, coloured by a 3-level factor       |         | 0.44 s |              |
+| scatter, continuous colour (mean per pixel) |  43.8 s | 0.43 s |         102x |
+| scatter, `alpha = 0.1`                      |  40.4 s | 0.48 s |          85x |
+| scatter, `size = 3, alpha = 0.2`            |  62.0 s | 0.55 s |         112x |
 
 For comparison, the scattermore package’s `geom_scattermore()` drew the
 same scatter in 5.2 s. At 100 million rows
@@ -123,11 +127,28 @@ drops rows that stay within a quarter pixel of the last row it kept.
 
 **Scatter plots.**
 [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
-counts the points in each pixel and draws the counts as one image per
-panel, with a `count` legend. Map `colour` to a discrete variable and
-each pixel gets the mix of its groups’ colours, with a colour legend and
-a `count` legend. Because each point becomes a count, `size`, `shape`,
-`alpha` and continuous `colour` mappings are not supported.
+draws one image per panel, and what it shows depends on the call. By
+default it counts the points in each pixel and draws the counts, with a
+`count` legend; map `colour` to a discrete variable and each pixel gets
+the mix of its groups’ colours, with a colour legend and a `count`
+legend. Map `colour` to a numeric variable and each pixel shows the mean
+of that variable over its points (or the minimum, maximum or last row,
+with `colour_fun`), through the plot’s colour scale, with the same
+colourbar as
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html).
+This is a different picture from
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
+which shows whichever point was drawn last and covers several pixels per
+point. Set `size`, `alpha`, `shape` (16, 19, 20 or `"."`) or `stroke`
+and the layer draws the points themselves the way ragg draws them,
+composited in data order: measured against
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
+no pixel inside the panel differs by more than 14 of 255 levels (at most
+6 at 1 and 10 million rows with `alpha = 0.1`). Mapped `size`, `alpha`
+or `shape`, other shapes, and a numeric colour together with a set
+`size` or `alpha` are drawn by
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+itself, with a message.
 
 **Histograms, 2D bins and hexagons.**
 [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),

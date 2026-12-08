@@ -1,11 +1,9 @@
-# Scatter layer binned to a count raster before ggplot2 sees the data
+# Scatter layer for big data, drawn as one image per panel
 
-Evaluates x, y and facet variables on the raw data, bins each panel in
-Rust, and hands ggplot2 a tiny layer: per panel, one row per distinct
-count value (so the `fill` scale trains on the counts and builds an
-exact count -\> colour table) plus the rows holding the x / y extremes
-(so the position scales train on the data range). The count grids are
-stashed on the layer and drawn as one raster per panel.
+Evaluates x, y, colour and facet variables on the raw data in Rust and
+hands ggplot2 a tiny layer (the rows holding the x / y extremes, plus
+the values the legends need), so ggplot2's per-row work is skipped. Each
+panel is drawn as one image. What the image shows depends on the call:
 
 ## Usage
 
@@ -16,6 +14,7 @@ geom_point_fast(
   ...,
   bins = "panel",
   blend = c("linear", "srgb"),
+  colour_fun = c("mean", "min", "max", "last"),
   parallel = TRUE,
   show.legend = NA,
   inherit.aes = TRUE
@@ -114,9 +113,16 @@ geom_point_fast(
   and re-encodes; `"srgb"` averages the sRGB values directly (darker,
   muddier mixtures).
 
+- colour_fun:
+
+  With a continuous `colour` mapping: the summary of the colour variable
+  per pixel, `"mean"` (default), `"min"`, `"max"` or `"last"` (the last
+  row in data order, what overplotting shows). See the section
+  "Continuous colour".
+
 - parallel:
 
-  Use the rayon kernel for binning.
+  Use the rayon kernels (binning and drawing).
 
 - show.legend:
 
@@ -134,7 +140,23 @@ geom_point_fast(
 
 ## Details
 
-Details and limits:
+- Nothing set and no colour mapped: the number of points in each pixel,
+  through the `fill` scale, with a "count" legend.
+
+- A discrete `colour`: per-colour counts blended in each pixel, with a
+  colour legend and a "count" legend.
+
+- A continuous `colour`: per pixel, a summary of the colour variable
+  over the points in that pixel (see `colour_fun`), through the plot's
+  colour scale, with the same colourbar as
+  [`ggplot2::geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html).
+
+- `size`, `alpha`, `shape` or `stroke` set as constants (optionally with
+  a constant or discrete colour): the points themselves, drawn as ragg
+  draws them, with the same legend as
+  [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html).
+
+Details and limits (count images):
 
 - Use `scale_fill_*()` to colour counts (e.g.
   `scale_fill_viridis_c(trans = "log10")`); the legend title is "count".
@@ -148,8 +170,8 @@ Details and limits:
   to
   [`scale_alpha_continuous()`](https://ggplot2.tidyverse.org/reference/scale_alpha.html)),
   the layer adds one named "count" with a log10 transform and range 0.3
-  to 1. At most 64 levels. Continuous colour, size, alpha, shape and
-  fill mappings are ignored with a warning.
+  to 1. At most 64 levels (more: the colour is ignored with a warning).
+  A constant `colour` alone does not change the count image.
 
 - Bins: see `bins`. When measuring panels, other layers of the plot are
   included as they are if their data has at most 1e5 rows; otherwise
@@ -176,6 +198,143 @@ Details and limits:
   falls back to binning at draw time with
   [`geom_point_raster()`](https://ian-flores.github.io/ggfast/reference/geom_point_raster.md)
   (no count legend), with one warning per session.
+
+## Continuous colour
+
+With `aes(colour = z)` and `z` numeric, each device pixel shows a
+summary of `z` over the points whose position falls in that pixel,
+mapped through the plot's colour scale when the panel is drawn. The
+scale is the one
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+would use (the default, or the one you add), trained on the range of
+`z`, so the colourbar, breaks, labels, limits, `oob`, transformations
+(e.g. `scale_colour_viridis_c(transform = "log10")`), binned scales and
+`na.value` are the same as with
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html).
+
+`colour_fun` chooses the summary:
+
+- `"mean"` (default): the mean of `z` in the pixel.
+
+- `"min"`, `"max"`: the smallest or largest value.
+
+- `"last"`: the value of the last row (in data order) in the pixel,
+  which is what overplotting shows:
+  [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+  draws rows in order and the last one ends on top.
+
+The mean is a different picture from
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)'s.
+With many points per pixel,
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+shows whichever point was drawn last, which depends on the row order of
+the data and hides every other value in that pixel; the mean shows all
+of them and does not change when the rows are shuffled. That is usually
+the more honest picture of a dense scatter. Use `"last"` to reproduce
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)'s
+choice.
+
+Summaries are taken in the colour scale's transformed space, where
+ggplot2 itself works (stats see transformed values too): with a log10
+colour scale the mean is the mean of `log10(z)`, i.e. the colour of the
+geometric mean. Values outside the scale limits go through the scale's
+`oob` first, as in
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html):
+censored ones become missing.
+
+Missing values: rows whose transformed `z` is `NA`, `NaN` or infinite do
+not enter the mean, min or max. A pixel whose points are all missing
+gets the scale's `na.value` (as
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+draws them); a pixel with some missing and some finite values shows the
+summary of the finite ones. For `"last"`, the last row decides, missing
+or not, except that when `na.value` is `NA` (missing points not drawn)
+the last finite row does.
+
+Pixels: one per device pixel, measured when the panel is drawn (`bins`
+does not apply). Each point counts in exactly one pixel, the one holding
+its position; the image is opaque wherever a pixel has points. A
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+point covers several pixels (about 5 px across at the default size and
+72 dpi), so the fast image looks thinner: it is the image of
+`geom_point(shape = ".")` at 72 dpi, which it reproduces pixel for pixel
+with `colour_fun = "last"`.
+
+## Size, alpha and shape
+
+With `size`, `alpha`, `shape` or `stroke` set as constants, every point
+is drawn as ragg draws it, into one image per panel with a cell per
+device pixel: shape 19 (the default) is ragg's polygon for a circle of
+radius `0.375 * fontsize` (with
+`fontsize = size * .pt + stroke * .stroke / 2` as in
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
+converted at the device resolution) with as many vertices as ragg uses,
+filled and then stroked with width `stroke * .stroke / 2` (each pass
+composited, as ragg does); shape 16 is the same circle without the
+stroke; shape 20 uses radius `0.25 * fontsize`; shape `"."` is ragg's
+pixel-snapped square of 0.01 inches (at least one pixel). Anti-aliased
+coverage is computed exactly per pixel, with the point centre placed in
+1/32 pixel steps (1/16 above 24 px radius).
+
+Colour and alpha: as in
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
+`alpha` replaces the colour's alpha. Points are composited in data order
+with source-over, per pixel, in floating point. For one colour this is
+exactly the closed form `1 - prod(1 - alpha * coverage)`
+(`1 - (1 - alpha)^n` for `n` points covering a pixel). With a discrete
+colour the order of the rows is kept too, so several colours in one
+pixel mix as they do with
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html).
+The difference from ragg is rounding: ragg rounds every pixel to 8 bits
+after each point, so in dense pixels its result stops short of the exact
+value, while this layer rounds once. Measured ink on one pixel (0-255):
+50 points with `alpha = 0.1` give 251 in ragg, 254 here (exact 253.8);
+200 points with `alpha = 0.01` give 213 in ragg, 231 here (exact 231.1).
+
+Measured against
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+rendered by ragg at 72, 150 and 300 dpi (largest difference of any
+colour channel, 0-255, over the panel's pixels): isolated points of
+sizes 0.5 to 8, shapes 16, 19 and 20, with and without alpha differ by
+at most 14 (at most 10 below 24 px radius), and their total ink by at
+most 0.11 percent; 1e6 normally distributed points with `alpha = 0.1` by
+at most 5 (mean 0.5), with three colours and `alpha = 0.2` by at most 7
+(mean 0.5). Shape `"."` matches exactly. Pixels on the panel's edge can
+differ more: ragg clips each point there separately, the image is
+clipped once.
+
+Positions outside the position scales' limits go through the scale's
+`oob` (censored rows are dropped, as
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+drops them), infinite positions are drawn on the panel edge, missing
+positions are dropped (without ggplot2's "Removed rows" warning).
+
+## Drawn with geom_point() instead
+
+These cases are drawn by
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+itself (the full data, the same picture and speed), with a message
+saying why:
+
+- a mapped `size`, `alpha`, `shape`, `stroke` or `fill`;
+
+- a continuous colour together with a set `size`, `alpha`, `shape` or
+  `stroke`;
+
+- a set shape other than 16, 19, 20 and `"."`, or a negative or missing
+  size or stroke;
+
+- a colour mapping that is neither numeric nor discrete (e.g. dates);
+
+- more than 64 colour levels with size or alpha set;
+
+- a non-linear coord with a continuous colour or set size or alpha;
+
+- a theme whose default point shape is not one of the above (decided
+  when the panel is drawn).
+
+The layer keeps the rows of its two most recent builds for drawing; an
+older built plot is drawn without the layer (with a message).
 
 ## Examples
 
@@ -215,4 +374,27 @@ ggplot(pts, aes(x, y)) +
 # A fixed, coarse grid instead of one bin per pixel
 ggplot(pts, aes(x, y)) +
   geom_point_fast(bins = c(40, 30))
+
+
+# A continuous colour: the mean of z over the points in each pixel
+pts$z <- pts$x * pts$y
+ggplot(pts, aes(x, y, colour = z)) +
+  geom_point_fast()
+
+
+# The last row in each pixel, as overplotting shows it, on a log scale
+pts$w <- exp(pts$y)
+ggplot(pts, aes(x, y, colour = w)) +
+  geom_point_fast(colour_fun = "last") +
+  scale_colour_viridis_c(transform = "log10")
+
+
+# Size and alpha set: the points themselves, drawn as ragg draws them
+ggplot(pts, aes(x, y)) +
+  geom_point_fast(size = 0.8, alpha = 0.05)
+
+
+# With a discrete colour, mixed in data order like geom_point()
+ggplot(pts, aes(x, y, colour = cluster)) +
+  geom_point_fast(size = 2, alpha = 0.1)
 ```

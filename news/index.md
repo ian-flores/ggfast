@@ -2,6 +2,44 @@
 
 ## ggfast 0.1.0
 
+- [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
+  draws two more kinds of scatter plot, each into one image per panel
+  with a cell per device pixel, measured when the panel is drawn:
+
+  - A numeric `colour` mapping: per pixel, the mean (or, with the new
+    argument `colour_fun`, the minimum, maximum or last row) of the
+    colour variable over the points in the pixel, through the plot’s
+    colour scale, so the colourbar, limits, `oob`, transformations and
+    `na.value` are those of
+    [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html).
+    Summaries are taken in the scale’s transformed space; missing values
+    do not enter them. With `colour_fun = "last"` the image is pixel for
+    pixel that of `geom_point(shape = ".")` at 72 dpi.
+  - `size`, `alpha`, `shape` (16, 19, 20 or `"."`) or `stroke` set as
+    constants, with a constant or discrete colour: the points
+    themselves, drawn as ragg draws them (its polygon for the circle,
+    fill and stroke composited separately) and composited in data order
+    in floating point. Measured against
+    [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+    no pixel inside the panel differs by more than 14 of 255 levels;
+    ragg’s 8-bit rounding after every point is the main difference in
+    dense translucent regions.
+
+  At 10 million rows they drew 85 to 112 times faster than
+  [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html).
+  Mapped `size`, `alpha`, `shape`, `stroke` or `fill`, other shapes, a
+  numeric colour together with a set size or alpha, and colours that are
+  neither numeric nor discrete are now drawn by
+  [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+  itself, with a message (mapped size, alpha and shape were ignored with
+  a warning before).
+
+- [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  also switches
+  [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+  layers with a numeric `colour` mapping, or with `size`, `alpha`,
+  `shape` (16, 19, 20, `"."`) or `stroke` set, to these modes.
+
 - Three binned layers that give the same layer data as their ggplot2
   counterparts and count in Rust:
   [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
@@ -20,6 +58,7 @@
   with infinite or (2D, hexagons) missing weights are binned by
   ggplot2’s code with a message. At 10 million rows they drew 9 to 14
   times faster than ggplot2.
+
 - [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
   also switches plain
   [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
@@ -37,6 +76,7 @@
   `bin_rows` (default 100,000 rows);
   [`ggfast_enabled()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
   accepts `"bins"`.
+
 - First version. Two ggplot2 layers that reduce big data in Rust before
   ggplot2’s own per-row work:
   [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
@@ -44,8 +84,10 @@
   [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
   (one count raster per panel, with a count legend, discrete colour
   blending and exact per-panel pixel grids).
+
 - Four more line-family layers that reduce the data before ggplot2 sees
   it, each a drop-in for its ggplot2 counterpart:
+
   - [`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md)
     keeps the M4 rows, which for a step (any `direction`) are the rows
     that give every bucket the same vertical span and the same entry and
@@ -77,6 +119,7 @@
     does, draw unreduced under non-linear coords, and leave small data
     as it is. Their help pages give the measured difference from the
     ggplot2 layer.
+
 - [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
   also switches plain
   [`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
@@ -91,6 +134,7 @@
   with no arguments now switches the new families too, and
   [`ggfast_enabled()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
   accepts `"steps"`, `"areas"` and `"paths"`.
+
 - [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
   and
   [`ggfast_disable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
@@ -109,22 +153,27 @@
   of ggplot2’s
   [`update_ggplot()`](https://ggplot2.tidyverse.org/reference/update_ggplot.html)
   for layers and removes it again; no ggplot2 function is replaced.
+
 - Relies on ggplot2 4.0 internals behind a compat layer with canary
   tests; falls back to slower but correct paths with one warning if they
   change.
+
 - Rust kernels are vendored for offline builds and run in a thread pool
   capped at 2 threads under CRAN-style check settings
   ([`ggfast_threads()`](https://ian-flores.github.io/ggfast/reference/ggfast_threads.md)).
+
 - [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
   computes colour level ids for character columns in Rust (one pass,
   hashing R’s cached strings), with output identical to the previous
   path; mixed-encoding strings and more than 64 levels still use it.
+
 - `geom_point_fast(bins = "panel")` measures the panel on an in-memory
   ragg device when the plot is drawn to a ragg device, so legend and
   axis text use the device’s own fonts. Previously it always used
   `pdf(NULL)` (Helvetica metrics), and on Linux systems whose sans font
   is DejaVu Sans a long legend label left the panel about 2 percent
   narrower than the bin grid. Other devices still use `pdf(NULL)`.
+
 - Windows: link `synchronization` and `dbghelp`, which the Rust standard
   library needs in recent rustc releases (installation with rustc
   1.100.1 failed with undefined references to `WaitOnAddress` and

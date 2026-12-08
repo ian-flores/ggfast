@@ -42,6 +42,33 @@ seconds at 10 million rows. geom_scattermore() reaches 5 seconds.
 geom_line_fast() and geom_point_fast() stay between 0.1 and 0.35 seconds
 at every size.](benchmarks_files/figure-html/scaling-1.png)
 
+### Continuous colour, alpha and size
+
+[`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
+with a numeric colour (the mean per pixel), with `alpha = 0.1`, and with
+`size = 3, alpha = 0.2`, against the same
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+calls, on normal x and y with colour `x * y` plus noise. For alpha and
+size, “largest pixel difference” and “mean” compare the two images over
+the panel (largest difference of any colour channel, 0 to 255, per
+pixel), and “within 3” is the share of pixels that differ by at most 3
+levels. With a numeric colour the two layers draw different pictures
+(the mean per pixel against the last point drawn), so only the colourbar
+is compared: it was identical.
+
+| layer | rows | geom_point() | geom_point_fast() | times faster | largest pixel difference | mean | within 3 |
+|:---|:---|---:|---:|---:|---:|---:|---:|
+| continuous colour | 1 million | 4.39 s | 0.29 s | 15x |  |  |  |
+| continuous colour | 10 million | 43.8 s \* | 0.43 s | 102x |  |  |  |
+| alpha = 0.1 | 1 million | 4.13 s | 0.18 s | 23x | 6 | 0.60 | 92.1% |
+| alpha = 0.1 | 10 million | 40.4 s \* | 0.48 s | 85x | 6 | 0.99 | 81.6% |
+| size = 3, alpha = 0.2 | 1 million | 6.57 s | 0.18 s | 36x | 4 | 0.50 | 99.9% |
+| size = 3, alpha = 0.2 | 10 million | 62.0 s \* | 0.55 s | 112x | 5 | 0.68 | 99.9% |
+
+\* One render: at 40 to 60 seconds the benchmark does not repeat it. The
+machine was not idle: the load average was between 3.4 and 6.1 during
+these runs (recorded in the results file).
+
 ## Steps, ribbons, areas and paths
 
 The other line-family layers against their ggplot2 counterparts. The

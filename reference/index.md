@@ -38,7 +38,7 @@ sees it.
 - [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)
   : Path layer that reduces the data before ggplot2 sees it
 - [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
-  : Scatter layer binned to a count raster before ggplot2 sees the data
+  : Scatter layer for big data, drawn as one image per panel
 
 ## Fast binned layers
 

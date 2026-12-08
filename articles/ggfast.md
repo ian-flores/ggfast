@@ -263,9 +263,76 @@ ggplot(pts, aes(x, y, colour = cluster)) +
   scale_alpha_continuous(range = c(0.1, 1), transform = "sqrt")
 ```
 
-Up to 64 colour levels are supported. Because each point becomes part of
-a count, `size`, `shape`, `alpha` and continuous `colour` mappings are
-ignored with a warning.
+Up to 64 colour levels are supported.
+
+## Continuous colour
+
+Map `colour` to a numeric variable and each pixel shows the mean of that
+variable over the points in it, through your colour scale. The colourbar
+is the one
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+would draw:
+
+``` r
+
+pts$xy <- (pts$x - 1) * pts$y
+ggplot(pts, aes(x, y, colour = xy)) +
+  geom_point_fast()
+```
+
+![The million points coloured by the product of x and y. Each pixel
+shows the mean of that product over its points, with a
+colourbar.](ggfast_files/figure-html/colour-continuous-1.png)
+
+This is not the picture
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+gives. There, many points share a pixel and the one drawn last covers
+the rest, so the colour you see depends on the order of the rows. The
+mean uses every point and does not change when the rows are shuffled.
+`colour_fun = "min"`, `"max"` or `"last"` show the other summaries;
+`"last"` is the overplotting picture. Summaries are taken on the scale’s
+transformed values (on a log scale, the mean of the logs), missing
+values are left out of them, and a pixel holding only missing values
+gets the scale’s `na.value`. Each point counts in the one pixel holding
+its position, so the image is finer than
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)’s
+discs.
+
+## Size and alpha
+
+Set `size`, `alpha`, `shape` or `stroke` and the layer draws the points
+themselves, as ragg would, but in one pass in Rust:
+
+``` r
+
+ggplot(pts, aes(x, y)) +
+  geom_point_fast(size = 0.5, alpha = 0.05)
+```
+
+![The million points drawn as small translucent dots. Dense centres
+become dark, single points stay faint, as with geom_point(alpha =
+0.05).](ggfast_files/figure-html/size-alpha-1.png)
+
+Points are composited in the order of the rows, so with a discrete
+colour the groups overlap as they do with
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html):
+
+``` r
+
+ggplot(pts[1:20000, ], aes(x, y, colour = cluster)) +
+  geom_point_fast(size = 2, alpha = 0.3)
+```
+
+![](ggfast_files/figure-html/size-alpha-colour-1.png)
+
+Against
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+drawn by ragg, no pixel inside the panel differed by more than 14 of 255
+levels in the tests. Shapes 16, 19 (the default), 20 and `"."` are drawn
+this way. Mapped `size`, `alpha` or `shape`, other shapes, and a numeric
+colour together with a set `size` or `alpha` are drawn by
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+itself, with a message saying so.
 
 ## Facets
 
