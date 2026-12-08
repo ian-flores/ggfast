@@ -11,6 +11,7 @@ geom_line_fast(
   ...,
   n_bins = NULL,
   multiplier = 4,
+  raster = NA,
   na.rm = FALSE,
   show.legend = NA,
   inherit.aes = TRUE
@@ -82,6 +83,10 @@ lists which parameters it can accept.
 
 \item{multiplier}{Buckets per device pixel when \code{n_bins} is \code{NULL}.}
 
+\item{raster}{\code{NA} (default) draws a noisy line as an image (see "Raster
+mode"), \code{TRUE} always when supported, \code{FALSE} never (the M4 rows are
+drawn).}
+
 \item{na.rm}{If \code{FALSE}, the default, missing values are removed with
 a warning. If \code{TRUE}, missing values are silently removed.}
 
@@ -101,7 +106,10 @@ A drop-in for \code{geom_line()} that draws a line from a few rows per pixel:
 per group, panel and x bucket (4 per pixel by default) it keeps the
 first, last, lowest and highest row (M4 decimation), so the picture is
 close to \code{geom_line()}'s but not identical (see "Not pixel-identical to
-geom_line()").
+geom_line()"). A noisy line, one whose rows go up and down many times
+within a pixel column, is drawn as one image per panel instead, stroked
+from every row the way ragg strokes a polyline; on ragg that image has
+the same pixels as \code{geom_line()} (see "Raster mode").
 }
 \details{
 The reduction runs in Rust before ggplot2 trains scales or maps
@@ -141,8 +149,56 @@ per session), the layer falls back to \code{geom_line(stat = "m4")}, which
 draws the same picture more slowly, with one warning per session.
 }
 }
+\section{Raster mode}{
+
+With \code{raster = NA} (the default) a line is drawn as an image when the
+layer reduces it (more than \code{4 * n_bins} rows) and it is noisy: per
+group, rows sorted along the line, the sum of the vertical steps between
+consecutive rows (its vertical travel) exceeds that of its M4 rows by
+more than 0.05 device pixels per pixel column. A smooth line travels
+between its bucket extremes only, so its excess is zero and it keeps its
+M4 rows, which draw nearly the same picture (below); a random walk of
+1e6 rows on a 1600 px wide device has an excess of about 400 px. Even
+noise of 0.003 px per row adds up over the hundreds of rows in a pixel
+column, and the M4 picture then differs visibly (measured mean
+difference over ink pixels 17 of 255). \code{raster = TRUE} always draws the
+image (when supported), \code{raster = FALSE} never.
+
+The image is drawn when the panel is drawn, at the device's resolution:
+every row of each group, sorted as \code{geom_line()} sorts them (by x, or
+by y with \code{orientation = "y"}; ties in data order), split at missing
+values, stroked as ragg strokes a polyline (the same outline, round
+joins and caps, and coverage arithmetic) and clipped to the panel as ragg
+clips it. ggplot2 gets a few rows (one per group and two per panel) for
+the scales and the legend, and gives the same "Removed n rows" warning as
+for \code{geom_line()}. It needs what the raster mode of \code{\link[=geom_path_fast]{geom_path_fast()}}
+needs: a solid linetype, round joins, no arrow, the identity position,
+\code{colour}, \code{alpha} and \code{linewidth} constant within each group, and a coord
+that clips to the panel; otherwise the M4 rows are drawn, with a message.
+With ragg the image has the same pixels as \code{geom_line()} for a line of
+one opaque colour, except that a pixel covered exactly half by black ink
+is one level off in red; where groups of different colours, or with
+\code{alpha} below 1, overlap, the colours are composited in floating point
+rather than in 8 bits per group (within 3 levels). Other devices draw
+lines with their own anti-aliasing, so there the image is close to, not
+the same as, \code{geom_line()}; on vector devices (pdf, svg) the line is an
+image.
+
+Measured on 1600 x 1000 ragg PNGs at 72 and 144 dpi and two panel
+offsets (file \code{line_dense_*.csv} in the benchmark results): for a random
+walk of 1e6 and 1e7 rows, at most 0.002 percent of the pixels differed
+from \code{geom_line()}, by one level; the M4 rows differed in 0.5 to 1.6
+percent of the pixels, by up to 249 levels. The image strokes every row,
+so it is slower than the M4 rows: 0.96 s against 0.26 s at 1e7 rows
+(\code{geom_line()}: 14.6 s), 0.25 s against 0.15 s at 1e6 (1.4 s). A smooth
+line keeps its M4 rows; checking whether it is noisy costs a pass over
+the rows (0.24 s against 0.22 s at 1e7). Unsorted x costs a sort: 2.6 s
+at 1e7 shuffled rows.
+}
+
 \section{Not pixel-identical to geom_line()}{
 
+This section is about the M4 rows (\code{raster = FALSE}, or a smooth line).
 What is guaranteed: per group and x bucket, the rows holding the first,
 last, minimum-y and maximum-y values are kept, so every group's x and y
 ranges and every bucket's extremes are exact.
@@ -153,8 +209,9 @@ aliased 1-pixel lines. ggplot2 draws anti-aliased strokes about 1 px wide
 strokes of points near the neighbouring columns' edges and from the
 coverage accumulated by hundreds of overlapping segments; M4 drops those
 points. The decimated line is therefore slightly thinner and lighter in
-dense, noisy stretches. It is visible when zooming into dense regions or
-with thin lines; smooth or sparse series are unaffected.
+dense, noisy stretches, which is why \code{raster = NA} draws noisy lines as
+an image. On a smooth line (a sine wave of 1e6 or 1e7 rows) 0.16 percent
+of the pixels differed from \code{geom_line()}, by at most 2 levels.
 
 Measured on a 1e6-point random walk drawn to a 1600 x 1000 ragg PNG
 with the default linewidth (file \code{visual_m4.csv} in the benchmark
@@ -168,10 +225,11 @@ multiplier \tab rows drawn \tab within 1 px \tab MAD (ink) \cr
 2 \tab 15395 \tab 0.53 \tab 29.7 \cr
 4 (default) \tab 30306 \tab 0.61 \tab 21.5 \cr
 }
-Bucket alignment to pixel columns does not change this; only many more
-buckets do (multiplier 64: 0.94 within 1 px, 400k rows). Raise
-\code{multiplier} (or set \code{n_bins}) to trade speed for fidelity; use plain
-\code{geom_line()} when pixel-exact output matters.
+These were measured with \code{raster = FALSE}. Bucket alignment to pixel
+columns does not change them; only many more buckets do (multiplier 64:
+0.94 within 1 px, 400k rows). Raise \code{multiplier} (or set \code{n_bins}) to trade speed
+for fidelity, or keep the default \code{raster = NA}, which draws such a line
+as an image.
 }
 
 \examples{
@@ -204,8 +262,14 @@ walks <- data.frame(
 ggplot(walks, aes(x, y, colour = series)) +
   geom_line_fast()
 
-# More buckets per pixel: closer to geom_line(), more rows kept
+# The random walk is noisy within each pixel column, so it was drawn as
+# an image; a smooth line is drawn from its M4 rows
+p <- ggplot(walk, aes(x, y)) + geom_line_fast()
+p
+p@layers[[1]]$last_reduction$mode
+
+# The M4 rows only, with more buckets per pixel: closer to geom_line()
 ggplot(walk, aes(x, y)) +
-  geom_line_fast(multiplier = 16)
+  geom_line_fast(raster = FALSE, multiplier = 16)
 \dontshow{ggplot2::theme_set(.old_theme)}
 }

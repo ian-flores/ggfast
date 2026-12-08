@@ -233,3 +233,17 @@ test_that("coord_flip() and non-linear coords: count cells are the device pixels
     expect_cells_are_pixels(p, f)
   }
 })
+
+test_that("no point in the visible window: an empty panel, as geom_point() draws it", {
+  set.seed(1)
+  d <- data.frame(x = runif(1000, 0, 10), y = runif(1000), k = sample(c("a", "b"), 1000, TRUE))
+  cases <- list(zoom = coord_cartesian(xlim = c(20, 30)), flip = coord_flip(xlim = c(20, 30)),
+                limits = scale_x_continuous(limits = c(20, 30)))
+  img <- function(p) png::readPNG(render_with(function(f) ragg::agg_png(f, 400, 300), p))
+  th <- theme(legend.position = "none")
+  for (nm in names(cases)) for (m in list(aes(x, y), aes(x, y, colour = k))) {
+    A <- suppressWarnings(img(ggplot(d, m) + geom_point(shape = ".") + cases[[nm]] + th))
+    B <- suppressWarnings(img(ggplot(d, m) + geom_point_fast() + cases[[nm]] + th))
+    expect_identical(A, B, label = nm)
+  }
+})

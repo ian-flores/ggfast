@@ -314,8 +314,12 @@ isolated points of every shape, with and without alpha, fill and
 stroke, at two panel offsets, differ by at most 2 levels; mapped shape,
 fill and stroke on 3000 points by at most 3, with identical legends; 1e6
 points of shape 21 with \code{alpha = 0.2} by at most 5 (mean 0.4). Points
-clipped by the panel's edge can differ more in the edge pixels (ragg's
-clip edge falls a fraction of a pixel from the panel's). A shape scale
+cut by the panel's edge differ more there: ragg lets them show up to
+about two pixels outside the panel, the image stops at the panel's
+partly covered edge pixels. Measured with points of size 3 centred on
+the edges at 72 and 150 dpi: up to 59 levels in the partly covered edge
+row or column and up to 131 in the two pixels outside it; nothing
+differs further out. A shape scale
 maps levels to its values as usual (6 at most for the default palette);
 a missing shape, size or colour removes the point, as in \code{geom_point()}
 (also when it has a fill), a missing stroke draws no border. A mapped

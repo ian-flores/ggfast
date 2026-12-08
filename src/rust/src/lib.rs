@@ -2730,6 +2730,65 @@ fn agg_alpha(area: i32) -> i32 {
     cover.min(255)
 }
 
+/// How path_ink_core() orders and expands the rows of each group.
+/// geom_path(): rows in data order, one vertex per row. geom_line(): rows
+/// sorted by the run coordinate (x, or y for orientation "y"), stable, NaN
+/// last, as GeomLine$setup_data() orders them. geom_step(): rows sorted the
+/// same way (as stairstep() sorts them) and expanded into stair vertices on
+/// the fly, as stairstep() expands them.
+pub struct InkOpts<'a> {
+    /// sort each group's rows by the run coordinate
+    pub sort: bool,
+    /// the run coordinate is y
+    pub run_y: bool,
+    /// 0 one vertex per row; stair vertices: 1 "hv", 2 "vh", 3 "mid"
+    /// (in run / value terms: 1 = value changes after the run step)
+    pub step: i32,
+    /// 0-based rows left out (rows geom_step() drops as missing first)
+    pub skip: &'a [i32],
+}
+
+impl InkOpts<'_> {
+    pub const PATH: InkOpts<'static> = InkOpts {
+        sort: false,
+        run_y: false,
+        step: 0,
+        skip: &[],
+    };
+}
+
+/// Order of two run values as R's order() puts them: NaN (NA) last.
+#[inline]
+fn cmp_nan_last(a: f64, b: f64) -> std::cmp::Ordering {
+    match (a.is_nan(), b.is_nan()) {
+        (false, false) => a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal),
+        (true, false) => std::cmp::Ordering::Greater,
+        (false, true) => std::cmp::Ordering::Less,
+        (true, true) => std::cmp::Ordering::Equal,
+    }
+}
+
+/// Sorts rows (indices into r) by r, stable, NaN last; leaves sorted input
+/// untouched (one pass). Large inputs are sorted as (value, row) pairs in
+/// parallel (stable merge sort).
+fn sort_rows_nan_last(rows: &mut [u32], r: &[f64]) {
+    let sorted = rows
+        .windows(2)
+        .all(|w| cmp_nan_last(r[w[0] as usize], r[w[1] as usize]) != std::cmp::Ordering::Greater);
+    if sorted {
+        return;
+    }
+    let mut kv: Vec<(f64, u32)> = rows.iter().map(|&i| (r[i as usize], i)).collect();
+    if kv.len() >= 1 << 16 {
+        with_pool(|| kv.par_sort_by(|a, b| cmp_nan_last(a.0, b.0)));
+    } else {
+        kv.sort_by(|a, b| cmp_nan_last(a.0, b.0));
+    }
+    for (o, (_, i)) in rows.iter_mut().zip(kv) {
+        *o = i;
+    }
+}
+
 /// Draws paths into a w x h canvas (row-major, top row first) as ragg draws
 /// them: the rows of each group in `order` (ids as in `group`, 1-based;
 /// empty group = all rows are group 1), in data order, split into pieces at
@@ -2753,6 +2812,7 @@ pub fn path_ink_core(
     h: usize,
     origin: (f64, f64),
     parallel: bool,
+    opts: &InkOpts,
 ) -> Vec<f32> {
     let n = x.len();
     let dm = DevMap::from_slice(map);
@@ -2809,6 +2869,15 @@ pub fn path_ink_core(
     } else {
         1
     };
+    let mut skip = Vec::new();
+    if !opts.skip.is_empty() {
+        skip = vec![false; n];
+        for &i in opts.skip {
+            if i >= 0 && (i as usize) < n {
+                skip[i as usize] = true;
+            }
+        }
+    }
     let mut v: Vec<(f64, f64)> = Vec::new();
     let mut dist: Vec<f64> = Vec::new();
     let draw_piece =
@@ -2914,9 +2983,8 @@ pub fn path_ink_core(
             v.clear();
             dist.clear();
         };
-        for &r in &rows[start[g]..start[g + 1]] {
-            let i = r as usize;
-            match dm.map(x[i], y[i]) {
+        let mut emit = |px: f64, py: f64, v: &mut Vec<(f64, f64)>, dist: &mut Vec<f64>| {
+            match dm.map(px, py) {
                 Some((pu, pv)) => {
                     let p = (pu + ox, pv + oy);
                     // vertex_sequence: drop a vertex within 1e-14 of the
@@ -2931,7 +2999,63 @@ pub fn path_ink_core(
                         v.push(p);
                     }
                 }
-                None => flush(&mut v, &mut dist, &mut canvas),
+                None => flush(v, dist, &mut canvas),
+            }
+        };
+        let grows = &rows[start[g]..start[g + 1]];
+        if !opts.sort && opts.step == 0 && skip.is_empty() {
+            for &r in grows {
+                let i = r as usize;
+                emit(x[i], y[i], &mut v, &mut dist);
+            }
+        } else {
+            let mut gr: Vec<u32> = if skip.is_empty() {
+                grows.to_vec()
+            } else {
+                grows
+                    .iter()
+                    .copied()
+                    .filter(|&r| !skip[r as usize])
+                    .collect()
+            };
+            let (rv, vv) = if opts.run_y { (y, x) } else { (x, y) };
+            if opts.sort {
+                sort_rows_nan_last(&mut gr, rv);
+            }
+            // a vertex given as (run, value)
+            let mut emit_rv = |a: f64, b: f64, v: &mut Vec<(f64, f64)>, dist: &mut Vec<f64>| {
+                if opts.run_y {
+                    emit(b, a, v, dist)
+                } else {
+                    emit(a, b, v, dist)
+                }
+            };
+            let mut prev: Option<usize> = None;
+            for &r in &gr {
+                let i = r as usize;
+                match (opts.step, prev) {
+                    (0, _) | (_, None) => emit_rv(rv[i], vv[i], &mut v, &mut dist),
+                    (1, Some(j)) => {
+                        emit_rv(rv[i], vv[j], &mut v, &mut dist);
+                        emit_rv(rv[i], vv[i], &mut v, &mut dist);
+                    }
+                    (2, Some(j)) => {
+                        emit_rv(rv[j], vv[i], &mut v, &mut dist);
+                        emit_rv(rv[i], vv[i], &mut v, &mut dist);
+                    }
+                    (_, Some(j)) => {
+                        // stairstep(): data$x[-n] + gaps / 2
+                        let m = rv[j] + (rv[i] - rv[j]) / 2.0;
+                        emit_rv(m, vv[j], &mut v, &mut dist);
+                        emit_rv(m, vv[i], &mut v, &mut dist);
+                    }
+                }
+                prev = Some(i);
+            }
+            if let (3, Some(j)) = (opts.step, prev) {
+                if gr.len() >= 2 {
+                    emit_rv(rv[j], vv[j], &mut v, &mut dist);
+                }
             }
         }
         flush(&mut v, &mut dist, &mut canvas);
@@ -2981,7 +3105,288 @@ fn path_ink_raw(
         h,
         (origin[0], origin[1]),
         parallel,
+        &InkOpts::PATH,
     );
+    ink_to_native(&canvas)
+}
+
+/// geom_line_fast() / geom_step_fast() raster mode: path_ink_raw() with the
+/// rows of each group sorted by the run coordinate (y when run_y) and, for
+/// step 1 / 2 / 3, expanded into "hv" / "vh" / "mid" stairs (direction as
+/// stairstep() sees it, i.e. already swapped for orientation "y"). skip:
+/// 1-based rows left out.
+/// @noRd
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn line_ink_raw(
+    x: &[f64],
+    y: &[f64],
+    group: &[i32],
+    order: &[i32],
+    rgba: &[f64],
+    hw: &[f64],
+    cap: i32,
+    map: &[f64],
+    w: i32,
+    h: i32,
+    origin: &[f64],
+    parallel: bool,
+    run_y: bool,
+    step: i32,
+    skip: &[i32],
+) -> Robj {
+    let n = x.len();
+    if y.len() != n || (!group.is_empty() && group.len() != n) {
+        throw_r_error("length mismatch");
+    }
+    if rgba.len() != 4 * order.len() || hw.len() != order.len() || origin.len() != 2 {
+        throw_r_error("rgba must have 4 values and hw one value per group drawn");
+    }
+    if !(0..=2).contains(&cap) || !(0..=3).contains(&step) {
+        throw_r_error("cap must be 0, 1 or 2 and step 0 to 3");
+    }
+    let skip0: Vec<i32> = skip.iter().map(|&i| i - 1).collect();
+    let (w, h) = (w.max(0) as usize, h.max(0) as usize);
+    let canvas = path_ink_core(
+        x,
+        y,
+        group,
+        order,
+        rgba,
+        hw,
+        cap,
+        map,
+        w,
+        h,
+        (origin[0], origin[1]),
+        parallel,
+        &InkOpts {
+            sort: true,
+            run_y,
+            step,
+            skip: &skip0,
+        },
+    );
+    ink_to_native(&canvas)
+}
+
+/// Rows of each group (group empty = all rows in group 1; ids outside
+/// 1..=ng dropped), each list in data order.
+fn rows_by_group(group: &[i32], n: usize, ng: usize) -> Vec<Vec<u32>> {
+    let mut out = vec![Vec::new(); ng.max(1)];
+    if group.is_empty() {
+        out[0] = (0..n as u32).collect();
+    } else {
+        for (i, &g) in group.iter().enumerate() {
+            if g >= 1 && g as usize <= ng {
+                out[g as usize - 1].push(i as u32);
+            }
+        }
+    }
+    out
+}
+
+/// Vertical travel of a line: per group, rows sorted by the run coordinate
+/// (stable, NaN last), the sum of |value change| between consecutive rows
+/// whose run and value are both finite. Returns c(travel of all rows,
+/// travel of the rows in idx (1-based), min and max finite value).
+/// geom_line_fast() compares the two travels to tell a noisy line (whose M4
+/// rows travel much less) from a smooth one.
+/// @noRd
+#[extendr]
+fn line_travel_raw(run: &[f64], val: &[f64], group: &[i32], n_groups: i32, idx: &[i32]) -> Robj {
+    let n = run.len();
+    if val.len() != n || (!group.is_empty() && group.len() != n) {
+        throw_r_error("length mismatch");
+    }
+    let ng = n_groups.max(1) as usize;
+    // travel over rows in the given order; false if they are not sorted
+    let walk = |rows: &mut dyn Iterator<Item = usize>| -> (f64, bool) {
+        let mut t = 0.0;
+        let mut last: Option<f64> = None;
+        let mut prev_run = f64::NEG_INFINITY;
+        let mut sorted = true;
+        for i in rows {
+            let (a, b) = (run[i], val[i]);
+            if sorted && cmp_nan_last(prev_run, a) == std::cmp::Ordering::Greater {
+                sorted = false;
+            }
+            prev_run = a;
+            if a.is_finite() && b.is_finite() {
+                if let Some(q) = last {
+                    t += (b - q).abs();
+                }
+                last = Some(b);
+            } else {
+                last = None;
+            }
+        }
+        (t, sorted)
+    };
+    let travel = |rows: &mut Vec<u32>| -> f64 {
+        sort_rows_nan_last(rows, run);
+        walk(&mut rows.iter().map(|&r| r as usize)).0
+    };
+    let full = if group.is_empty() {
+        match walk(&mut (0..n)) {
+            (t, true) => t,
+            _ => travel(&mut (0..n as u32).collect()),
+        }
+    } else {
+        let mut all = rows_by_group(group, n, ng);
+        with_pool(|| all.par_iter_mut().map(travel).sum())
+    };
+    let mut kept = vec![Vec::new(); ng];
+    for &i in idx {
+        if i < 1 || i as usize > n {
+            continue;
+        }
+        let r = (i - 1) as u32;
+        let g = if group.is_empty() {
+            1
+        } else {
+            group[r as usize]
+        };
+        if g >= 1 && g as usize <= ng {
+            kept[g as usize - 1].push(r);
+        }
+    }
+    let red: f64 = kept.iter_mut().map(travel).sum();
+    let (lo, hi) = val
+        .iter()
+        .filter(|v| v.is_finite())
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &v| {
+            (lo.min(v), hi.max(v))
+        });
+    vec![full, red, lo, hi].into_robj()
+}
+
+/// Per group (ids 1..=n_groups, empty = one group) the first and last row
+/// (1-based, data order; 0 when none) whose x and y are both not NaN, and
+/// the rows GeomPath$handle_na() removes in data order: the rows of a group
+/// before its first or after its last such row (all rows of a group without
+/// one). Returns list(first, last, any = first row of the group whatever
+/// its values, removed = count, drop = those rows (1-based) when want_drop,
+/// else empty).
+/// @noRd
+#[extendr]
+fn ink_complete_raw(x: &[f64], y: &[f64], group: &[i32], n_groups: i32, want_drop: bool) -> Robj {
+    let n = x.len();
+    if y.len() != n || (!group.is_empty() && group.len() != n) {
+        throw_r_error("length mismatch");
+    }
+    let ng = n_groups.max(1) as usize;
+    let gof = |i: usize| -> Option<usize> {
+        if group.is_empty() {
+            Some(0)
+        } else {
+            let g = group[i];
+            (g >= 1 && g as usize <= ng).then(|| g as usize - 1)
+        }
+    };
+    let mut first = vec![0i32; ng];
+    let mut last = vec![0i32; ng];
+    let mut any = vec![0i32; ng];
+    for i in 0..n {
+        let Some(g) = gof(i) else { continue };
+        if any[g] == 0 {
+            any[g] = i as i32 + 1;
+        }
+        if x[i].is_nan() || y[i].is_nan() {
+            continue;
+        }
+        if first[g] == 0 {
+            first[g] = i as i32 + 1;
+        }
+        last[g] = i as i32 + 1;
+    }
+    let mut removed = 0i32;
+    let mut drop: Vec<i32> = Vec::new();
+    for i in 0..n {
+        let Some(g) = gof(i) else { continue };
+        let r = i as i32 + 1;
+        if first[g] == 0 || r < first[g] || r > last[g] {
+            removed += 1;
+            if want_drop {
+                drop.push(r);
+            }
+        }
+    }
+    list!(
+        first = first,
+        last = last,
+        any = any,
+        removed = removed,
+        drop = drop
+    )
+    .into_robj()
+}
+
+/// The number of rows GeomPath$handle_na() removes from a line: per group,
+/// rows sorted by the run coordinate (stable, NaN last), the rows before
+/// the first and after the last row whose run and value are both not NaN.
+/// @noRd
+#[extendr]
+fn line_na_removed_raw(run: &[f64], val: &[f64], group: &[i32], n_groups: i32) -> i32 {
+    let n = run.len();
+    if val.len() != n || (!group.is_empty() && group.len() != n) {
+        throw_r_error("length mismatch");
+    }
+    let ng = n_groups.max(1) as usize;
+    // per group the first and last complete row in sorted order: (run, row)
+    // compared lexicographically, as a stable sort orders them
+    let mut lo: Vec<Option<(f64, usize)>> = vec![None; ng];
+    let mut hi: Vec<Option<(f64, usize)>> = vec![None; ng];
+    let gof = |i: usize| -> Option<usize> {
+        if group.is_empty() {
+            Some(0)
+        } else {
+            let g = group[i];
+            if g >= 1 && g as usize <= ng {
+                Some(g as usize - 1)
+            } else {
+                None
+            }
+        }
+    };
+    for i in 0..n {
+        let Some(g) = gof(i) else { continue };
+        if run[i].is_nan() || val[i].is_nan() {
+            continue;
+        }
+        let k = (run[i], i);
+        match lo[g] {
+            Some(q) if q.0 <= k.0 => {}
+            _ => lo[g] = Some(k),
+        }
+        match hi[g] {
+            Some(q) if q.0 > k.0 => {}
+            _ => hi[g] = Some(k),
+        }
+    }
+    let mut removed = 0i32;
+    for i in 0..n {
+        let Some(g) = gof(i) else { continue };
+        if !(run[i].is_nan() || val[i].is_nan()) {
+            continue;
+        }
+        let out = match (lo[g], hi[g]) {
+            (Some(a), Some(b)) => {
+                let r = run[i];
+                r.is_nan() || r < a.0 || (r == a.0 && i < a.1) || r > b.0 || (r == b.0 && i > b.1)
+            }
+            _ => true,
+        };
+        if out {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+/// Premultiplied float canvas to nativeRaster ints (straight RGBA, 0 =
+/// transparent).
+fn ink_to_native(canvas: &[f32]) -> Robj {
     let to8 = |v: f32| -> u32 { (v * 255.0).round().clamp(0.0, 255.0) as u32 };
     let out: Vec<i32> = canvas
         .chunks(4)
@@ -3251,6 +3656,176 @@ fn bins_prep_raw(x: &[f64], y: &[f64], w: &[f64], cell: &[i32], n_cells: i32) ->
     list!(standin = si, perm = perm, ranges = ranges).into_robj()
 }
 
+/// FxHash-style hasher for the count keys (std's default SipHash is several
+/// times slower and the keys are not attacker-controlled).
+#[derive(Default)]
+struct CountHasher(u64);
+
+impl std::hash::Hasher for CountHasher {
+    #[inline(always)]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    #[inline(always)]
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u64(b as u64);
+        }
+    }
+    #[inline(always)]
+    fn write_u32(&mut self, x: u32) {
+        self.write_u64(x as u64);
+    }
+    #[inline(always)]
+    fn write_u64(&mut self, x: u64) {
+        self.0 = (self.0.rotate_left(5) ^ x).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+}
+
+type CountMap =
+    std::collections::HashMap<(u32, u64, u64), usize, std::hash::BuildHasherDefault<CountHasher>>;
+
+/// Bits of a finite double as a key: values that compare equal (0 and -0)
+/// get the same key, as for R's unique().
+#[inline(always)]
+fn count_key_bits(v: f64) -> u64 {
+    if v == 0.0 {
+        0
+    } else {
+        v.to_bits()
+    }
+}
+
+/// Per key (cell, a, b) of the rows of one chunk, in order of first
+/// appearance: first row, sum of the weights (number of rows when `w` is
+/// empty) and first row whose weight differs from the first row's.
+type CountAcc = Vec<(usize, f64, usize)>;
+
+fn count_chunk(
+    a: &[f64],
+    b: &[f64],
+    cell: &[i32],
+    w: &[f64],
+    lo: usize,
+    hi: usize,
+) -> (CountMap, CountAcc) {
+    let mut map = CountMap::default();
+    let mut acc: CountAcc = Vec::new();
+    for i in lo..hi {
+        let bi = if b.is_empty() { 0.0 } else { b[i] };
+        if !a[i].is_finite() || !bi.is_finite() {
+            continue;
+        }
+        let c = if cell.is_empty() { 0 } else { cell[i] as u32 };
+        let key = (c, count_key_bits(a[i]), count_key_bits(bi));
+        let wi = if w.is_empty() { 1.0 } else { w[i] };
+        match map.get(&key) {
+            Some(&k) => {
+                let e = &mut acc[k];
+                e.1 += wi;
+                if e.2 == NONE && !w.is_empty() && wi != w[e.0] {
+                    e.2 = i;
+                }
+            }
+            None => {
+                map.insert(key, acc.len());
+                acc.push((i, wi, NONE));
+            }
+        }
+    }
+    (map, acc)
+}
+
+/// Stand-in reduction of the count layers (stat_count(), stat_sum()). Rows
+/// are keyed by (cell, a, b): `cell` as for bins_prep_raw(), `a` the
+/// counted position (or a code of a discrete one), `b` the second position
+/// of stat_sum() (empty for stat_count()). Returns list(standin, sum):
+/// * standin: sorted 1-based rows that stand in for the data in ggplot2's
+///   pipeline: every row whose a (or b) is not finite, per key the first
+///   row and the first row whose weight differs from the first row's (if
+///   `w` is given; so the same columns are constant within each group).
+/// * sum: per stand-in row the sum of the weights of the rows of its key
+///   (the number of rows when `w` is empty) on the key's first row, 0 on
+///   every other stand-in row.
+///
+/// Weights must be finite (the caller checks). Sums are added in row order
+/// within chunks of rows and the chunk sums in chunk order.
+/// @noRd
+#[extendr]
+fn count_prep_raw(
+    a: &[f64],
+    b: &[f64],
+    cell: &[i32],
+    n_cells: i32,
+    w: &[f64],
+    parallel: bool,
+) -> Robj {
+    let n = a.len();
+    if (!b.is_empty() && b.len() != n) || (!w.is_empty() && w.len() != n) {
+        throw_r_error("length mismatch");
+    }
+    if !cell.is_empty() && cell.len() != n {
+        throw_r_error("cell must have one value per row");
+    }
+    let nc = if cell.is_empty() {
+        1
+    } else {
+        n_cells.max(1) as usize
+    };
+    if cell.iter().any(|&c| c < 1 || c as usize > nc) {
+        throw_r_error("cell id out of range");
+    }
+    // rows that are not finite
+    let extra: Vec<usize> = (0..n)
+        .filter(|&i| !(a[i].is_finite() && (b.is_empty() || b[i].is_finite())))
+        .collect();
+    // per key: first row, sum and first differing weight, chunk by chunk
+    let chunk = 1usize << 20;
+    let nchunks = n.div_ceil(chunk).max(1);
+    let one = |k: usize| count_chunk(a, b, cell, w, k * chunk, ((k + 1) * chunk).min(n));
+    let parts: Vec<(CountMap, CountAcc)> = if parallel && nchunks > 1 {
+        with_pool(|| (0..nchunks).into_par_iter().map(one).collect())
+    } else {
+        (0..nchunks).map(one).collect()
+    };
+    let mut parts = parts.into_iter();
+    let (mut map, mut acc) = parts.next().unwrap_or_default();
+    for (m, part) in parts {
+        // in order of first appearance within the chunk
+        let mut keys: Vec<((u32, u64, u64), usize)> = m.into_iter().collect();
+        keys.sort_unstable_by_key(|kv| kv.1);
+        for (key, k) in keys {
+            let (i, s, d) = part[k];
+            match map.get(&key) {
+                Some(&j) => {
+                    let e = &mut acc[j];
+                    e.1 += s;
+                    if e.2 == NONE && !w.is_empty() {
+                        e.2 = if w[i] != w[e.0] { i } else { d };
+                    }
+                }
+                None => {
+                    map.insert(key, acc.len());
+                    acc.push((i, s, d));
+                }
+            }
+        }
+    }
+    // first rows carry the sums; the other stand-in rows add 0
+    let mut rows: Vec<(usize, f64)> = Vec::with_capacity(acc.len() + extra.len());
+    for &(i, s, d) in &acc {
+        rows.push((i, s));
+        if d != NONE {
+            rows.push((d, 0.0));
+        }
+    }
+    rows.extend(extra.into_iter().map(|i| (i, 0.0)));
+    rows.sort_unstable_by_key(|r| r.0);
+    let si: Vec<i32> = rows.iter().map(|r| (r.0 + 1) as i32).collect();
+    let sums: Vec<f64> = rows.iter().map(|r| r.1).collect();
+    list!(standin = si, sum = sums).into_robj()
+}
+
 /// Histogram counts: per bin of `breaks` (ggplot2's fuzzy breaks, closed on
 /// the right if `right`), the number of rows (w empty) or the sum of their
 /// weights (NaN weights add 0). Returns doubles, one per bin.
@@ -3418,6 +3993,408 @@ fn hexbin_raw(
         }
     });
     list!(n = cnt, s = sum).into_robj()
+}
+
+// ---------------------------------------------------------------------------
+// Density layers (geom_density_fast, geom_density_2d_fast)
+//
+// The passes over all rows of stats::density() and MASS::kde2d(): sums and
+// order statistics for the bandwidth, R's linear binning (BinDist) and the
+// Gaussian product kernel sums on the kde2d grid. Everything else (the FFT
+// convolution, interpolation, contours) is done in R by R's own code. Rows
+// are visited through segments as in the binned-layer kernels. Work is split
+// into fixed chunks whose partial results are combined in chunk order, so
+// the results do not depend on the number of threads.
+// ---------------------------------------------------------------------------
+
+/// The segments of `ranges` cut into pieces of at most `chunk` positions.
+fn density_pieces(ranges: &[i32], chunk: usize) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for p in ranges.chunks(2) {
+        if p.len() < 2 || p[0] < 0 || p[1] <= p[0] {
+            continue;
+        }
+        let (mut s, e) = (p[0] as usize, p[1] as usize);
+        while s < e {
+            let t = (s + chunk).min(e);
+            out.push((s, t));
+            s = t;
+        }
+    }
+    out
+}
+
+/// Runs `f` on every piece (in parallel if asked) and returns the results in
+/// piece order.
+fn density_map<I: Sync, T: Send, F: Fn(&I) -> T + Sync>(
+    items: &[I],
+    parallel: bool,
+    f: F,
+) -> Vec<T> {
+    if parallel && items.len() > 1 {
+        with_pool(|| items.par_iter().map(&f).collect())
+    } else {
+        items.iter().map(f).collect()
+    }
+}
+
+const DENSITY_CHUNK: usize = 1 << 16;
+
+#[inline(always)]
+fn density_row(perm: &[i32], k: usize) -> usize {
+    if perm.is_empty() {
+        k
+    } else {
+        perm[k] as usize
+    }
+}
+
+/// Over the rows whose x is finite and within lo..hi: list(n, s, min, max,
+/// first, wmin, wbad), where s is the sum of (w_i or c) / div, first the x
+/// of the first such row in row order, wmin the smallest weight and wbad the
+/// number of weights that are not finite.
+/// @noRd
+#[extendr]
+fn density_sums_raw(
+    x: &[f64],
+    w: &[f64],
+    perm: &[i32],
+    ranges: &[i32],
+    lo: f64,
+    hi: f64,
+    c: f64,
+    div: f64,
+    parallel: bool,
+) -> Robj {
+    if !w.is_empty() && w.len() != x.len() {
+        throw_r_error("length mismatch");
+    }
+    check_segments(perm, ranges, x.len());
+    let pieces = density_pieces(ranges, DENSITY_CHUNK);
+    // (n, s, min, max, first row, first x, wmin, wbad)
+    type Acc = (f64, f64, f64, f64, usize, f64, f64, f64);
+    let parts: Vec<Acc> = density_map(&pieces, parallel, |seg| {
+        let mut a: Acc = (
+            0.0,
+            0.0,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            usize::MAX,
+            f64::NAN,
+            f64::INFINITY,
+            0.0,
+        );
+        for k in seg.0..seg.1 {
+            let i = density_row(perm, k);
+            let v = x[i];
+            if !(v.is_finite() && lo <= v && v <= hi) {
+                continue;
+            }
+            a.0 += 1.0;
+            let wi = if w.is_empty() { c } else { w[i] };
+            a.1 += wi / div;
+            if v < a.2 {
+                a.2 = v;
+            }
+            if v > a.3 {
+                a.3 = v;
+            }
+            if i < a.4 {
+                a.4 = i;
+                a.5 = v;
+            }
+            if !wi.is_finite() {
+                a.7 += 1.0;
+            } else if wi < a.6 {
+                a.6 = wi;
+            }
+        }
+        a
+    });
+    let mut t: Acc = (
+        0.0,
+        0.0,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        usize::MAX,
+        f64::NAN,
+        f64::INFINITY,
+        0.0,
+    );
+    for a in parts {
+        t.0 += a.0;
+        t.1 += a.1;
+        t.2 = t.2.min(a.2);
+        t.3 = t.3.max(a.3);
+        if a.4 < t.4 {
+            t.4 = a.4;
+            t.5 = a.5;
+        }
+        t.6 = t.6.min(a.6);
+        t.7 += a.7;
+    }
+    list!(
+        n = t.0,
+        s = t.1,
+        min = t.2,
+        max = t.3,
+        first = t.5,
+        wmin = t.6,
+        wbad = t.7
+    )
+    .into_robj()
+}
+
+/// Over the rows whose x is finite and within lo..hi: list(n, var, ord),
+/// var as R's var() computes it (mean refined by a second pass, then the
+/// sum of squared deviations over n - 1) and ord the order statistics at
+/// the 1-based positions `pos` (the values of sort(x) there).
+/// @noRd
+#[extendr]
+fn density_moments_raw(
+    x: &[f64],
+    perm: &[i32],
+    ranges: &[i32],
+    lo: f64,
+    hi: f64,
+    pos: &[f64],
+    parallel: bool,
+) -> Robj {
+    check_segments(perm, ranges, x.len());
+    let pieces = density_pieces(ranges, DENSITY_CHUNK);
+    let keep = |v: f64| v.is_finite() && lo <= v && v <= hi;
+    let parts: Vec<Vec<f64>> = density_map(&pieces, parallel, |seg| {
+        (seg.0..seg.1)
+            .map(|k| x[density_row(perm, k)])
+            .filter(|&v| keep(v))
+            .collect()
+    });
+    let mut vals: Vec<f64> = Vec::with_capacity(parts.iter().map(|p| p.len()).sum());
+    for p in &parts {
+        vals.extend_from_slice(p);
+    }
+    let n = vals.len();
+    let var = if n < 2 {
+        f64::NAN
+    } else {
+        let nf = n as f64;
+        let sum_by = |f: &(dyn Fn(f64) -> f64 + Sync)| -> f64 {
+            let ps: Vec<f64> = density_map(&parts, parallel, |p: &Vec<f64>| {
+                p.iter().fold(0.0, |s, &v| s + f(v))
+            });
+            ps.into_iter().fold(0.0, |s, v| s + v)
+        };
+        let mut mean = sum_by(&|v| v) / nf;
+        if mean.is_finite() {
+            let m0 = mean;
+            mean = m0 + sum_by(&|v| v - m0) / nf;
+        }
+        sum_by(&|v| (v - mean) * (v - mean)) / (nf - 1.0)
+    };
+    let mut ord = Vec::with_capacity(pos.len());
+    for &p in pos {
+        if !(p >= 1.0 && p <= n as f64) {
+            ord.push(f64::NAN);
+            continue;
+        }
+        let k = p as usize - 1;
+        let (_, v, _) = vals.select_nth_unstable_by(k, |a, b| a.total_cmp(b));
+        ord.push(*v);
+    }
+    list!(n = n as f64, var = var, ord = ord).into_robj()
+}
+
+/// R's BinDist (stats/src/massdist.c): linear binning of the rows whose x is
+/// finite and within blo..bhi onto n grid points spanning lo..up, in a
+/// vector of 2n (the upper half is zero). A row's weight is c (w empty) or
+/// (w_i / div1) / div2, the arithmetic of compute_density().
+/// @noRd
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn density_bindist_raw(
+    x: &[f64],
+    w: &[f64],
+    perm: &[i32],
+    ranges: &[i32],
+    blo: f64,
+    bhi: f64,
+    c: f64,
+    div1: f64,
+    div2: f64,
+    lo: f64,
+    up: f64,
+    n: i32,
+    parallel: bool,
+) -> Robj {
+    if !w.is_empty() && w.len() != x.len() {
+        throw_r_error("length mismatch");
+    }
+    if n < 2 {
+        throw_r_error("n must be at least 2");
+    }
+    check_segments(perm, ranges, x.len());
+    let n = n as usize;
+    let ixmax = n as i64 - 2;
+    let xdelta = (up - lo) / (n - 1) as f64;
+    let pieces = density_pieces(ranges, DENSITY_CHUNK);
+    let parts: Vec<Vec<f64>> = density_map(&pieces, parallel, |seg| {
+        let mut y = vec![0f64; 2 * n];
+        for k in seg.0..seg.1 {
+            let i = density_row(perm, k);
+            let v = x[i];
+            if !(v.is_finite() && blo <= v && v <= bhi) {
+                continue;
+            }
+            let wi = if w.is_empty() {
+                c
+            } else {
+                (w[i] / div1) / div2
+            };
+            let xpos = (v - lo) / xdelta;
+            let fl = xpos.floor();
+            // (int) floor(xpos) in C; out-of-range values never index
+            if !(fl > -2.0 && fl < (ixmax + 2) as f64) {
+                continue;
+            }
+            let ix = fl as i64;
+            let fx = xpos - ix as f64;
+            if 0 <= ix && ix <= ixmax {
+                y[ix as usize] += wi * (1.0 - fx);
+                y[ix as usize + 1] += wi * fx;
+            } else if ix == -1 {
+                y[0] += wi * fx;
+            } else if ix == ixmax + 1 {
+                y[ix as usize] += wi * (1.0 - fx);
+            }
+        }
+        y
+    });
+    let mut y = vec![0f64; 2 * n];
+    for p in parts {
+        for (a, b) in y.iter_mut().zip(p.iter()) {
+            *a += *b;
+        }
+    }
+    y.into_robj()
+}
+
+/// R's dnorm(x) (nmath/dnorm.c, mean 0, sd 1, without MATHLIB_FAST_dnorm).
+#[inline(always)]
+fn r_dnorm(x: f64) -> f64 {
+    const M_1_SQRT_2PI: f64 = 0.398_942_280_401_432_7;
+    if x.is_nan() {
+        return x;
+    }
+    let x = x.abs();
+    if x >= 2.0 * f64::MAX.sqrt() {
+        return 0.0;
+    }
+    if x < 5.0 {
+        return M_1_SQRT_2PI * (-0.5 * x * x).exp();
+    }
+    if x > dnorm_zero() {
+        return 0.0;
+    }
+    let x1 = (x * 65536.0).round_ties_even() / 65536.0;
+    let x2 = x - x1;
+    M_1_SQRT_2PI * ((-0.5 * x1 * x1).exp() * ((-0.5 * x2 - x1) * x2).exp())
+}
+
+/// sqrt(-2 * M_LN2 * (DBL_MIN_EXP + 1 - DBL_MANT_DIG)): beyond it dnorm() is 0.
+#[inline(always)]
+fn dnorm_zero() -> f64 {
+    (-2.0 * std::f64::consts::LN_2 * (f64::MIN_EXP as f64 + 1.0 - f64::MANTISSA_DIGITS as f64))
+        .sqrt()
+}
+
+/// The grid points g[a..b] where dnorm((g - v) / h) can be non-zero: g is
+/// increasing, so (g - v) / h is too (h > 0).
+fn kde_window(g: &[f64], v: f64, h: f64) -> (usize, usize) {
+    let cut = dnorm_zero() + 1.0;
+    let a = g.partition_point(|&gi| (gi - v) / h < -cut);
+    let b = g.partition_point(|&gi| (gi - v) / h <= cut);
+    (a, b.max(a))
+}
+
+/// MASS::kde2d()'s sums: for grid point (gx_i, gy_j), at position
+/// i + j * length(gx) of the result, the sum over rows of
+/// dnorm((gx_i - x) / h1) * dnorm((gy_j - y) / h2), the kernel values as
+/// R computes them (outer(gx, x, "-") / h, then dnorm()); kde2d divides by
+/// n * h1 * h2 afterwards. Rows with a non-finite x or y are skipped.
+/// @noRd
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn kde2d_raw(
+    x: &[f64],
+    y: &[f64],
+    perm: &[i32],
+    ranges: &[i32],
+    gx: &[f64],
+    gy: &[f64],
+    h1: f64,
+    h2: f64,
+    parallel: bool,
+) -> Robj {
+    if y.len() != x.len() {
+        throw_r_error("length mismatch");
+    }
+    // increasing grids (NaN fails the test) and positive bandwidths
+    let increasing =
+        |g: &[f64]| g.iter().all(|v| v.is_finite()) && g.windows(2).all(|p| p[0] <= p[1]);
+    if gx.is_empty() || gy.is_empty() || !increasing(gx) || !increasing(gy) {
+        throw_r_error("bad grid");
+    }
+    if !(h1.is_finite() && h2.is_finite() && h1 > 0.0 && h2 > 0.0) {
+        throw_r_error("bad bandwidth");
+    }
+    check_segments(perm, ranges, x.len());
+    let (nx, ny) = (gx.len(), gy.len());
+    let pieces = density_pieces(ranges, DENSITY_CHUNK);
+    // per piece: z with x varying slowest (rows of ny), added up in order
+    let parts: Vec<Vec<f64>> = density_map(&pieces, parallel, |seg| {
+        let mut z = vec![0f64; nx * ny];
+        let mut ay = vec![0f64; ny];
+        for k in seg.0..seg.1 {
+            let i = density_row(perm, k);
+            let (xi, yi) = (x[i], y[i]);
+            if !(xi.is_finite() && yi.is_finite()) {
+                continue;
+            }
+            let (ja, jb) = kde_window(gy, yi, h2);
+            if ja == jb {
+                continue;
+            }
+            for j in ja..jb {
+                ay[j] = r_dnorm((gy[j] - yi) / h2);
+            }
+            let (ia, ib) = kde_window(gx, xi, h1);
+            for ii in ia..ib {
+                let a = r_dnorm((gx[ii] - xi) / h1);
+                if a == 0.0 {
+                    continue;
+                }
+                let row = &mut z[ii * ny + ja..ii * ny + jb];
+                for (zv, bv) in row.iter_mut().zip(&ay[ja..jb]) {
+                    *zv += a * *bv;
+                }
+            }
+        }
+        z
+    });
+    let mut z = vec![0f64; nx * ny];
+    for p in parts {
+        for (a, b) in z.iter_mut().zip(p.iter()) {
+            *a += *b;
+        }
+    }
+    // column-major for R: x varying fastest
+    let mut out = vec![0f64; nx * ny];
+    for i in 0..nx {
+        for j in 0..ny {
+            out[i + j * nx] = z[i * ny + j];
+        }
+    }
+    out.into_robj()
 }
 
 // ---------------------------------------------------------------------------
@@ -5317,8 +6294,17 @@ extendr_module! {
     fn stack_extrema_raw;
     fn path_reduce_raw;
     fn path_ink_raw;
+    fn line_ink_raw;
+    fn line_travel_raw;
+    fn line_na_removed_raw;
+    fn ink_complete_raw;
     fn bins_prep_raw;
+    fn count_prep_raw;
     fn bin1d_raw;
     fn bin2d_cells_raw;
     fn hexbin_raw;
+    fn density_sums_raw;
+    fn density_moments_raw;
+    fn density_bindist_raw;
+    fn kde2d_raw;
 }

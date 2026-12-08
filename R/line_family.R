@@ -278,24 +278,49 @@ path_fast_reduce <- function(self, data, plot) {
   raster <- if (is.null(self$ggfast_store)) FALSE else self$raster %||% NA
   want <- if (is.na(raster)) length(idx) > path_ink_min_rows(n) else isTRUE(raster)
   if (want) {
-    why <- path_ink_unsupported(self, data, n, ids$gid)
-    if (is.null(why) && !compat_path_ink_ok()) {
-      why <- paste("ggplot2 does not behave as expected:",
-                   .ggfast_state$path_ink_why %||% "check failed")
-    }
-    if (is.null(why)) {
-      out <- path_ink_reduce(self, data, plot, x_raw, y_raw, xt, yt, ids, idx)
-      attr(out, "layout") <- lay
-      self$last_reduction <- c(list(n_in = n, n_out = nrow(out)),
-                               utils::modifyList(info, list(mode = "raster",
-                                                            n_kernel = length(idx))))
-      return(out)
-    }
-    inform_once("path_ink_unsupported", paste0(
-      "geom_path_fast() drew a dense path from its reduced rows, not as an image: ",
-      "the image does not support ", why, "."))
+    out <- ink_try(self, data, plot, x_raw, y_raw, xt, yt, ids, idx, info,
+                   ink_fname(self, "geom_path_fast"))
+    if (!is.null(out)) return(out)
   }
   finish_reduce(self, data, idx, lay, info)
+}
+
+# The name a layer's messages use: the fast layer's, or the stock one's for
+# a layer switched by ggfast_enable().
+ink_fname <- function(self, fname) {
+  if (is.null(self$ggfast_auto)) fname else sub("_fast$", "", fname)
+}
+
+# The raster-mode build when it is supported (the tiny layer data, with
+# last_reduction set), else NULL after one message. `kind`: "path", "line"
+# or "step"; `run_y`: a line or step runs along y.
+ink_try <- function(self, data, plot, x_raw, y_raw, xt, yt, ids, idx, info, fname,
+                    kind = "path", run_y = FALSE) {
+  lay <- attr(data, "layout")
+  n <- nrow(data)
+  why <- path_ink_unsupported(self, data, n, ids$gid)
+  if (is.null(why) && !compat_path_ink_ok()) {
+    why <- paste("ggplot2 does not behave as expected:",
+                 .ggfast_state$path_ink_why %||% "check failed")
+  }
+  if (is.null(why) && kind != "path" && !compat_line_ink_ok()) {
+    why <- paste("ggplot2 does not behave as expected:",
+                 .ggfast_state$line_ink_why %||% "check failed")
+  }
+  if (is.null(why)) {
+    out <- path_ink_reduce(self, data, plot, x_raw, y_raw, xt, yt, ids, idx,
+                           kind = kind, run_y = run_y, fname = fname)
+    attr(out, "layout") <- lay
+    self$last_reduction <- c(list(n_in = n, n_out = nrow(out)),
+                             utils::modifyList(info, list(mode = "raster",
+                                                          n_kernel = length(idx))))
+    return(out)
+  }
+  what <- switch(kind, path = "path", line = "line", step = "step")
+  inform_once(paste0(kind, "_ink_unsupported"), paste0(
+    "{.fn ", fname, "} drew a dense ", what, " from its reduced rows, not as an image: ",
+    "the image does not support ", why, "."))
+  NULL
 }
 
 # Raster mode of geom_path_fast() ("ink"): a dense path is drawn at device
@@ -353,7 +378,8 @@ const_in_groups <- function(v, gid, n) {
 # columns of their own so a row can carry the x of one data row and the y of
 # another, and every tiny row is complete (GeomPath$handle_na() would drop
 # and count it otherwise).
-path_ink_reduce <- function(self, data, plot, x_raw, y_raw, xt, yt, ids, idx) {
+path_ink_reduce <- function(self, data, plot, x_raw, y_raw, xt, yt, ids, idx,
+                            kind = "path", run_y = FALSE, fname = "geom_path_fast") {
   n <- nrow(data)
   store <- self$ggfast_store
   m <- self$computed_mapping
@@ -365,15 +391,21 @@ path_ink_reduce <- function(self, data, plot, x_raw, y_raw, xt, yt, ids, idx) {
   Gp <- ids$Gp
   rx <- matrix(range2d_grouped_raw(xo, xo, pid, Gp), nrow = 8L)[5:6, , drop = FALSE]
   ry <- matrix(range2d_grouped_raw(yo, yo, pid, Gp), nrow = 8L)[7:8, , drop = FALSE]
-  comp <- which(!is.na(xo) & !is.na(yo))
   G <- if (length(gid)) ids$G else 1L
-  gg <- if (length(gid)) gid else rep.int(1L, n)
   # rows GeomPath$handle_na() would drop: outside the first and last complete
-  # row of their group; reported at draw time with ggplot2's warning
-  fc <- comp[match(seq_len(G), gg[comp])]
-  lc <- rev(comp)[match(seq_len(G), rev(gg[comp]))]
-  i <- seq_len(n)
-  removed <- sum(is.na(fc[gg]) | i < fc[gg] | i > lc[gg])
+  # row of their group (in data order; for a line, in the order
+  # GeomLine$setup_data() sorts the rows into); reported at draw time with
+  # ggplot2's warning. A step drops them before stairstep() sorts the rest,
+  # so the kernel leaves them out.
+  cc <- ink_complete_raw(xo, yo, gid, G, kind == "step")
+  fc <- cc$first
+  fc[fc == 0L] <- NA_integer_
+  skip <- cc$drop
+  removed <- if (kind != "line") cc$removed else if (run_y) {
+    line_na_removed_raw(yo, xo, gid, G)
+  } else {
+    line_na_removed_raw(xo, yo, gid, G)
+  }
   panel_of_g <- if (length(pid)) (seq_len(G) - 1L) %/% ids$Ga + 1L else rep.int(1L, G)
   base <- integer(); ix <- integer(); iy <- integer()
   for (p in seq_len(Gp)) {
@@ -383,7 +415,8 @@ path_ink_reduce <- function(self, data, plot, x_raw, y_raw, xt, yt, ids, idx) {
   }
   # one row per group: its first complete row; a group without one borrows
   # the position of its panel's extreme rows (it draws nothing)
-  first <- match(seq_len(G), gg)
+  first <- cc$any
+  first[first == 0L] <- NA_integer_
   gs <- which(!is.na(fc))
   gn <- which(!is.na(first) & is.na(fc))
   pn <- panel_of_g[gn]
@@ -394,11 +427,19 @@ path_ink_reduce <- function(self, data, plot, x_raw, y_raw, xt, yt, ids, idx) {
   out <- data[base, , drop = FALSE]
   out$.ggfast_x <- with_label(x_raw[ix], rlang::as_label(m$x))
   out$.ggfast_y <- with_label(y_raw[iy], rlang::as_label(m$y))
-  out$.ggfast_gid <- gg[base]
+  out$.ggfast_gid <- if (length(gid)) gid[base] else rep.int(1L, length(base))
   store$counter <- (store$counter %||% 0L) + 1L
   token <- store$counter
+  gp <- self$geom_params
+  direction <- gp$direction %||% "hv"
+  # the direction stairstep() sees (swapped for orientation "y")
+  sdir <- if (run_y) switch(direction, hv = "vh", vh = "hv", direction) else direction
   store$builds[[as.character(token)]] <- list(
     x = xo, y = yo, gid = gid, idx = idx, removed = removed,
+    kind = kind, run_y = run_y, fname = fname, skip = skip, direction = direction,
+    # the name ggplot2's missing-values warning uses (the geom's class)
+    na_name = if (kind == "path" && is.null(self$ggfast_auto)) "geom_path_fast" else paste0("geom_", kind),
+    step = if (kind == "step") match(sdir, c("hv", "vh", "mid")) else 0L,
     cap = match(self$geom_params$lineend %||% "butt", c("butt", "round", "square")) - 1L,
     lineend = self$geom_params$lineend %||% "butt",
     linemitre = self$geom_params$linemitre %||% 10)
@@ -414,17 +455,16 @@ path_ink_reduce <- function(self, data, plot, x_raw, y_raw, xt, yt, ids, idx) {
 
 # Draw side: one gTree per panel, rasterised in makeContent().
 path_ink_panel <- function(st, data, panel_params, coord, store) {
+  kind <- st$kind %||% "path"
+  lead <- paste0("{.fn ", st$fname %||% "geom_path_fast", "} drew a dense ", kind,
+                 " from its reduced rows instead of as an image: ")
   if (!identical(compat_coord_clip(coord), "on")) {
-    inform_once("path_ink_clip", paste(
-      "geom_path_fast() drew a dense path from its reduced rows instead of as an",
-      "image: the coord does not clip to the panel."))
+    inform_once(paste0(kind, "_ink_clip"), paste0(lead, "the coord does not clip to the panel."))
     return(path_ink_vector(st, data, panel_params, coord))
   }
   lt <- data$linetype
   if (!is.null(lt) && !all(vapply(lt, linetype_is_solid, TRUE))) {
-    inform_once("path_ink_linetype", paste(
-      "geom_path_fast() drew a dense path from its reduced rows instead of as an",
-      "image: the linetype is not solid."))
+    inform_once(paste0(kind, "_ink_linetype"), paste0(lead, "the linetype is not solid."))
     return(path_ink_vector(st, data, panel_params, coord))
   }
   # one entry per group of this panel, in ggplot2's drawing order
@@ -437,7 +477,7 @@ path_ink_panel <- function(st, data, panel_params, coord, store) {
             lwd = as.double(d1$linewidth) * ggplot2::.pt,
             aff = npc_affine(data, panel_params, coord), store = store,
             panel = as.integer(data$PANEL[1]))
-  grid::gTree(x = x, name = "ggfast_path_fast", cl = "ggfast_path_ink")
+  grid::gTree(x = x, name = paste0("ggfast_", kind, "_fast"), cl = "ggfast_path_ink")
 }
 
 # The kernel rows of one panel drawn by GeomPath (draw-time fallback).
@@ -450,6 +490,14 @@ path_ink_vector <- function(st, data, panel_params, coord) {
   k <- match(g, d1$ggfast_gid)
   df <- d1[k, setdiff(names(d1), c("x", "y")), drop = FALSE]
   df$x <- st$x[idx]; df$y <- st$y[idx]
+  kind <- st$kind %||% "path"
+  if (kind == "step") {
+    return(ggplot2::GeomStep$draw_panel(df, panel_params, coord, lineend = st$lineend,
+                                        linejoin = "round", linemitre = st$linemitre,
+                                        direction = st$direction, flipped_aes = st$run_y))
+  }
+  # GeomLine$setup_data() order: group, then the run coordinate
+  if (kind == "line") df <- df[order(df$group, if (st$run_y) df$y else df$x), , drop = FALSE]
   ggplot2::GeomPath$draw_panel(df, panel_params, coord, lineend = st$lineend,
                                linejoin = "round", linemitre = st$linemitre)
 }
@@ -475,8 +523,14 @@ makeContent.ggfast_path_ink <- function(x) {
   # line width in device pixels (lwd 1 = 1/96 inch)
   hw <- a$lwd * dpi[1] / 96 / 2
   hw[!is.finite(hw)] <- 0
-  nr <- path_ink_raw(st$x, st$y, st$gid, a$order, a$rgba, hw, st$cap, map, w, h,
-                     as.double(c(px0, py0)), TRUE)
+  nr <- if (identical(st$kind %||% "path", "path")) {
+    path_ink_raw(st$x, st$y, st$gid, a$order, a$rgba, hw, st$cap, map, w, h,
+                 as.double(c(px0, py0)), TRUE)
+  } else {
+    line_ink_raw(st$x, st$y, st$gid, a$order, a$rgba, hw, st$cap, map, w, h,
+                 as.double(c(px0, py0)), TRUE, isTRUE(st$run_y), as.integer(st$step),
+                 as.integer(st$skip))
+  }
   nr <- structure(nr, dim = c(h, w), class = "nativeRaster", channels = 4L)
   rg <- grid::rasterGrob(nr,
     x = grid::unit(px0 / dpi[1] - ll$x, "inches"),
@@ -494,43 +548,82 @@ makeContent.ggfast_path_ink <- function(x) {
   grid::setChildren(x, grid::gList(rg))
 }
 
-#' @rdname geom_path_fast
-#' @format NULL
-#' @usage NULL
-#' @export
-GeomPathFast <- ggplot2::ggproto("GeomPathFast", ggplot2::GeomPath,
-  handle_na = function(self, data, params) {
+
+# handle_na() of the raster-mode geoms: the tiny rows are complete; warn as
+# GeomPath would have for the rows of the full data.
+ink_handle_na <- function(parent) {
+  force(parent)
+  function(self, data, params) {
     tok <- data$ggfast_token
-    if (is.null(tok)) return(ggplot2::ggproto_parent(ggplot2::GeomPath, self)$handle_na(data, params))
-    # raster mode: the tiny rows are complete; warn as GeomPath would have
-    # for the rows of the full data
+    if (is.null(tok)) return(ggplot2::ggproto_parent(parent, self)$handle_na(data, params))
     st <- params$ggfast_store$builds[[as.character(tok[1])]]
     k <- st$removed %||% 0L
     if (k > 0L && !isTRUE(params$na.rm)) {
       cli::cli_warn(paste0("Removed {k} row{?s} containing missing values or values ",
-                           "outside the scale range ({.fn geom_path_fast})."))
+                           "outside the scale range ({.fn ", st$na_name, "})."))
     }
     data
-  },
-  draw_panel = function(self, data, panel_params, coord, arrow = NULL, arrow.fill = NULL,
-                        lineend = "butt", linejoin = "round", linemitre = 10,
-                        na.rm = FALSE, ggfast_store = NULL) {
-    tok <- data$ggfast_token
-    if (is.null(tok)) {
-      return(ggplot2::ggproto_parent(ggplot2::GeomPath, self)$draw_panel(
-        data, panel_params, coord, arrow = arrow, arrow.fill = arrow.fill,
-        lineend = lineend, linejoin = linejoin, linemitre = linemitre, na.rm = na.rm))
-    }
-    st <- ggfast_store$builds[[as.character(tok[1])]]
-    if (is.null(st)) {
-      inform_once("path_ink_dropped", paste(
-        "geom_path_fast() keeps the data of its two most recent builds only;",
-        "build the plot again to draw it."))
-      return(grid::nullGrob())
-    }
-    path_ink_panel(st, data, panel_params, coord, ggfast_store)
   }
-)
+}
+
+# draw_panel() of the raster-mode geoms for a build with a token.
+ink_draw <- function(data, panel_params, coord, ggfast_store) {
+  st <- ggfast_store$builds[[as.character(data$ggfast_token[1])]]
+  if (is.null(st)) {
+    inform_once("path_ink_dropped", paste(
+      "A raster-mode layer keeps the data of its two most recent builds only;",
+      "build the plot again to draw it."))
+    return(grid::nullGrob())
+  }
+  path_ink_panel(st, data, panel_params, coord, ggfast_store)
+}
+
+# A child of GeomPath, GeomLine or GeomStep that also draws the raster-mode
+# builds (data with a token); `class` NULL keeps the parent's class (layers
+# switched by ggfast_enable()). draw_panel() lists the parent's parameters
+# explicitly: ggplot2 passes a geom the parameters its draw_panel() names.
+ink_geom <- function(parent, class = NULL) {
+  draw <- if (identical(parent, ggplot2::GeomStep)) ink_draw_step() else ink_draw_path(parent)
+  ggplot2::ggproto(class, parent, handle_na = ink_handle_na(parent), draw_panel = draw)
+}
+
+ink_draw_step <- function() {
+  function(self, data, panel_params, coord, lineend = "butt", linejoin = "round",
+           linemitre = 10, arrow = NULL, arrow.fill = NULL, direction = "hv",
+           flipped_aes = FALSE, ggfast_store = NULL) {
+    if (!is.null(data$ggfast_token)) return(ink_draw(data, panel_params, coord, ggfast_store))
+    ggplot2::ggproto_parent(ggplot2::GeomStep, self)$draw_panel(
+      data, panel_params, coord, lineend = lineend, linejoin = linejoin,
+      linemitre = linemitre, arrow = arrow, arrow.fill = arrow.fill,
+      direction = direction, flipped_aes = flipped_aes)
+  }
+}
+
+ink_draw_path <- function(parent) {
+  force(parent)
+  function(self, data, panel_params, coord, arrow = NULL, arrow.fill = NULL,
+           lineend = "butt", linejoin = "round", linemitre = 10,
+           na.rm = FALSE, ggfast_store = NULL) {
+    if (!is.null(data$ggfast_token)) return(ink_draw(data, panel_params, coord, ggfast_store))
+    ggplot2::ggproto_parent(parent, self)$draw_panel(
+      data, panel_params, coord, arrow = arrow, arrow.fill = arrow.fill,
+      lineend = lineend, linejoin = linejoin, linemitre = linemitre, na.rm = na.rm)
+  }
+}
+
+#' @rdname geom_path_fast
+#' @format NULL
+#' @usage NULL
+#' @export
+GeomPathFast <- ink_geom(ggplot2::GeomPath, "GeomPathFast")
+
+# The geoms of geom_line_fast() and geom_step_fast() and of lines, steps and
+# paths switched by ggfast_enable(): the stock class, so the layer looks
+# like the stock one (and ggplot2's messages name geom_line() and
+# geom_step(), as before the raster mode).
+GeomLineFast <- ink_geom(ggplot2::GeomLine)
+GeomStepFast <- ink_geom(ggplot2::GeomStep)
+GeomPathAuto <- ink_geom(ggplot2::GeomPath)
 
 # ---------------------------------------------------------------------------
 # Layer constructors
@@ -578,7 +671,10 @@ fallback_stock <- function(fname, stock) {
 #' bucket, the first and last row and the rows with the lowest and highest
 #' y) and draws them with `geom_step()`. Every bucket spans exactly the same
 #' values as the full step; the picture differs only in anti-aliased pixels
-#' (see "Not pixel-identical to geom_step()").
+#' (see "Not pixel-identical to geom_step()"). A noisy step, one that goes
+#' up and down many times within a pixel column, is drawn as an image of
+#' the full step instead, which on ragg has the same pixels as
+#' `geom_step()` (see "Raster mode").
 #'
 #' Why the M4 rows are the right rows for a step: in a pixel column, a step
 #' covers one unbroken vertical span, from the lowest to the highest of the
@@ -600,7 +696,23 @@ fallback_stock <- function(fname, stock) {
 #' and small data (at most `4 * n_bins` rows, drawn as it is) work as in
 #' [geom_line_fast()].
 #'
+#' @section Raster mode:
+#' As for [geom_line_fast()], with the same rule for when it is used, the
+#' same requirements and the same fallbacks: the full step is drawn as one
+#' image per panel. The stair vertices are made while the image is drawn, as
+#' `stairstep()` makes them (rows sorted by x within each group, `"hv"`,
+#' `"vh"` or `"mid"`; with `orientation = "y"` sorted by y), so no rows are
+#' added in R. Rows with a missing x or y before the first or after the last
+#' complete row of a group, in data order, are dropped first, as
+#' `geom_step()` drops them. Measured on a random walk of 1e6 and 1e7 rows
+#' drawn to 1600 x 1000 ragg PNGs at 72 and 144 dpi: at most 0.002 percent
+#' of the pixels differed from `geom_step()`, by one level, all from pixels
+#' covered exactly half (see [geom_path_fast()]); the M4 rows alone differed
+#' in 0.5 to 1.7 percent of the pixels, by up to 255 levels (file
+#' `line_dense_*.csv` in the benchmark results).
+#'
 #' @section Not pixel-identical to geom_step():
+#' This section is about the M4 rows (`raster = FALSE`, or a smooth step).
 #' The same as for [geom_line_fast()], and for the same reason:
 #' anti-aliased strokes. Measured on a 1e6-row random walk drawn to a
 #' 1600 x 1000 ragg PNG with the default `multiplier = 4`: the share of
@@ -609,8 +721,8 @@ fallback_stock <- function(fname, stock) {
 #' for [geom_line_fast()] on the same data; the mean grayscale difference
 #' over ink pixels was 22 (0-255). In dense, noisy stretches the full step
 #' draws hundreds of overlapping strokes per pixel column and the reduced
-#' one a few, so the reduced step is slightly lighter there. Raise
-#' `multiplier` for more rows and a closer picture.
+#' one a few, so the reduced step is slightly lighter there; with the
+#' default `raster = NA` such a step is drawn as an image instead.
 #'
 #' @inheritParams ggplot2::geom_step
 #' @inheritParams geom_line_fast
@@ -646,21 +758,40 @@ geom_step_fast <- function(mapping = NULL, data = NULL, position = "identity", .
                            orientation = NA, lineend = "butt", linejoin = "round",
                            linemitre = 10, arrow = NULL, arrow.fill = NULL,
                            direction = "hv", n_bins = NULL, multiplier = 4,
-                           na.rm = FALSE, show.legend = NA, inherit.aes = TRUE) {
+                           raster = NA, na.rm = FALSE, show.legend = NA,
+                           inherit.aes = TRUE) {
   check_multiplier(multiplier, n_bins)
-  base <- ggplot2::geom_step(
-    mapping = mapping, data = data, position = position, ...,
-    orientation = orientation, lineend = lineend, linejoin = linejoin,
-    linemitre = linemitre, arrow = arrow, arrow.fill = arrow.fill,
-    direction = direction, na.rm = na.rm, show.legend = show.legend,
-    inherit.aes = inherit.aes)
+  check_raster(raster)
   if (!compat_ok()) {
     fallback_stock("geom_step_fast", "geom_step")
-    return(base)
+    return(ggplot2::geom_step(
+      mapping = mapping, data = data, position = position, ...,
+      orientation = orientation, lineend = lineend, linejoin = linejoin,
+      linemitre = linemitre, arrow = arrow, arrow.fill = arrow.fill,
+      direction = direction, na.rm = na.rm, show.legend = show.legend,
+      inherit.aes = inherit.aes))
   }
-  fast_family_layer(base, "LayerStepFast",
+  direction <- rlang::arg_match0(direction, c("hv", "vh", "mid"))
+  store <- new.env(parent = emptyenv())
+  base <- ggplot2::layer(
+    geom = GeomStepFast, stat = "identity", data = data, mapping = mapping,
+    position = position, show.legend = show.legend, inherit.aes = inherit.aes,
+    params = list(na.rm = na.rm, orientation = orientation, lineend = lineend,
+                  linejoin = linejoin, linemitre = linemitre, arrow = arrow,
+                  arrow.fill = arrow.fill, direction = direction,
+                  ggfast_store = store, ...))
+  out <- fast_family_layer(base, "LayerStepFast",
     function(self, data, plot) line_fast_reduce(self, data, plot, "geom_step_fast"),
     "geom_step_fast", n_bins, multiplier)
+  out$raster <- raster
+  out$ggfast_store <- store
+  out
+}
+
+check_raster <- function(raster) {
+  if (!is.logical(raster) || length(raster) != 1L) {
+    cli::cli_abort("{.arg raster} must be NA, TRUE or FALSE.")
+  }
 }
 
 #' Ribbon layer that keeps each pixel column's extremes
@@ -912,10 +1043,11 @@ geom_area_fast <- function(mapping = NULL, data = NULL, position = "stack", ...,
 #' no arrow, the identity position and `colour`, `alpha` and `linewidth`
 #' constant within each group (as `geom_path()` then draws each group as one
 #' polyline); otherwise, and when the coord does not clip to the panel, the
-#' reduced rows are drawn, with a message. Layers switched by
-#' [ggfast_enable()] do not use raster mode: a dense `geom_path()` is drawn
-#' from its reduced rows. The stroking code is a port to Rust of parts of
-#' Anti-Grain Geometry 2.4 (see the LICENSE.note file).
+#' reduced rows are drawn, with a message. `geom_path()` layers switched by
+#' [ggfast_enable()] use raster mode under the same conditions. The
+#' stroking code is a port to Rust of parts of Anti-Grain Geometry 2.4 (see
+#' the LICENSE.note file); [geom_line_fast()] and [geom_step_fast()] use it
+#' too.
 #'
 #' Groups follow ggplot2 (the `group` aesthetic if mapped, otherwise every
 #' discrete mapped aesthetic, within each facet panel); rows of a group need
@@ -994,9 +1126,7 @@ geom_path_fast <- function(mapping = NULL, data = NULL, position = "identity", .
                            multiplier = 4, raster = NA, na.rm = FALSE,
                            show.legend = NA, inherit.aes = TRUE) {
   check_multiplier(multiplier, n_bins, len = 2L)
-  if (!is.logical(raster) || length(raster) != 1L) {
-    cli::cli_abort("{.arg raster} must be NA, TRUE or FALSE.")
-  }
+  check_raster(raster)
   if (!compat_ok()) {
     fallback_stock("geom_path_fast", "geom_path")
     return(ggplot2::geom_path(
