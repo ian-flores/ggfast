@@ -19,13 +19,16 @@ ggfast_enable(
   bin_rows = 1e+05,
   density = TRUE,
   density_rows = 1e+05,
+  summaries = TRUE,
+  summary_rows = 1e+05,
   raster = getOption("ggfast.raster", raster_default())
 )
 
 ggfast_disable()
 
 ggfast_enabled(
-  layer = c("any", "lines", "points", "steps", "areas", "paths", "bins", "density")
+  layer = c("any", "lines", "points", "steps", "areas", "paths", "bins", "density",
+    "summaries")
 )
 }
 \arguments{
@@ -57,6 +60,12 @@ more rows than this.}
 \item{density_rows}{Use the fast path only for density layers with more
 rows than this.}
 
+\item{summaries}{Switch \code{geom_boxplot()} and \code{geom_violin()} layers, and
+\code{stat_summary()} layers with a summary computed in Rust.}
+
+\item{summary_rows}{Use the fast path only for boxplot, violin and summary
+layers with more rows than this.}
+
 \item{raster}{How switched \code{geom_line()}, \code{geom_step()} and \code{geom_path()}
 layers are drawn, as the argument of the same name of
 \code{\link[=geom_line_fast]{geom_line_fast()}}, \code{\link[=geom_step_fast]{geom_step_fast()}} and \code{\link[=geom_path_fast]{geom_path_fast()}}: \code{NA}
@@ -66,7 +75,7 @@ option \code{ggfast.raster} (\code{NA} when it is not set), read when
 \code{ggfast_enable()} is called.}
 
 \item{layer}{Which switch to report: \code{"any"}, \code{"lines"}, \code{"points"},
-\code{"steps"}, \code{"areas"}, \code{"paths"}, \code{"bins"} or \code{"density"}.}
+\code{"steps"}, \code{"areas"}, \code{"paths"}, \code{"bins"}, \code{"density"} or \code{"summaries"}.}
 }
 \value{
 \code{ggfast_enable()} and \code{ggfast_disable()} return, invisibly, the
@@ -84,8 +93,10 @@ plain \code{geom_histogram()}, \code{geom_freqpoly()}, \code{geom_bin_2d()},
 \code{\link[=geom_hex_fast]{geom_hex_fast()}}, \code{\link[=geom_bar_fast]{geom_bar_fast()}} and \code{\link[=geom_count_fast]{geom_count_fast()}}, and
 plain \code{geom_density()}, \code{geom_density_2d()} and \code{geom_density_2d_filled()}
 layers compute through \code{\link[=geom_density_fast]{geom_density_fast()}}, \code{\link[=geom_density_2d_fast]{geom_density_2d_fast()}}
-and \code{\link[=geom_density_2d_filled_fast]{geom_density_2d_filled_fast()}}, when their data is big, for the rest
-of the session. Your own code and every
+and \code{\link[=geom_density_2d_filled_fast]{geom_density_2d_filled_fast()}}, and plain \code{geom_boxplot()},
+\code{geom_violin()} and \code{stat_summary()} layers compute through
+\code{\link[=geom_boxplot_fast]{geom_boxplot_fast()}}, \code{\link[=geom_violin_fast]{geom_violin_fast()}} and \code{\link[=stat_summary_fast]{stat_summary_fast()}},
+when their data is big, for the rest of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. \code{ggfast_disable()} turns it off.
 }
@@ -127,14 +138,21 @@ density, area, line, path, step or points, e.g. \code{stat_density()} or
 \code{geom_density_2d_filled()} (drawn with their default geoms, or as
 tiles, raster or points), with any position, coord and arguments. A
 layer with a density stat is never switched as a line, area or point
-layer; the 2D layers are switched only if MASS is installed.
+layer; the 2D layers are switched only if MASS is installed;
+\item for summary layers, the geom and stat are those of \code{geom_boxplot()} /
+\code{stat_boxplot()} or \code{geom_violin()} / \code{stat_ydensity()}, or the stat is
+\code{stat_summary()} (any geom) with a summary \code{\link[=stat_summary_fast]{stat_summary_fast()}}
+computes in Rust (e.g. the default \code{mean_se()}, or \code{fun = median});
+\code{stat_summary()} with your own function is left alone. These are never
+switched as line or point layers.
 }
 
 Whether a switched layer then uses the fast path is decided each time
 the plot is built: only if the switch is still on and the layer has
 more than \code{line_rows} (lines, steps, areas, ribbons and paths),
-\code{point_rows} (points), \code{bin_rows} (binned and count layers) or
-\code{density_rows} (density layers) rows. Otherwise it is
+\code{point_rows} (points), \code{bin_rows} (binned and count layers),
+\code{density_rows} (density layers) or \code{summary_rows} (boxplots, violins and
+summaries) rows. Otherwise it is
 drawn exactly as ggplot2 draws it, without a message; compare
 \code{nrow(layer_data(p))} with the rows of your data to see whether a layer
 was reduced. A stacked \code{geom_area()} that cannot be reduced exactly (see
@@ -160,7 +178,9 @@ The binned and count swaps
 draw the same bars, tiles, hexagons and points as ggplot2 (see the "Same output"
 sections of each layer); the density swaps the same curves and contours
 up to rounding (within 1e-9 of each column's largest value, see
-\code{\link[=geom_density_fast]{geom_density_fast()}}). Turn any family off with its argument, e.g.
+\code{\link[=geom_density_fast]{geom_density_fast()}}); the summary swaps the same boxes, violins and
+summaries (means and sums to about 1e-12; violins as the density
+layers). Turn any family off with its argument, e.g.
 \code{points = FALSE}.
 
 The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):

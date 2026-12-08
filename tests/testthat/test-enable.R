@@ -59,17 +59,19 @@ test_that("enable, disable and enabled report and restore the state", {
   expect_false(ggfast_enabled())
   all_on <- c("geom_line", "geom_step", "geom_area", "geom_ribbon", "geom_path", "geom_point",
               "geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex", "geom_bar",
-              "geom_count", "geom_density", "geom_density_2d", "geom_density_2d_filled")
+              "geom_count", "geom_density", "geom_density_2d", "geom_density_2d_filled",
+              "geom_boxplot", "geom_violin", "stat_summary")
   expect_message(on <- ggfast_enable(), paste0(
     "ggfast is on for: geom_line\\(\\), geom_step\\(\\), geom_area\\(\\), geom_ribbon\\(\\), ",
     "geom_path\\(\\) above 100,000 rows, geom_point\\(\\) above 100,000 rows, ",
     "geom_histogram\\(\\), geom_freqpoly\\(\\), geom_bin_2d\\(\\), geom_hex\\(\\), ",
     "geom_bar\\(\\), geom_count\\(\\) above 100,000 rows, geom_density\\(\\), ",
-    "geom_density_2d\\(\\), geom_density_2d_filled\\(\\) above 100,000 rows\\."))
+    "geom_density_2d\\(\\), geom_density_2d_filled\\(\\) above 100,000 rows, ",
+    "geom_boxplot\\(\\), geom_violin\\(\\), stat_summary\\(\\) above 100,000 rows\\."))
   on.exit(ggfast_disable())
   expect_identical(on, all_on)
   expect_true(ggfast_enabled())
-  for (k in c("lines", "points", "steps", "areas", "paths", "bins", "density")) {
+  for (k in c("lines", "points", "steps", "areas", "paths", "bins", "density", "summaries")) {
     expect_true(ggfast_enabled(k))
   }
   expect_false(identical(ggplot2_state()$methods, before$methods))
@@ -85,7 +87,7 @@ test_that("enabling twice is harmless and updates the settings", {
   ggfast_enable(quiet = TRUE)
   during <- ggplot2_state()
   expect_message(on <- ggfast_enable(lines = FALSE, bins = FALSE, density = FALSE,
-                                                point_rows = 10),
+                                       summaries = FALSE, point_rows = 10),
                  "geom_point\\(\\) above 10 rows\\.")
   expect_identical(on, "geom_point")
   expect_identical(ggplot2_state(), during)
@@ -95,17 +97,18 @@ test_that("enabling twice is harmless and updates the settings", {
   expect_identical(ggplot2_state(), before)
   # the line family follows `lines` unless given
   expect_identical(ggfast_enable(lines = FALSE, points = FALSE, paths = TRUE, bins = FALSE,
-                                 density = FALSE, quiet = TRUE), "geom_path")
+                                 density = FALSE, summaries = FALSE, quiet = TRUE),
+                   "geom_path")
   expect_false(ggfast_enabled("lines"))
   expect_true(ggfast_enabled("paths"))
   expect_message(ggfast_enable(points = FALSE, areas = FALSE, bins = FALSE, density = FALSE,
-                               line_rows = 10),
+                               summaries = FALSE, line_rows = 10),
                  "geom_line\\(\\), geom_step\\(\\), geom_path\\(\\) above 10 rows\\.")
   ggfast_disable()
   # all off is the same as disable
   ggfast_enable(quiet = TRUE)
-  expect_identical(ggfast_enable(lines = FALSE, points = FALSE, bins = FALSE, density = FALSE),
-                   character())
+  expect_identical(ggfast_enable(lines = FALSE, points = FALSE, bins = FALSE, density = FALSE,
+                                 summaries = FALSE), character())
   expect_false(ggfast_enabled())
   expect_identical(ggplot2_state(), before)
 })
@@ -891,4 +894,76 @@ test_that("density switch: made while on, built while off; and a failing fast pa
   expect_identical(ld, stock)
   expect_false(p@layers[[1]]$ggfast_swapped)
   ggfast:::compat_reset()
+})
+
+# ---- summary layers -------------------------------------------------------------
+
+test_that("summary layers: switched on, left alone off, below the threshold, unsupported", {
+  d <- bins_data()
+  d$xr <- round(d$x)
+  exact <- list(
+    list(ggplot(d, aes(g, y, fill = f)), function() geom_boxplot()),
+    list(ggplot(d, aes(y, g)) + facet_wrap(~f), function() geom_boxplot(notch = TRUE)),
+    list(ggplot(d, aes(g, y)), function() stat_boxplot()),
+    list(ggplot(d, aes(xr, y, colour = g)), function() stat_summary(fun = median, geom = "line")),
+    list(ggplot(d, aes(g, y)), function() stat_summary(fun = max, geom = "point")),
+    list(ggplot(d, aes(g, y)), function() stat_summary(fun.min = min, fun.max = max,
+                                                       geom = "linerange")))
+  # means (sums of doubles) and violin densities (see dens_close()): compared
+  # to 1e-9
+  inexact <- list(
+    list(ggplot(d, aes(g, y, fill = f)), function() geom_violin(quantiles = 0.5)),
+    list(ggplot(d, aes(g, y)), function() stat_ydensity()),
+    list(ggplot(d, aes(g, y)), function() stat_summary()),
+    list(ggplot(d, aes(xr, y)), function() stat_summary(fun = mean, geom = "line")))
+  cases <- c(exact, inexact)
+  is_exact <- seq_along(cases) <= length(exact)
+  stock <- lapply(cases, function(cs) ld_quiet(cs[[1]] + cs[[2]]()))
+  # on (with every other switch on too): computed in Rust, never wrapped as a
+  # line or point layer
+  local_enabled(bin_rows = 1e4, line_rows = 1e4, point_rows = 1e4, summary_rows = 1e4)
+  for (i in seq_along(cases)) {
+    p <- cases[[i]][[1]] + cases[[i]][[2]]()
+    expect_identical(p@layers[[1]]$ggfast_auto, "summaries")
+    if (is_exact[i]) {
+      expect_identical(ld_quiet(p), stock[[i]])
+    } else {
+      expect_true(ggfast:::dens_close(ld_quiet(p), stock[[i]]))
+    }
+    st <- ggfast:::bins_last_build(p@layers[[1]])
+    expect_identical(st$mode, "reduced")
+    expect_gt(st$rust, 0L)
+    expect_true(p@layers[[1]]$ggfast_swapped)
+  }
+  # a summary function of the user's own: left alone
+  l <- stat_summary(fun = function(v) mean(v))
+  expect_identical((ggplot(d, aes(g, y)) + l)@layers[[1]], l)
+  # a weighted boxplot: wrapped, drawn by the stock stat, silently
+  p <- ggplot(d, aes(g, y, weight = w)) + geom_boxplot()
+  expect_no_message(suppressWarnings(layer_data(p)))
+  expect_identical(ggfast:::bins_last_build(p@layers[[1]])$mode, "full")
+  # below the threshold: the stock stat, same data
+  small <- d[1:5000, ]
+  p <- ggplot(small, aes(g, y)) + geom_boxplot()
+  expect_false(swapped(p))
+  expect_identical(p@layers[[1]]$stat, ggplot2::StatBoxplot)
+  expect_identical(ld_quiet(p), ld_quiet(ggplot(small, aes(g, y)) + geom_boxplot()))
+  expect_false(swapped(ggplot(small, aes(g, y)) + stat_summary(fun = median)))
+  # summaries off, every other switch on: left alone
+  ggfast_enable(summaries = FALSE, bin_rows = 1e4, line_rows = 1e4, point_rows = 1e4,
+                quiet = TRUE)
+  for (i in seq_along(cases)) {
+    l <- cases[[i]][[2]]()
+    p <- cases[[i]][[1]] + l
+    expect_identical(p@layers[[1]], l)
+    expect_identical(ld_quiet(p), stock[[i]])
+  }
+  # off: left alone
+  ggfast_disable()
+  l <- geom_boxplot()
+  expect_identical((ggplot(d, aes(g, y)) + l)@layers[[1]], l)
+  l <- stat_summary(fun = median)
+  expect_identical((ggplot(d, aes(g, y)) + l)@layers[[1]], l)
+  l <- geom_violin()
+  expect_identical((ggplot(d, aes(g, y)) + l)@layers[[1]], l)
 })

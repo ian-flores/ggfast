@@ -252,6 +252,37 @@ bins_prep_raw <- function(x, y, w, cell, n_cells) .Call(wrap__bins_prep_raw, x, 
 #' @noRd
 count_prep_raw <- function(a, b, cell, n_cells, w, parallel) .Call(wrap__count_prep_raw, a, b, cell, n_cells, w, parallel)
 
+#' Boxplot statistics per slot, as StatBoxplot$compute_group() computes them
+#' without weights: quantiles of type 7 at 0, 0.25, 0.5, 0.75 and 1, the
+#' outliers (values below lower - coef * iqr or above upper + coef * iqr, in
+#' row order) and, if there are any, the whisker ends (range of the lower
+#' hinge, median, upper hinge and the other values). Returns list(n, stats,
+#' out, out_off): per slot the number of rows, five statistics (ymin, lower,
+#' middle, upper, ymax; NaN for an empty slot), the outliers of all slots
+#' one after the other, and n_slots + 1 offsets into them.
+#' @noRd
+boxplot_stats_raw <- function(v, other, cell, cell_slot, n_slots, coef, parallel) .Call(wrap__boxplot_stats_raw, v, other, cell, cell_slot, n_slots, coef, parallel)
+
+#' Summaries per slot and, if `key` is given, per distinct key value within
+#' the slot (0 and -0 alike), for stat_summary(). Each summary is of the
+#' values of its rows in row order. Always: n, sum (compensated), min, max.
+#' `flags`: 1 = mean as R's mean() computes it (sum / n, then the mean of
+#' the residuals added: both sums compensated); 2 = also the sum of squared
+#' deviations from that mean (var() = ss / (n - 1)); 4 = the sum of squared
+#' deviations from sum / n (Hmisc's smean.sdl(), smean.cl.normal()); 8 =
+#' order statistics: the median's (positions (n + 1) %/% 2 and the next)
+#' and quantile(type = 7) at `probs`. Returns list(slot, key, n, sum, min,
+#' max, mean, ss, ss_h, med_lo, med_hi, q), one value per summary (q:
+#' length(probs) per summary), NaN where not computed.
+#' @noRd
+summary_stats_raw <- function(v, key, cell, cell_slot, n_slots, probs, flags, parallel) .Call(wrap__summary_stats_raw, v, key, cell, cell_slot, n_slots, probs, flags, parallel)
+
+#' The values of each slot in row order (rows as for slot_rows()), for
+#' geom_violin_fast(). Returns list(off, vals): the values of slot k (1-based)
+#' are vals at positions off(k) + 1 to off(k + 1).
+#' @noRd
+slot_values_raw <- function(v, other, cell, cell_slot, n_slots) .Call(wrap__slot_values_raw, v, other, cell, cell_slot, n_slots)
+
 #' Histogram counts: per bin of `breaks` (ggplot2's fuzzy breaks, closed on
 #' the right if `right`), the number of rows (w empty) or the sum of their
 #' weights (NaN weights add 0). Returns doubles, one per bin.

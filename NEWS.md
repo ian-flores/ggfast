@@ -106,6 +106,25 @@ to what the device can show before ggplot2 processes it.
   drawn as areas, lines or points, with new arguments `density` and
   `density_rows`.
 
+## Summaries
+
+* `geom_boxplot_fast()`, `geom_violin_fast()` and `stat_summary_fast()`
+  pass ggplot2 a few stand-in rows per group and panel and compute what
+  the stock stat needs from all rows in Rust, in one pass over all groups:
+  the quantiles (by selection), outliers, whisker ends and counts of each
+  box; each violin's values, whose density is computed by the code of
+  `geom_density_fast()`; the named summaries of `stat_summary()`.
+* Boxplots, quantiles, medians, minima and maxima are identical to
+  ggplot2's. Means, sums and variances use compensated summation and
+  agree with R to about 1e-12 relative (1 unit in the last place in the
+  benchmarks); violins use the density layers' code and match to within
+  1e-9 of each column's largest value. Weighted boxplots and violins, `quantile.type` other than 7 and
+  summaries with your own functions are computed by ggplot2's own code.
+* 3.6 to 6.8 times faster at 10 million rows in the benchmarks; at 1
+  million rows 1.3 to 3.3 times. `ggfast_enable()` switches `geom_boxplot()`,
+  `geom_violin()` and `stat_summary()` layers with a supported summary
+  (new arguments `summaries` and `summary_rows`).
+
 ## Everywhere at once
 
 * `ggfast_enable()` switches plain `geom_line()`, `geom_step()`,

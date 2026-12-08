@@ -38,6 +38,7 @@ What a layer keeps depends on what it draws:
 | stacked area | the same x positions for every group, from the extremes of every band boundary |
 | path | a row each time the path has moved a quarter pixel |
 | histogram, 2D bins, hexagons | a few stand-in rows per group and panel; every row is counted in Rust |
+| boxplot, violin, summary | a few stand-in rows per group and panel; each group is summarised from every row in Rust |
 | scatter, dense path | a few rows for the scales and legends; the picture is drawn as an image |
 
 A layer that reduces before ggplot2 needs to know the size of a pixel.
@@ -261,6 +262,35 @@ zero, and hand the grid to ggplot2's contour code.
 the probe at the start of each session. The terms are the same; they are
 added in a different order, which changes the last bits (about 1e-14 of
 the largest value, measured at up to 10 million rows).
+
+## Boxplots, violins and summaries
+
+`geom_boxplot_fast()`, `geom_violin_fast()` and `stat_summary_fast()` use
+the same two steps. Before ggplot2 sees the data, the rows are split into
+cells (group, discrete aesthetics and positions, facet panel) and ggplot2
+gets per cell the first row and the rows with the lowest and highest
+values of each continuous position (boxplots, violins), or one row per
+distinct x (summaries), plus every row with a missing or infinite value.
+These keep the scales, the groups, ggplot2's choice of orientation and the
+box widths as they are for the full data.
+
+When the stat runs, the layer computes every group in one pass in Rust,
+in parallel across groups. For a boxplot: the quantiles that
+`quantile(type = 7)` gives, by selecting the order statistics and
+combining them with the same arithmetic, the outliers in data order, the
+whisker ends and the count. For a violin: the group's values, whose density is computed by
+`stat_ydensity()`'s steps with the density layers' code (BinDist in Rust).
+For `stat_summary()`: counts, minima, maxima, order
+statistics for medians and quantiles, and sums for means and variances,
+added with compensated summation. ggplot2's own stat code then builds the
+output from these, so the columns are the same.
+
+**Guarantee:** boxplots, medians, quantiles, minima, maxima and counts
+are identical to ggplot2's. Means, sums and variances are sums of doubles,
+added in another way than R adds them (R uses extended precision on x86),
+and agree to about 1e-12 relative. Violins have the density layers'
+guarantee (within 1e-9 of each column's largest value). Weights, `quantile.type`
+other than 7, and summaries with your own functions are left to ggplot2.
 
 ## Scatter plots
 

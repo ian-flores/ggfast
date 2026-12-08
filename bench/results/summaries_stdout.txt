@@ -1,0 +1,31 @@
+# summary layers benchmark 20261208-082212 
+R R version 4.5.2 (2025-10-31) | ggplot2 4.0.5 | ggfast 0.1.0 | ragg 1.5.0 | threads 10 
+n = 1e+06, load average before: 11.34 11.78 15.76
+  boxplot_5            n=1e+06  fast  median    0.203 s  min    0.194  max    0.213  (3 runs)  rows to ggplot2 15, max rel diff 0
+  boxplot_5            n=1e+06  stock median    0.542 s  min    0.530  max    0.579  (3 runs)
+  boxplot_200          n=1e+06  fast  median    1.091 s  min    1.007  max    1.128  (3 runs)  rows to ggplot2 600, max rel diff 0
+  boxplot_200          n=1e+06  stock median    1.397 s  min    1.309  max    1.431  (3 runs)
+  violin_5             n=1e+06  fast  median    0.187 s  min    0.186  max    0.191  (3 runs)  rows to ggplot2 15, max rel diff 2.10942e-15
+  violin_5             n=1e+06  stock median    0.443 s  min    0.431  max    0.490  (3 runs)
+  summary_mean_se_50   n=1e+06  fast  median    0.143 s  min    0.142  max    0.147  (3 runs)  rows to ggplot2 50, max rel diff 2.19708e-16
+  summary_mean_se_50   n=1e+06  stock median    0.465 s  min    0.428  max    0.512  (3 runs)
+n = 1e+06, load average after: 10.85 11.66 15.65
+wrote bench/results/summaries_20261208-082212.csv 
+# summary layers benchmark 20261208-082234 
+R R version 4.5.2 (2025-10-31) | ggplot2 4.0.5 | ggfast 0.1.0 | ragg 1.5.0 | threads 10 
+n = 1e+07, load average before: 10.72 11.60 15.58
+  boxplot_5            n=1e+07  fast  median    1.056 s  min    1.026  max    1.066  (3 runs)  rows to ggplot2 15, max rel diff 0
+  boxplot_5            n=1e+07  stock median    4.776 s  min    4.594  max    4.806  (3 runs)
+  boxplot_200          n=1e+07  fast  median    1.557 s  min    1.498  max    1.708  (3 runs)  rows to ggplot2 600, max rel diff 0
+  boxplot_200          n=1e+07  stock median    6.047 s  min    5.852  max    7.386  (3 runs)
+n = 1e+07, load average after: 13.02 12.10 15.54
+wrote bench/results/summaries_20261208-082234.csv 
+# summary layers benchmark 20261208-082329 
+R R version 4.5.2 (2025-10-31) | ggplot2 4.0.5 | ggfast 0.1.0 | ragg 1.5.0 | threads 10 
+n = 1e+07, load average before: 13.50 12.21 15.56
+  violin_5             n=1e+07  fast  median    0.921 s  min    0.856  max    0.972  (3 runs)  rows to ggplot2 15, max rel diff 7.32747e-15
+  violin_5             n=1e+07  stock median    3.277 s  min    3.212  max    3.549  (3 runs)
+  summary_mean_se_50   n=1e+07  fast  median    0.649 s  min    0.634  max    0.652  (3 runs)  rows to ggplot2 50, max rel diff 2.21712e-16
+  summary_mean_se_50   n=1e+07  stock median    4.427 s  min    4.336  max    6.392  (3 runs)
+n = 1e+07, load average after: 13.47 12.35 15.45
+wrote bench/results/summaries_20261208-082329.csv 

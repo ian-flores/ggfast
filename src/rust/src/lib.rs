@@ -3826,6 +3826,382 @@ fn count_prep_raw(
     list!(standin = si, sum = sums).into_robj()
 }
 
+// ---------------------------------------------------------------------------
+// Per-group summaries (geom_boxplot_fast, stat_summary_fast)
+//
+// The stand-in reduction (bins_prep_raw, count_prep_raw) hands ggplot2 a few
+// rows per cell; these kernels compute from all rows what the stock stats
+// compute per group. A row belongs to slot `cell_slot[cell[i] - 1]` (1-based;
+// 0 = none; `cell` empty: every row is in cell 1) and takes part only if its
+// value, and its other position when one is given, is finite: ggplot2
+// removes the other rows before the stat runs.
+// ---------------------------------------------------------------------------
+
+/// The rows of each slot in row order (a stable counting sort): offsets
+/// (n_slots + 1) into the returned rows (0-based).
+fn slot_rows(
+    v: &[f64],
+    other: &[f64],
+    cell: &[i32],
+    cell_slot: &[i32],
+    n_slots: usize,
+) -> (Vec<usize>, Vec<u32>) {
+    let n = v.len();
+    if (!other.is_empty() && other.len() != n) || (!cell.is_empty() && cell.len() != n) {
+        throw_r_error("length mismatch");
+    }
+    if n > u32::MAX as usize {
+        throw_r_error("too many rows");
+    }
+    if cell_slot.is_empty() || cell_slot.iter().any(|&s| s < 0 || s as usize > n_slots) {
+        throw_r_error("slot id out of range");
+    }
+    if cell.iter().any(|&c| c < 1 || c as usize > cell_slot.len()) {
+        throw_r_error("cell id out of range");
+    }
+    let slot = |i: usize| -> usize {
+        if !v[i].is_finite() || (!other.is_empty() && !other[i].is_finite()) {
+            return 0;
+        }
+        let c = if cell.is_empty() { 1 } else { cell[i] as usize };
+        cell_slot[c - 1] as usize
+    };
+    let mut off = vec![0usize; n_slots + 1];
+    for i in 0..n {
+        let s = slot(i);
+        if s > 0 {
+            off[s] += 1;
+        }
+    }
+    for s in 1..=n_slots {
+        off[s] += off[s - 1];
+    }
+    let mut pos = off.clone();
+    let mut rows = vec![0u32; off[n_slots]];
+    for i in 0..n {
+        let s = slot(i);
+        if s > 0 {
+            rows[pos[s - 1]] = i as u32;
+            pos[s - 1] += 1;
+        }
+    }
+    (off, rows)
+}
+
+/// Puts the order statistics at the sorted, distinct 0-based positions
+/// `pos` in place (as sort(x, partial = pos + 1) does).
+fn select_positions(s: &mut [f64], pos: &[usize]) {
+    let mut start = 0usize;
+    for &k in pos {
+        if k < start || k >= s.len() {
+            continue;
+        }
+        s[start..].select_nth_unstable_by(k - start, |a, b| a.total_cmp(b));
+        start = k + 1;
+    }
+}
+
+/// The 0-based order statistics R's quantile(type = 7) reads for `probs`
+/// (in [0, 1]) of n > 0 values: floor and ceiling of 1 + (n - 1) p.
+fn q7_positions(n: usize, probs: &[f64]) -> Vec<usize> {
+    let nm1 = (n - 1) as f64;
+    let mut pos = Vec::with_capacity(2 * probs.len());
+    for &p in probs {
+        let index = 1.0 + nm1 * p;
+        pos.push(index.floor() as usize - 1);
+        pos.push(index.ceil() as usize - 1);
+    }
+    pos
+}
+
+/// R's quantile(x, probs, type = 7) from values whose order statistics at
+/// q7_positions() are in place: the same operations as quantile.default().
+fn q7_values(s: &[f64], probs: &[f64]) -> Vec<f64> {
+    let nm1 = (s.len() - 1) as f64;
+    probs
+        .iter()
+        .map(|&p| {
+            let index = 1.0 + nm1 * p;
+            let lo = index.floor();
+            let q = s[lo as usize - 1];
+            let xh = s[index.ceil() as usize - 1];
+            if index > lo && xh != q {
+                let h = index - lo;
+                (1.0 - h) * q + h * xh
+            } else {
+                q
+            }
+        })
+        .collect()
+}
+
+/// Sum with Neumaier's compensation: within a few units in the last place
+/// of the exact sum, whatever the number of terms. Falls back to the plain
+/// sum if that overflows.
+fn sum_comp<I: Iterator<Item = f64>>(it: I) -> f64 {
+    let (mut s, mut c) = (0.0f64, 0.0f64);
+    for x in it {
+        let t = s + x;
+        if s.abs() >= x.abs() {
+            c += (s - t) + x;
+        } else {
+            c += (x - t) + s;
+        }
+        s = t;
+    }
+    let r = s + c;
+    if r.is_finite() {
+        r
+    } else {
+        s
+    }
+}
+
+/// Boxplot statistics per slot, as StatBoxplot$compute_group() computes them
+/// without weights: quantiles of type 7 at 0, 0.25, 0.5, 0.75 and 1, the
+/// outliers (values below lower - coef * iqr or above upper + coef * iqr, in
+/// row order) and, if there are any, the whisker ends (range of the lower
+/// hinge, median, upper hinge and the other values). Returns list(n, stats,
+/// out, out_off): per slot the number of rows, five statistics (ymin, lower,
+/// middle, upper, ymax; NaN for an empty slot), the outliers of all slots
+/// one after the other, and n_slots + 1 offsets into them.
+/// @noRd
+#[extendr]
+fn boxplot_stats_raw(
+    v: &[f64],
+    other: &[f64],
+    cell: &[i32],
+    cell_slot: &[i32],
+    n_slots: i32,
+    coef: f64,
+    parallel: bool,
+) -> Robj {
+    let ns = n_slots.max(0) as usize;
+    let (off, rows) = slot_rows(v, other, cell, cell_slot, ns);
+    let one = |g: usize| -> (i32, [f64; 5], Vec<f64>) {
+        let r = &rows[off[g]..off[g + 1]];
+        if r.is_empty() {
+            return (0, [f64::NAN; 5], Vec::new());
+        }
+        let probs = [0.0, 0.25, 0.5, 0.75, 1.0];
+        let mut s: Vec<f64> = r.iter().map(|&i| v[i as usize]).collect();
+        let mut pos = q7_positions(s.len(), &probs);
+        pos.sort_unstable();
+        pos.dedup();
+        select_positions(&mut s, &pos);
+        let q = q7_values(&s, &probs);
+        let iqr = q[3] - q[1];
+        let lo_t = q[1] - coef * iqr;
+        let hi_t = q[3] + coef * iqr;
+        let mut out = Vec::new();
+        let (mut mn, mut mx) = (q[1].min(q[2]).min(q[3]), q[1].max(q[2]).max(q[3]));
+        for &i in r {
+            let y = v[i as usize];
+            if y < lo_t || y > hi_t {
+                out.push(y);
+            } else {
+                if y < mn {
+                    mn = y;
+                }
+                if y > mx {
+                    mx = y;
+                }
+            }
+        }
+        let stats = if out.is_empty() {
+            [q[0], q[1], q[2], q[3], q[4]]
+        } else {
+            [mn, q[1], q[2], q[3], mx]
+        };
+        (r.len() as i32, stats, out)
+    };
+    let res: Vec<(i32, [f64; 5], Vec<f64>)> = if parallel && ns > 1 {
+        with_pool(|| (0..ns).into_par_iter().map(one).collect())
+    } else {
+        (0..ns).map(one).collect()
+    };
+    let mut n = Vec::with_capacity(ns);
+    let mut stats = Vec::with_capacity(5 * ns);
+    let mut out = Vec::new();
+    let mut out_off = vec![0i32];
+    for (k, s, o) in res {
+        n.push(k);
+        stats.extend_from_slice(&s);
+        out.extend(o);
+        out_off.push(out.len() as i32);
+    }
+    list!(n = n, stats = stats, out = out, out_off = out_off).into_robj()
+}
+
+/// Summaries per slot and, if `key` is given, per distinct key value within
+/// the slot (0 and -0 alike), for stat_summary(). Each summary is of the
+/// values of its rows in row order. Always: n, sum (compensated), min, max.
+/// `flags`: 1 = mean as R's mean() computes it (sum / n, then the mean of
+/// the residuals added: both sums compensated); 2 = also the sum of squared
+/// deviations from that mean (var() = ss / (n - 1)); 4 = the sum of squared
+/// deviations from sum / n (Hmisc's smean.sdl(), smean.cl.normal()); 8 =
+/// order statistics: the median's (positions (n + 1) %/% 2 and the next)
+/// and quantile(type = 7) at `probs`. Returns list(slot, key, n, sum, min,
+/// max, mean, ss, ss_h, med_lo, med_hi, q), one value per summary (q:
+/// length(probs) per summary), NaN where not computed.
+/// @noRd
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn summary_stats_raw(
+    v: &[f64],
+    key: &[f64],
+    cell: &[i32],
+    cell_slot: &[i32],
+    n_slots: i32,
+    probs: &[f64],
+    flags: i32,
+    parallel: bool,
+) -> Robj {
+    let ns = n_slots.max(0) as usize;
+    if probs.iter().any(|p| !(0.0..=1.0).contains(p)) {
+        throw_r_error("probs must be in [0, 1]");
+    }
+    let (off, rows) = slot_rows(v, key, cell, cell_slot, ns);
+    let nq = probs.len();
+    // one summary: (slot, key, [n, sum, min, max, mean, ss, ss_h, lo, hi], q)
+    type Row = (i32, f64, [f64; 9], Vec<f64>);
+    let summarise = |slot: usize, kv: f64, x: &mut Vec<f64>| -> Row {
+        let n = x.len();
+        let nf = n as f64;
+        let sum = sum_comp(x.iter().copied());
+        let (mut mn, mut mx) = (f64::INFINITY, f64::NEG_INFINITY);
+        for &y in x.iter() {
+            if y < mn {
+                mn = y;
+            }
+            if y > mx {
+                mx = y;
+            }
+        }
+        let mut mean = f64::NAN;
+        let mut ss = f64::NAN;
+        let mut ss_h = f64::NAN;
+        if flags & 3 != 0 {
+            let m0 = sum / nf;
+            mean = if m0.is_finite() {
+                m0 + sum_comp(x.iter().map(|&y| y - m0)) / nf
+            } else {
+                m0
+            };
+            if flags & 2 != 0 {
+                ss = sum_comp(x.iter().map(|&y| (y - mean) * (y - mean)));
+            }
+        }
+        if flags & 4 != 0 {
+            let xbar = sum / nf;
+            ss_h = sum_comp(x.iter().map(|&y| (y - xbar) * (y - xbar)));
+        }
+        let (mut lo, mut hi) = (f64::NAN, f64::NAN);
+        let mut q = vec![f64::NAN; nq];
+        if flags & 8 != 0 {
+            let half = n.div_ceil(2); // (n + 1) %/% 2, 1-based
+            let mut pos = q7_positions(n, probs);
+            pos.push(half - 1);
+            if half < n {
+                pos.push(half);
+            }
+            pos.sort_unstable();
+            pos.dedup();
+            select_positions(x, &pos);
+            lo = x[half - 1];
+            hi = if half < n { x[half] } else { f64::NAN };
+            q = q7_values(x, probs);
+        }
+        (
+            (slot + 1) as i32,
+            kv,
+            [nf, sum, mn, mx, mean, ss, ss_h, lo, hi],
+            q,
+        )
+    };
+    let one = |g: usize| -> Vec<Row> {
+        let r = &rows[off[g]..off[g + 1]];
+        if r.is_empty() {
+            return Vec::new();
+        }
+        if key.is_empty() {
+            let mut x: Vec<f64> = r.iter().map(|&i| v[i as usize]).collect();
+            return vec![summarise(g, f64::NAN, &mut x)];
+        }
+        // rows ordered by key bits, then row: runs of equal keys
+        let mut kr: Vec<(u64, u32)> = r
+            .iter()
+            .map(|&i| (count_key_bits(key[i as usize]), i))
+            .collect();
+        kr.sort_unstable();
+        let mut out = Vec::new();
+        let mut a = 0usize;
+        while a < kr.len() {
+            let mut b = a + 1;
+            while b < kr.len() && kr[b].0 == kr[a].0 {
+                b += 1;
+            }
+            let first = kr[a].1 as usize;
+            let mut x: Vec<f64> = kr[a..b].iter().map(|p| v[p.1 as usize]).collect();
+            out.push(summarise(g, key[first], &mut x));
+            a = b;
+        }
+        out
+    };
+    let parts: Vec<Vec<Row>> = if parallel && ns > 1 {
+        with_pool(|| (0..ns).into_par_iter().map(one).collect())
+    } else {
+        (0..ns).map(one).collect()
+    };
+    let total: usize = parts.iter().map(|p| p.len()).sum();
+    let mut slot = Vec::with_capacity(total);
+    let mut kv = Vec::with_capacity(total);
+    let mut cols: Vec<Vec<f64>> = (0..9).map(|_| Vec::with_capacity(total)).collect();
+    let mut q = Vec::with_capacity(total * nq);
+    for (s, k, c, qq) in parts.into_iter().flatten() {
+        slot.push(s);
+        kv.push(k);
+        for (j, col) in cols.iter_mut().enumerate() {
+            col.push(c[j]);
+        }
+        q.extend(qq);
+    }
+    let n: Vec<i32> = cols[0].iter().map(|&x| x as i32).collect();
+    list!(
+        slot = slot,
+        key = kv,
+        n = n,
+        sum = cols[1].clone(),
+        min = cols[2].clone(),
+        max = cols[3].clone(),
+        mean = cols[4].clone(),
+        ss = cols[5].clone(),
+        ss_h = cols[6].clone(),
+        med_lo = cols[7].clone(),
+        med_hi = cols[8].clone(),
+        q = q
+    )
+    .into_robj()
+}
+
+/// The values of each slot in row order (rows as for slot_rows()), for
+/// geom_violin_fast(). Returns list(off, vals): the values of slot k (1-based)
+/// are vals at positions off(k) + 1 to off(k + 1).
+/// @noRd
+#[extendr]
+fn slot_values_raw(
+    v: &[f64],
+    other: &[f64],
+    cell: &[i32],
+    cell_slot: &[i32],
+    n_slots: i32,
+) -> Robj {
+    let (off, rows) = slot_rows(v, other, cell, cell_slot, n_slots.max(0) as usize);
+    let vals: Vec<f64> = rows.iter().map(|&i| v[i as usize]).collect();
+    let off: Vec<f64> = off.iter().map(|&o| o as f64).collect();
+    list!(off = off, vals = vals).into_robj()
+}
+
 /// Histogram counts: per bin of `breaks` (ggplot2's fuzzy breaks, closed on
 /// the right if `right`), the number of rows (w empty) or the sum of their
 /// weights (NaN weights add 0). Returns doubles, one per bin.
@@ -6300,6 +6676,9 @@ extendr_module! {
     fn ink_complete_raw;
     fn bins_prep_raw;
     fn count_prep_raw;
+    fn boxplot_stats_raw;
+    fn summary_stats_raw;
+    fn slot_values_raw;
     fn bin1d_raw;
     fn bin2d_cells_raw;
     fn hexbin_raw;

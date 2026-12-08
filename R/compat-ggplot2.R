@@ -124,6 +124,30 @@
 #     orientations) with line_ink_vertices(), the R statement of the rules
 #     the kernel follows; if it fails, lines and steps draw their M4 rows
 #     (one message).
+#  C17 (summary layers only: geom_boxplot_fast(), stat_summary_fast()) The
+#     summary stats rely on C11 and on ggplot2 4.0's StatBoxplot and
+#     StatSummary. StatBoxplot: without weights, compute_group() takes R's
+#     quantile(type = 7) of y, the outliers beyond coef * IQR and the
+#     whisker ends from all rows of the group, and from x only its range,
+#     its number of distinct values and data$width; setup_params() takes
+#     the orientation from has_flipped_aes() (which looks at whether x or
+#     y is constant within groups) and the default width from resolution()
+#     of all x values (recomputed from the stored values for a continuous
+#     x). StatSummary: compute_panel(data, scales, fun, na.rm, flipped_aes)
+#     calls fun(df) once per group and x value (summarise_by_x()) and keeps
+#     the columns constant within each; setup_params() takes the orientation
+#     from has_flipped_aes(data, params) and builds `fun` with
+#     make_summary_fun() from fun.data / fun / fun.min / fun.max /
+#     fun.args, which call mean_se(), base functions and Hmisc's
+#     smean.sdl(), smean.cl.normal() and smedian.hilow() (mirrored in
+#     summ_row()). Stat$compute_panel() binds the first row's constant
+#     columns to each group's result. Checked once per session by
+#     bins_ok("boxplot") and bins_ok("summary") (layer_data() of the fast and
+#     stock layers on probe plots with exact sums); if a probe fails, that
+#     layer is the stock layer. At every build the stand-in rows are checked
+#     as in C11, every cell must reach the stat in one group (summ_slots())
+#     and stat_summary()'s orientation must be the one the reduction
+#     assumed.
 #  geom_area_fast() also relies on stat_align() leaving a panel with one
 #  group unchanged and aligning several groups at the union of their x
 #  values (documented behaviour); the band-boundary tests in

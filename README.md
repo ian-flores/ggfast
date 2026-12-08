@@ -74,6 +74,8 @@ device pixel.
 |---|---|
 | `geom_histogram_fast()`, `geom_freqpoly_fast()` | the same bars and lines |
 | `geom_bin_2d_fast()`, `geom_hex_fast()` | the same tiles and hexagons, without hexbin |
+| `geom_boxplot_fast()`, `geom_violin_fast()` | the same boxes, outliers and violins |
+| `stat_summary_fast()` | the same summaries for `mean_se()`, `median`, `min`, `max` and the like; means to about 1e-12 |
 
 **Densities.** The same layer data as ggplot2, up to rounding; the passes
 over every row run in Rust.
