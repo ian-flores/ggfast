@@ -1057,7 +1057,8 @@ type PtrMap = std::collections::HashMap<usize, i32, std::hash::BuildHasherDefaul
 /// @noRd
 #[extendr]
 fn chr_group_ids_raw(x: Strings, max_levels: i32) -> Robj {
-    let s = x.as_slice();
+    // An empty character vector has no data pointer to make a slice from.
+    let s: &[Rstr] = if x.is_empty() { &[] } else { x.as_slice() };
     let n = s.len();
     let max_levels = max_levels.max(0) as usize;
     let mut code = Integers::new(n);
