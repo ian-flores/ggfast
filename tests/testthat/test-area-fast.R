@@ -28,6 +28,9 @@ test_that("one area: first, last, lowest and highest row per bucket", {
 # Band boundaries (ymin and ymax of every group) at the original x
 # positions, per bucket: lowest and highest over the segments touching it.
 # Buckets over [lo, hi] (default: the range of xs).
+# Compared to 1e-12, not bit for bit: cumsum() in ggplot2 accumulates in
+# long double, which is wider than double on x86 and not on arm64, so the
+# last digit of a stacked sum can differ from the vectorised stack.
 band_extents <- function(ld, xs, nb, lo = min(xs), hi = max(xs)) {
   ld <- ld[ld$x %in% xs, ]
   lapply(split(ld, ld$group), function(b) {
@@ -54,7 +57,7 @@ test_that("stacked areas: shared x positions, exact band boundaries per bucket",
     stock <- layer_data(ggplot(rows, aes(x, y, fill = g)) + geom_area(position = pos))
     expect_equal(strip_rn(ld), strip_rn(stock), tolerance = 1e-12)
     full_r <- if (rev) layer_data(ggplot(d, aes(x, y, fill = g)) + geom_area(position = pos)) else full
-    expect_identical(band_extents(ld, unique(d$x), nb), band_extents(full_r, unique(d$x), nb))
+    expect_equal(band_extents(ld, unique(d$x), nb), band_extents(full_r, unique(d$x), nb), tolerance = 1e-12)
   }
 })
 
@@ -65,13 +68,13 @@ test_that("stacked areas: group order from two discrete aesthetics, negatives, f
   for (m in list(aes(x, y, fill = g, linetype = k), aes(x, y, linetype = k, fill = g))) {
     full <- layer_data(ggplot(d, m) + geom_area())
     ld <- layer_data(ggplot(d, m) + geom_area_fast(n_bins = nb))
-    expect_identical(band_extents(ld, unique(d$x), nb), band_extents(full, unique(d$x), nb))
+    expect_equal(band_extents(ld, unique(d$x), nb), band_extents(full, unique(d$x), nb), tolerance = 1e-12)
   }
   n <- d
   n$y <- -n$y - 0.01
   full <- layer_data(ggplot(n, aes(x, y, fill = g)) + geom_area())
   ld <- layer_data(ggplot(n, aes(x, y, fill = g)) + geom_area_fast(n_bins = nb))
-  expect_identical(band_extents(ld, unique(n$x), nb), band_extents(full, unique(n$x), nb))
+  expect_equal(band_extents(ld, unique(n$x), nb), band_extents(full, unique(n$x), nb), tolerance = 1e-12)
   # facets: one stack per panel; the panels' x values may differ (buckets
   # span the whole layer's x range: the facet scales are fixed)
   e <- rbind(transform(ar_stack(1500, seed = 1), f = "p"),
@@ -81,8 +84,9 @@ test_that("stacked areas: group order from two discrete aesthetics, negatives, f
   full <- layer_data(ggplot(e, aes(x, y, fill = g)) + geom_area() + facet_wrap(~f))
   for (pn in 1:2) {
     xs <- unique(e$x[e$f == c("p", "q")[pn]])
-    expect_identical(band_extents(ld[ld$PANEL == pn, ], xs, nb, min(e$x), max(e$x)),
-                     band_extents(full[full$PANEL == pn, ], xs, nb, min(e$x), max(e$x)))
+    expect_equal(band_extents(ld[ld$PANEL == pn, ], xs, nb, min(e$x), max(e$x)),
+                     band_extents(full[full$PANEL == pn, ], xs, nb, min(e$x), max(e$x)),
+                     tolerance = 1e-12)
   }
 })
 
@@ -160,7 +164,7 @@ test_that("log value scale: stacking adds transformed values, so does the reduct
   nb <- 50
   full <- layer_data(ggplot(d, aes(x, y, fill = g)) + geom_area() + scale_y_log10())
   ld <- layer_data(ggplot(d, aes(x, y, fill = g)) + geom_area_fast(n_bins = nb) + scale_y_log10())
-  expect_identical(band_extents(ld, unique(d$x), nb), band_extents(full, unique(d$x), nb))
+  expect_equal(band_extents(ld, unique(d$x), nb), band_extents(full, unique(d$x), nb), tolerance = 1e-12)
 })
 
 test_that("non-linear coords: unreduced with one message; small data is untouched", {
