@@ -64,6 +64,8 @@
 <!-- badges: start -->
 
 <p><strong>ggplot2 layers for big data: lines and scatter plots of 10 million rows in under half a second.</strong></p>
+<p><img src="reference/figures/README-hero.png" alt="Four plots of 10 million rows each: a line, a scatter plot coloured by a third variable, a hexagon heatmap and a stacked area." width="100%"></p>
+<p>These four plots hold 10 million rows each. Together they took about three seconds to draw on a laptop.</p>
 <p>A plot 1,600 pixels wide cannot show more than a few thousand distinct x positions, but <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> still train scales, map positions and draw shapes for every row. <code>ggfast</code> reduces the data to what the device can show first, in compiled Rust code, and hands ggplot2 only what is left. Each layer is used like the one it replaces:</p>
 <table class="table">
 <colgroup>

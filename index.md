@@ -3,6 +3,13 @@
 **ggplot2 layers for big data: lines and scatter plots of 10 million
 rows in under half a second.**
 
+![Four plots of 10 million rows each: a line, a scatter plot coloured by
+a third variable, a hexagon heatmap and a stacked
+area.](reference/figures/README-hero.png)
+
+These four plots hold 10 million rows each. Together they took about
+three seconds to draw on a laptop.
+
 A plot 1,600 pixels wide cannot show more than a few thousand distinct x
 positions, but
 [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
