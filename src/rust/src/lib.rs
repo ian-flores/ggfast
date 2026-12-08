@@ -2027,6 +2027,16 @@ fn path_reduce_raw(
 // arithmetic, including the clipping to the panel), so the coverage is
 // ragg's; only the compositing of overlapping pieces differs (here in
 // floating point, ragg in 8 bits per piece).
+//
+// This part is a port to Rust of code from Anti-Grain Geometry:
+//
+//   Anti-Grain Geometry - Version 2.4
+//   Copyright (C) 2002-2005 Maxim Shemanarev (http://www.antigrain.com)
+//
+//   Permission to copy, use, modify, sell and distribute this software
+//   is granted provided this copyright notice appears in all copies.
+//   This software is provided "as is" without express or implied
+//   warranty, and with no claim as to its suitability for any purpose.
 
 const INK_SHIFT: i32 = 8;
 const INK_SCALE: i32 = 1 << INK_SHIFT;

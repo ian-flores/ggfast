@@ -3,6 +3,8 @@ Title: Fast 'ggplot2' Layers for Large Data
 Version: 0.1.0
 Authors@R: c(
     person("Ian", "Flores", role = c("aut", "cre"), email = "iflores.siaca+github-maintenance@hey.com"),
+    person("Maxim", "Shemanarev", role = c("ctb", "cph"),
+           comment = "Author of Anti-Grain Geometry 2.4, parts of which are ported to Rust in src/rust/src/lib.rs; see LICENSE.note"),
     person("Authors of the dependency Rust crates", role = c("ctb", "cph"),
            comment = "vendored in src/rust/vendor.tar.xz; see LICENSE.note"))
 Description: Line and scatter plot layers for 'ggplot2' that reduce large
