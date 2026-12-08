@@ -1,0 +1,5 @@
+"cell","layer","n","runs","median_s","min_s","max_s","rows_to_ggplot2","same_layer_data","load_before","load_after"
+"freqpoly","fast",1e+06,3,0.129,0.114,0.175,9,TRUE,"10.67 8.55 9.04","10.06 8.46 9.01"
+"freqpoly","stock",1e+06,3,0.316,0.314,0.322,1e+06,TRUE,"10.67 8.55 9.04","10.06 8.46 9.01"
+"freqpoly","fast",1e+07,3,0.219,0.217000000000001,0.23,9,TRUE,"10.06 8.46 9.01","9.72 8.44 8.99"
+"freqpoly","stock",1e+07,3,2.027,1.994,2.037,1e+07,TRUE,"10.06 8.46 9.01","9.72 8.44 8.99"

@@ -29,6 +29,16 @@
   `colour` mapping, or with `size`, `alpha`, `shape` (16, 19, 20, `"."`) or
   `stroke` set, to these modes.
 
+* `geom_freqpoly_fast()`: a drop-in for `geom_freqpoly()` that bins with
+  the fast histogram stat and gives the same layer data. At 10 million
+  rows in three groups it drew about 9 times faster than
+  `geom_freqpoly()`.
+* `ggfast_enable(bins = TRUE)` also switches `geom_freqpoly()` and
+  `stat_bin()` layers drawn as lines, steps, areas or points
+  (`geom = "line"`, `"step"`, `"area"`, `"point"`). A layer with
+  `stat = "bin"` is only switched as a binned layer, never as a line or
+  point layer.
+
 * Three binned layers that give the same layer data as their ggplot2
   counterparts and count in Rust: `geom_histogram_fast()`,
   `geom_bin_2d_fast()` and `geom_hex_fast()` (which does not need the

@@ -257,8 +257,11 @@ grid yourself.
 ## Histograms, 2D bins and hexagons
 
 The binned layers do not reduce what is drawn: `geom_histogram_fast()`,
-`geom_bin_2d_fast()` and `geom_hex_fast()` give the same layer data as
-`geom_histogram()`, `geom_bin_2d()` and `geom_hex()`. What they save is
+`geom_freqpoly_fast()`, `geom_bin_2d_fast()` and `geom_hex_fast()` give
+the same layer data as `geom_histogram()`, `geom_freqpoly()`,
+`geom_bin_2d()` and `geom_hex()`. A frequency polygon is the histogram's
+stat drawn as a line, so `geom_freqpoly_fast()` uses the histogram's
+fast stat unchanged. What they save is
 ggplot2's per-row work before its stat runs: evaluating the aesthetics,
 transforming and mapping every value, and splitting the data by group,
 which at 10 million rows takes most of the 2 to 3 seconds such a plot

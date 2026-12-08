@@ -40,7 +40,9 @@ bins_probe <- function(kind) {
   switch(kind,
     hist = same(ggplot2::geom_histogram(aes_w, binwidth = 1, boundary = 0, closed = "left",
                                         pad = TRUE, position = "dodge"),
-                ggplot2::ggplot(d, ggplot2::aes(x, fill = g)) + ggplot2::facet_wrap(~f)),
+                ggplot2::ggplot(d, ggplot2::aes(x, fill = g)) + ggplot2::facet_wrap(~f)) &&
+      same(ggplot2::geom_freqpoly(aes_w, bins = 5),
+           ggplot2::ggplot(d, ggplot2::aes(x, colour = g)) + ggplot2::facet_wrap(~f)),
     bin2d = same(ggplot2::geom_bin_2d(aes_w, binwidth = c(1, 2), drop = FALSE),
                  ggplot2::ggplot(d, ggplot2::aes(x, y, group = g)) + ggplot2::facet_wrap(~f)),
     hex = {
@@ -142,6 +144,73 @@ geom_histogram_fast <- function(mapping = NULL, data = NULL, position = "stack",
     return(base)
   }
   bins_fast_layer(base, "hist", "LayerHistogramFast", "geom_histogram_fast")
+}
+
+#' Frequency polygon layer that bins in Rust
+#'
+#' A drop-in for `geom_freqpoly()`: the same lines, computed faster on large
+#' data. `geom_freqpoly()` is `stat_bin()` with `pad = TRUE` drawn with
+#' `geom_path()`; this layer bins with the same fast stat and the same data
+#' reduction as [geom_histogram_fast()], and draws with `geom_path()`.
+#'
+#' @section Same output as geom_freqpoly():
+#' The layer data equals that of `geom_freqpoly()` with the same arguments,
+#' in the same cases and with the same exceptions as listed for
+#' [geom_histogram_fast()] (sums of non-integer weights can differ in the
+#' last bits). With a `stat` other than `"bin"` there is nothing to bin, and
+#' the layer is `geom_freqpoly()`'s, with a message.
+#'
+#' `stat_bin()` with `geom = "line"`, `"step"`, `"area"` or `"point"` uses
+#' the same stat; [ggfast_enable()] switches those layers too.
+#'
+#' @inheritParams ggplot2::geom_freqpoly
+#' @inheritParams geom_histogram_fast
+#' @return A ggplot2 layer.
+#' @examples
+#' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
+#'   ggplot2::theme(
+#'     plot.background = ggplot2::element_rect(fill = "#fbf6ec", colour = NA),
+#'     panel.background = ggplot2::element_rect(fill = "#f4ecdc", colour = NA),
+#'     panel.grid.major = ggplot2::element_line(colour = "#e8dcc4"),
+#'     panel.grid.minor = ggplot2::element_blank(),
+#'     text = ggplot2::element_text(colour = "#2b1f12"),
+#'     axis.text = ggplot2::element_text(colour = "#6b5a45"),
+#'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
+#'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
+#'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c")))}
+#' library(ggplot2)
+#' set.seed(1)
+#' n <- 1e5
+#' d <- data.frame(
+#'   x = c(rnorm(n), rnorm(n, 3)),
+#'   g = rep(c("a", "b"), each = n)
+#' )
+#' ggplot(d, aes(x, colour = g)) +
+#'   geom_freqpoly_fast(binwidth = 0.2)
+#'
+#' # Same layer data as geom_freqpoly()
+#' p <- ggplot(d, aes(x, colour = g)) + geom_freqpoly(bins = 60)
+#' q <- ggplot(d, aes(x, colour = g)) + geom_freqpoly_fast(bins = 60)
+#' identical(layer_data(p), layer_data(q))
+#' \dontshow{ggplot2::theme_set(.old_theme)}
+#' @export
+geom_freqpoly_fast <- function(mapping = NULL, data = NULL, stat = "bin",
+                               position = "identity", ..., na.rm = FALSE,
+                               show.legend = NA, inherit.aes = TRUE) {
+  base <- ggplot2::geom_freqpoly(
+    mapping = mapping, data = data, stat = stat, position = position, ...,
+    na.rm = na.rm, show.legend = show.legend, inherit.aes = inherit.aes)
+  if (!identical(base$stat, ggplot2::StatBin)) {
+    inform_once("freqpoly_stat", paste(
+      "{.fn geom_freqpoly_fast} bins only with {.code stat = \"bin\"};",
+      "other stats are drawn by {.fn geom_freqpoly}."))
+    return(base)
+  }
+  if (!bins_ok("hist")) {
+    bins_fallback("geom_freqpoly_fast", "geom_freqpoly")
+    return(base)
+  }
+  bins_fast_layer(base, "hist", "LayerFreqpolyFast", "geom_freqpoly_fast")
 }
 
 #' Heatmap of 2D bin counts that bins in Rust

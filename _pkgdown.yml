@@ -39,7 +39,7 @@ reference:
   desc: >
     Switch plain `geom_line()`, `geom_step()`, `geom_area()`,
     `geom_ribbon()`, `geom_path()`, `geom_point()`, `geom_histogram()`,
-    `geom_bin_2d()` and `geom_hex()` layers to the fast layers, without
+    `geom_freqpoly()`, `geom_bin_2d()` and `geom_hex()` layers to the fast layers, without
     editing code.
   contents:
   - ggfast_enable
@@ -62,6 +62,7 @@ reference:
     ggplot2 processes a few rows per group instead of every row.
   contents:
   - geom_histogram_fast
+  - geom_freqpoly_fast
   - geom_bin_2d_fast
   - geom_hex_fast
 - title: Lower-level stats and geoms

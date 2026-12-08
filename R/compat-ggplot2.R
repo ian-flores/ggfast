@@ -42,7 +42,8 @@
 #     StatBin$compute_group() on the scale range (bins_check_breaks());
 #     the whole output once per session and layer by bins_ok(), which
 #     compares layer_data() of the fast and stock layers on a probe plot. If
-#     the probe fails, that fast binned layer is the stock layer.
+#     the probe fails, that fast binned layer is the stock layer. The
+#     "hist" probe also checks geom_freqpoly() (GeomPath + StatBin, pad = TRUE).
 #  C11 (binned layers only) The reduction adds a column to the layer data in
 #     setup_layer() and an aesthetic (ggfast_cell, no scale) to
 #     computed_mapping (C2); compute_aesthetics() evaluates it into a column

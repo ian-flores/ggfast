@@ -197,6 +197,10 @@ test_that("canary C10/C11: the fast binned stats give ggplot2's layer data", {
            identical(class(geom_bin_2d()$stat), class(ggfast:::StatBin2dFast)) &&
            identical(class(geom_hex()$stat), class(ggfast:::StatBinhexFast)),
          "C10 (stock stats StatBin, StatBin2d, StatBinhex)")
+  fp <- geom_freqpoly()
+  canary(identical(fp$stat, StatBin) && identical(fp$geom, GeomPath) &&
+           isTRUE(fp$stat_params$pad),
+         "C10 (geom_freqpoly() is stat_bin(pad = TRUE) drawn by GeomPath)")
   canary(identical(names(formals(environment(StatBin$compute_group)$f)),
                    c("data", "scales", "binwidth", "bins", "center", "boundary", "closed",
                      "pad", "breaks", "flipped_aes", "drop")),

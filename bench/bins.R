@@ -1,9 +1,9 @@
 # Benchmark of the binned layers against their ggplot2 counterparts:
-# geom_histogram() (one group, and three stacked groups), geom_bin_2d() and
-# geom_hex().
+# geom_histogram() (one group, and three stacked groups), geom_freqpoly()
+# (three groups), geom_bin_2d() and geom_hex().
 #
 # Usage (from the package root, after R CMD INSTALL .):
-#   Rscript bench/bins.R [--sizes=1e6,1e7] [--out=bench/results]
+#   Rscript bench/bins.R [--sizes=1e6,1e7] [--out=bench/results] [--cells=freqpoly,hex]
 #
 # Render target: ragg::agg_png 1600x1000 @72dpi. Timed region: build the
 # ggplot object, open the device, print(), dev.off(). Data generation is not
@@ -19,7 +19,7 @@ suppressPackageStartupMessages({
   library(ggfast)
 })
 
-args <- list(sizes = "1e6,1e7", out = file.path("bench", "results"))
+args <- list(sizes = "1e6,1e7", out = file.path("bench", "results"), cells = "")
 for (a in commandArgs(TRUE)) {
   kv <- regmatches(a, regexec("^--([a-z_]+)=(.*)$", a))[[1]]
   if (length(kv) == 3) args[[kv[2]]] <- kv[3]
@@ -57,6 +57,9 @@ cells <- function(d) list(
   histogram_fill = list(
     stock = function() ggplot(d, aes(x, fill = g)) + geom_histogram(bins = 100),
     fast = function() ggplot(d, aes(x, fill = g)) + geom_histogram_fast(bins = 100)),
+  freqpoly = list(
+    stock = function() ggplot(d, aes(x, colour = g)) + geom_freqpoly(bins = 100),
+    fast = function() ggplot(d, aes(x, colour = g)) + geom_freqpoly_fast(bins = 100)),
   bin_2d = list(
     stock = function() ggplot(d, aes(x, y)) + geom_bin_2d(bins = 100),
     fast = function() ggplot(d, aes(x, y)) + geom_bin_2d_fast(bins = 100)),
@@ -79,6 +82,7 @@ too_slow <- character()
 for (n in sizes) {
   d <- make_data(n)
   cs <- cells(d)
+  if (nzchar(args$cells)) cs <- cs[intersect(names(cs), strsplit(args$cells, ",")[[1]])]
   la_before <- load_avg()
   cat(sprintf("n = %g, load average before: %s\n", n, la_before))
   for (cell in names(cs)) {

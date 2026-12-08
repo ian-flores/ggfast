@@ -41,8 +41,9 @@ with \code{geom_ribbon()}, and \code{geom_path()} layers. They follow \code{line
 unless given, so \code{ggfast_enable(lines = FALSE)} leaves the whole line
 family alone.}
 
-\item{bins}{Switch \code{geom_histogram()}, \code{geom_bin_2d()} and \code{geom_hex()}
-layers.}
+\item{bins}{Switch \code{geom_histogram()}, \code{geom_freqpoly()}, \code{geom_bin_2d()}
+and \code{geom_hex()} layers, and \code{stat_bin()} layers drawn as lines, steps,
+areas or points.}
 
 \item{bin_rows}{Use the fast path only for binned layers with more rows
 than this.}
@@ -60,9 +61,10 @@ returns \code{TRUE} or \code{FALSE}.
 \code{geom_area()}, \code{geom_ribbon()}, \code{geom_path()} and \code{geom_point()} layers
 draw through \code{\link[=geom_line_fast]{geom_line_fast()}}, \code{\link[=geom_step_fast]{geom_step_fast()}}, \code{\link[=geom_area_fast]{geom_area_fast()}},
 \code{\link[=geom_ribbon_fast]{geom_ribbon_fast()}}, \code{\link[=geom_path_fast]{geom_path_fast()}} and \code{\link[=geom_point_fast]{geom_point_fast()}}, and
-plain \code{geom_histogram()}, \code{geom_bin_2d()} and \code{geom_hex()} layers bin
-through \code{\link[=geom_histogram_fast]{geom_histogram_fast()}}, \code{\link[=geom_bin_2d_fast]{geom_bin_2d_fast()}} and
-\code{\link[=geom_hex_fast]{geom_hex_fast()}}, when their data is big, for the rest of the session. Your own code and every
+plain \code{geom_histogram()}, \code{geom_freqpoly()}, \code{geom_bin_2d()} and
+\code{geom_hex()} layers bin through \code{\link[=geom_histogram_fast]{geom_histogram_fast()}},
+\code{\link[=geom_freqpoly_fast]{geom_freqpoly_fast()}}, \code{\link[=geom_bin_2d_fast]{geom_bin_2d_fast()}} and \code{\link[=geom_hex_fast]{geom_hex_fast()}}, when
+their data is big, for the rest of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. \code{ggfast_disable()} turns it off.
 }
@@ -84,9 +86,11 @@ set, or \code{size}, \code{alpha}, \code{shape} (16, 19, 20 or \code{"."}) or \c
 set, optionally with a constant \code{colour} (a numeric \code{colour} only when
 nothing is set; \code{geom_point(colour = "red")} alone is not switched);
 \item for binned layers, the geom and stat are those of \code{geom_histogram()},
-\code{geom_bin_2d()} or \code{geom_hex()}, or of \code{stat_bin()}, \code{stat_bin_2d()} or
-\code{stat_bin_hex()} with their default geoms (any position, coord and
-arguments; not \code{geom_freqpoly()});
+\code{geom_freqpoly()}, \code{geom_bin_2d()} or \code{geom_hex()}, or of \code{stat_bin()},
+\code{stat_bin_2d()} or \code{stat_bin_hex()} with their default geoms, or of
+\code{stat_bin()} with \code{geom = "line"}, \code{"step"}, \code{"area"} or \code{"point"}
+(any position, coord and arguments). A layer with \code{stat = "bin"} is
+only ever switched as a binned layer, never as a line or point layer;
 \code{geom_hex()} is switched only if the hexbin package is installed, so
 that a plot that fails without it still fails.
 }

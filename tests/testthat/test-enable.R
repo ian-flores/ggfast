@@ -58,11 +58,12 @@ test_that("enable, disable and enabled report and restore the state", {
   before <- ggplot2_state()
   expect_false(ggfast_enabled())
   all_on <- c("geom_line", "geom_step", "geom_area", "geom_ribbon", "geom_path", "geom_point",
-              "geom_histogram", "geom_bin_2d", "geom_hex")
+              "geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex")
   expect_message(on <- ggfast_enable(), paste0(
     "ggfast is on for: geom_line\\(\\), geom_step\\(\\), geom_area\\(\\), geom_ribbon\\(\\), ",
     "geom_path\\(\\) above 100,000 rows, geom_point\\(\\) above 100,000 rows, ",
-    "geom_histogram\\(\\), geom_bin_2d\\(\\), geom_hex\\(\\) above 100,000 rows\\."))
+    "geom_histogram\\(\\), geom_freqpoly\\(\\), geom_bin_2d\\(\\), geom_hex\\(\\) above ",
+    "100,000 rows\\."))
   on.exit(ggfast_disable())
   expect_identical(on, all_on)
   expect_true(ggfast_enabled())
@@ -467,12 +468,53 @@ test_that("decision table: binned layers", {
   expect_true(swapped(ggplot(d, aes(x)) + geom_bar(stat = "bin", bins = 20)))
   expect_true(swapped(ggplot(d, aes(x, y)) + geom_tile(stat = "bin2d", bins = 20)))
   hist_count <- suppressWarnings(geom_histogram(stat = "count"))  # bins unknown to it
-  for (l in list(geom_freqpoly(bins = 20), hist_count,
+  for (l in list(geom_freqpoly(stat = "count"), hist_count,
                  geom_point(stat = "bin2d"), geom_col(),
                  geom_point(stat = "binhex"), geom_histogram_fast(), geom_bin_2d_fast(),
-                 geom_hex_fast())) {
+                 geom_hex_fast(), geom_freqpoly_fast(), geom_ribbon(stat = "bin"))) {
     expect_identical((ggplot(d, aes(x, y)) + l)@layers[[1]], l)
   }
+})
+
+test_that("frequency polygons and stat_bin() lines, steps, areas and points", {
+  d <- bins_data()
+  cases <- list(
+    list(ggplot(d, aes(x, colour = g)), function() geom_freqpoly(bins = 25)),
+    list(ggplot(d, aes(x, weight = w)) + facet_wrap(~f, scales = "free"),
+         function() geom_freqpoly(binwidth = 0.2, boundary = 0)),
+    list(ggplot(d, aes(x)), function() stat_bin(geom = "line", bins = 20)),
+    list(ggplot(d, aes(x, colour = g)), function() stat_bin(geom = "step", bins = 20)),
+    list(ggplot(d, aes(x, fill = g)), function() stat_bin(geom = "area", bins = 20)),
+    list(ggplot(d, aes(x)), function() stat_bin(geom = "point", bins = 20)),
+    list(ggplot(d, aes(x)), function() geom_line(stat = "bin", bins = 20)),
+    list(ggplot(d, aes(x)), function() geom_area(stat = "bin", bins = 20)),
+    list(ggplot(d, aes(x)), function() geom_point(stat = "bin", bins = 20)))
+  stock <- lapply(cases, function(cs) ld_quiet(cs[[1]] + cs[[2]]()))
+  # on: binned in Rust, never wrapped as a line, area or point layer
+  local_enabled(bin_rows = 1e4, line_rows = 1e4, point_rows = 1e4)
+  for (i in seq_along(cases)) {
+    p <- cases[[i]][[1]] + cases[[i]][[2]]()
+    expect_identical(p@layers[[1]]$ggfast_auto, "bins")
+    expect_identical(ld_quiet(p), stock[[i]])
+    st <- ggfast:::bins_last_build(p@layers[[1]])
+    expect_identical(st$mode, "reduced")
+    expect_gt(st$rust, 0L)
+    expect_identical(st$stock, 0L)
+    expect_true(p@layers[[1]]$ggfast_swapped)
+  }
+  expect_false(swapped(ggplot(d[1:5000, ], aes(x)) + geom_freqpoly(bins = 20)))  # below threshold
+  # bins off, lines, areas and points on: left alone
+  ggfast_enable(bins = FALSE, bin_rows = 1e4, line_rows = 1e4, point_rows = 1e4, quiet = TRUE)
+  for (i in seq_along(cases)) {
+    l <- cases[[i]][[2]]()
+    p <- cases[[i]][[1]] + l
+    expect_identical(p@layers[[1]], l)
+    expect_identical(ld_quiet(p), stock[[i]])
+  }
+  # off: left alone
+  ggfast_disable()
+  l <- geom_freqpoly(bins = 25)
+  expect_identical((ggplot(d, aes(x)) + l)@layers[[1]], l)
 })
 
 test_that("geom_hex() is left alone when hexbin is not installed", {

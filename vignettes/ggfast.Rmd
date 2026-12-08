@@ -336,6 +336,9 @@ q <- ggplot(pts, aes(x, fill = cluster)) + geom_histogram_fast(binwidth = 0.1, b
 identical(layer_data(p), layer_data(q))
 ```
 
+`geom_freqpoly_fast()` bins the same way and draws the counts as lines,
+as `geom_freqpoly()` does.
+
 The two-dimensional layers work the same way. `geom_hex_fast()` gives the
 hexagons the hexbin package would compute for `geom_hex()`, without
 needing hexbin:
@@ -358,8 +361,8 @@ cases.
 
 `ggfast_enable()` switches plain `geom_line()`, `geom_step()`,
 `geom_area()`, `geom_ribbon()`, `geom_path()`, `geom_point()`,
-`geom_histogram()`, `geom_bin_2d()` and `geom_hex()` layers to the fast
-layers when they have more than 100,000 rows, for the rest of
+`geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()` and `geom_hex()`
+layers to the fast layers when they have more than 100,000 rows, for the rest of
 the session. Code that calls them, yours or a package's, then needs no
 changes:
 
@@ -377,9 +380,10 @@ nothing may be set (`geom_point(size = 2)` is left alone) and the only
 mapped aesthetics may be x, y, `group` and a discrete `colour`. Everything
 else is drawn by ggplot2 as usual, and so is every layer at or below the
 threshold, and every stacked area that cannot be reduced exactly.
-`geom_histogram()`, `geom_bin_2d()` and `geom_hex()` (and `stat_bin()`,
-`stat_bin_2d()` and `stat_bin_hex()` with their default geoms) are
-switched with any arguments, position and coord, since the fast versions
+`geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()` and `geom_hex()`
+(and `stat_bin()`, `stat_bin_2d()` and `stat_bin_hex()` with their
+default geoms, and `stat_bin()` drawn as lines, steps, areas or points)
+are switched with any arguments, position and coord, since the fast versions
 give the same output; `geom_hex()` only when hexbin is installed.
 
 The line-family swaps barely change the picture; the point swap draws

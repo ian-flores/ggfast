@@ -312,7 +312,8 @@ bins_hist_group <- function(self, data, scales, binwidth = NULL, bins = NULL,
                closed = closed, breaks = breaks)
   stock <- function(why) {
     bins_record(ggfast_stash, "stock")
-    bins_stock_group(ggplot2::StatBin, self, src, why, "geom_histogram_fast",
+    fname <- if (is.environment(ggfast_stash)) ggfast_stash$fname
+    bins_stock_group(ggplot2::StatBin, self, src, why, fname %||% "geom_histogram_fast",
                      scales = scales, binwidth = binwidth, bins = bins, center = center,
                      boundary = boundary, closed = closed, pad = pad, breaks = breaks,
                      flipped_aes = flipped_aes, drop = drop)
@@ -639,6 +640,8 @@ bins_fast_layer <- function(base, kind, class, fname) {
   force(base)
   if (!identical(base$stat, bins_stock_stats()[[kind]])) return(base)
   stash <- new.env(parent = emptyenv())
+  # the name the stat's messages use (the histogram stat serves several geoms)
+  stash$fname <- fname
   compat_extend_layer(base, class,
     stat = bins_stats[[kind]],
     stat_params = c(base$stat_params, list(ggfast_stash = stash)),

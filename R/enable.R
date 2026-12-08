@@ -4,9 +4,10 @@
 #' `geom_area()`, `geom_ribbon()`, `geom_path()` and `geom_point()` layers
 #' draw through [geom_line_fast()], [geom_step_fast()], [geom_area_fast()],
 #' [geom_ribbon_fast()], [geom_path_fast()] and [geom_point_fast()], and
-#' plain `geom_histogram()`, `geom_bin_2d()` and `geom_hex()` layers bin
-#' through [geom_histogram_fast()], [geom_bin_2d_fast()] and
-#' [geom_hex_fast()], when their data is big, for the rest of the session. Your own code and every
+#' plain `geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()` and
+#' `geom_hex()` layers bin through [geom_histogram_fast()],
+#' [geom_freqpoly_fast()], [geom_bin_2d_fast()] and [geom_hex_fast()], when
+#' their data is big, for the rest of the session. Your own code and every
 #' package that builds plots with ggplot2 get the fast layers without being
 #' edited. `ggfast_disable()` turns it off.
 #'
@@ -28,9 +29,11 @@
 #'   set, optionally with a constant `colour` (a numeric `colour` only when
 #'   nothing is set; `geom_point(colour = "red")` alone is not switched);
 #' * for binned layers, the geom and stat are those of `geom_histogram()`,
-#'   `geom_bin_2d()` or `geom_hex()`, or of `stat_bin()`, `stat_bin_2d()` or
-#'   `stat_bin_hex()` with their default geoms (any position, coord and
-#'   arguments; not `geom_freqpoly()`);
+#'   `geom_freqpoly()`, `geom_bin_2d()` or `geom_hex()`, or of `stat_bin()`,
+#'   `stat_bin_2d()` or `stat_bin_hex()` with their default geoms, or of
+#'   `stat_bin()` with `geom = "line"`, `"step"`, `"area"` or `"point"`
+#'   (any position, coord and arguments). A layer with `stat = "bin"` is
+#'   only ever switched as a binned layer, never as a line or point layer;
 #'   `geom_hex()` is switched only if the hexbin package is installed, so
 #'   that a plot that fails without it still fails.
 #'
@@ -85,8 +88,9 @@
 #'   with `geom_ribbon()`, and `geom_path()` layers. They follow `lines`
 #'   unless given, so `ggfast_enable(lines = FALSE)` leaves the whole line
 #'   family alone.
-#' @param bins Switch `geom_histogram()`, `geom_bin_2d()` and `geom_hex()`
-#'   layers.
+#' @param bins Switch `geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()`
+#'   and `geom_hex()` layers, and `stat_bin()` layers drawn as lines, steps,
+#'   areas or points.
 #' @param line_rows Use the fast path only for line, step, area, ribbon and
 #'   path layers with more rows than this.
 #' @param point_rows Use the fast path only for point layers with more rows
@@ -204,7 +208,7 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
   on <- auto_switched()
   if (!quiet) {
     rows <- function(x) format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
-    binned <- c("geom_histogram", "geom_bin_2d", "geom_hex")
+    binned <- c("geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex")
     fam <- setdiff(on, c("geom_point", binned))
     what <- c(if (length(fam)) paste0(paste0(fam, "()", collapse = ", "), " above ",
                                       rows(line_rows), " rows"),
@@ -222,7 +226,7 @@ auto_switched <- function() {
   c(if (isTRUE(.auto$lines)) "geom_line", if (isTRUE(.auto$steps)) "geom_step",
     if (isTRUE(.auto$areas)) c("geom_area", "geom_ribbon"),
     if (isTRUE(.auto$paths)) "geom_path", if (isTRUE(.auto$points)) "geom_point",
-    if (isTRUE(.auto$bins)) c("geom_histogram", "geom_bin_2d", "geom_hex"))
+    if (isTRUE(.auto$bins)) c("geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex"))
 }
 
 #' @rdname ggfast_enable
@@ -471,18 +475,26 @@ auto_point_geom <- function(fast) {
 GeomPointAutoStock <- auto_point_geom(FALSE)
 GeomPointAutoFast <- auto_point_geom(TRUE)
 
-# "hist", "bin2d" or "hex" for a plain geom_histogram(), geom_bin_2d() or
-# geom_hex() layer, or stat_bin(), stat_bin_2d() or stat_bin_hex() with its
-# default geom (the geom and stat those functions make), else NULL.
+# "hist", "bin2d" or "hex" for a plain geom_histogram(), geom_freqpoly(),
+# geom_bin_2d() or geom_hex() layer, or stat_bin(), stat_bin_2d() or
+# stat_bin_hex() with its default geom (the geom and stat those functions
+# make), else NULL. stat_bin() with geom "line", "step", "area" or "point"
+# is also "hist": the stat is the same and the geom only sees its output.
 auto_bins_kind <- function(l) {
   g <- l$geom
   st <- l$stat
-  if (identical(g, ggplot2::GeomBar) && identical(st, ggplot2::StatBin)) return("hist")
+  if (identical(st, ggplot2::StatBin) &&
+      any(vapply(auto_bin_geoms(), function(k) identical(g, k), TRUE))) return("hist")
   if ((identical(g, ggplot2::GeomBin2d) || identical(g, ggplot2::GeomTile)) &&
       identical(st, ggplot2::StatBin2d)) return("bin2d")
   if (identical(g, ggplot2::GeomHex) && identical(st, ggplot2::StatBinhex) &&
       requireNamespace("hexbin", quietly = TRUE)) return("hex")
   NULL
+}
+
+auto_bin_geoms <- function() {
+  list(ggplot2::GeomBar, ggplot2::GeomPath, ggplot2::GeomLine, ggplot2::GeomStep,
+       ggplot2::GeomArea, ggplot2::GeomPoint)
 }
 
 # A binned layer: the stock layer, whose setup_layer() swaps in the fast
@@ -494,6 +506,10 @@ auto_wrap_bins <- function(layer) {
   stock <- layer$stat
   fast <- bins_stats[[kind]]
   stash <- new.env(parent = emptyenv())
+  # the name the stat's messages use
+  if (kind == "hist" && !identical(layer$geom, ggplot2::GeomBar)) {
+    stash$fname <- if (identical(layer$geom, ggplot2::GeomPath)) "geom_freqpoly_fast" else "ggfast_enable"
+  }
   compat_extend_layer(layer, NULL,
     ggfast_auto = "bins", ggfast_swapped = FALSE, ggfast_bins = stash,
     ggfast_mapping = NULL,
