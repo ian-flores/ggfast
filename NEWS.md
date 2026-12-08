@@ -4,6 +4,13 @@
   ggplot2's own per-row work: `geom_line_fast()` (M4 decimation per group and
   panel) and `geom_point_fast()` (one count raster per panel, with a count
   legend, discrete colour blending and exact per-panel pixel grids).
+* `ggfast_enable()` and `ggfast_disable()` switch plain `geom_line()` and
+  `geom_point()` layers with more than 100,000 rows to `geom_line_fast()` and
+  `geom_point_fast()` for the session, so existing code needs no edits.
+  `ggfast_enabled()` reports the state. Lines and points switch separately
+  (`lines`, `points`) with their own row thresholds. The switch registers a
+  method of ggplot2's `update_ggplot()` for layers and removes it again; no
+  ggplot2 function is replaced.
 * Relies on ggplot2 4.0 internals behind a compat layer with canary tests;
   falls back to slower but correct paths with one warning if they change.
 * Rust kernels are vendored for offline builds and run in a thread pool

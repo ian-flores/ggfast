@@ -35,6 +35,12 @@ home:
     structure: [links, license, citation, authors, dev]
 
 reference:
+- title: Use it everywhere
+  desc: >
+    Switch plain `geom_line()` and `geom_point()` layers to the fast layers,
+    without editing code.
+  contents:
+  - ggfast_enable
 - title: Fast layers
   desc: >
     Use these in place of `geom_line()` and `geom_point()`. They reduce the

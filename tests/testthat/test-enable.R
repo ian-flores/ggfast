@@ -1,0 +1,297 @@
+library(ggplot2)
+
+# Every test leaves the switch off. Thresholds are lowered so the data can
+# stay small.
+local_enabled <- function(..., env = parent.frame()) {
+  ggfast_enable(quiet = TRUE, ...)
+  withr::defer(ggfast_disable(), envir = env)
+}
+
+walk_data <- function(n = 3e4, groups = 1L) {
+  set.seed(1)
+  data.frame(x = rep(seq_len(n / groups), groups), y = cumsum(rnorm(n)),
+             g = rep(letters[seq_len(groups)], each = n / groups),
+             f = rep(c("p", "q"), length.out = n))
+}
+cloud_data <- function(n = 3e4) {
+  set.seed(2)
+  data.frame(x = rnorm(n), y = rnorm(n), z = runif(n),
+             k = factor(sample(c("a", "b", "c"), n, TRUE)),
+             f = sample(c("p", "q"), n, TRUE))
+}
+
+# TRUE if the plot's first layer was drawn through the fast path in its last
+# build; FALSE if it was not; NA if the layer was not wrapped at all.
+swapped <- function(p, i = 1L) {
+  invisible(ggplot_build(p))
+  s <- p@layers[[i]]$ggfast_swapped
+  if (is.null(s)) NA else s
+}
+
+png_bytes <- function(p, width = 800, height = 500) {
+  f <- tempfile(fileext = ".png")
+  on.exit(unlink(f))
+  ragg::agg_png(f, width = width, height = height, res = 72)
+  print(p)
+  grDevices::dev.off()
+  readBin(f, "raw", file.size(f))
+}
+
+# Everything of ggplot2 the switch could touch.
+ggplot2_state <- function() {
+  tbl <- S7::prop(ggplot2::update_ggplot, "methods")
+  flat <- function(e) {
+    out <- list()
+    for (k in sort(ls(e, all.names = TRUE))) {
+      v <- get(k, envir = e)
+      out[[k]] <- if (is.environment(v)) flat(v) else v
+    }
+    out
+  }
+  list(methods = flat(tbl), update_ggplot = ggplot2::update_ggplot,
+       geom_line = ggplot2::geom_line, geom_point = ggplot2::geom_point,
+       GeomLine = as.list(ggplot2::GeomLine), GeomPoint = as.list(ggplot2::GeomPoint),
+       attached = if ("package:ggplot2" %in% search()) as.list(as.environment("package:ggplot2")))
+}
+
+test_that("enable, disable and enabled report and restore the state", {
+  before <- ggplot2_state()
+  expect_false(ggfast_enabled())
+  expect_message(on <- ggfast_enable(), "ggfast is on for: geom_line\\(\\) above 100,000 rows, geom_point\\(\\) above 100,000 rows")
+  on.exit(ggfast_disable())
+  expect_identical(on, c("geom_line", "geom_point"))
+  expect_true(ggfast_enabled())
+  expect_true(ggfast_enabled("lines"))
+  expect_true(ggfast_enabled("points"))
+  expect_false(identical(ggplot2_state()$methods, before$methods))
+  expect_identical(ggfast_disable(), c("geom_line", "geom_point"))
+  expect_false(ggfast_enabled())
+  expect_identical(ggplot2_state(), before)
+  expect_identical(ggfast_disable(), character())
+  expect_identical(ggplot2_state(), before)
+})
+
+test_that("enabling twice is harmless and updates the settings", {
+  before <- ggplot2_state()
+  ggfast_enable(quiet = TRUE)
+  during <- ggplot2_state()
+  expect_message(on <- ggfast_enable(lines = FALSE, point_rows = 10), "geom_point\\(\\) above 10 rows\\.")
+  expect_identical(on, "geom_point")
+  expect_identical(ggplot2_state(), during)
+  expect_false(ggfast_enabled("lines"))
+  expect_true(ggfast_enabled("points"))
+  expect_identical(ggfast_disable(), "geom_point")
+  expect_identical(ggplot2_state(), before)
+  # both off is the same as disable
+  ggfast_enable(quiet = TRUE)
+  expect_identical(ggfast_enable(lines = FALSE, points = FALSE), character())
+  expect_false(ggfast_enabled())
+  expect_identical(ggplot2_state(), before)
+})
+
+test_that("unloading the package turns the switch off", {
+  before <- ggplot2_state()
+  ggfast_enable(quiet = TRUE)
+  on.exit(ggfast_disable())
+  ggfast:::.onUnload(NULL)
+  expect_false(ggfast_enabled())
+  expect_identical(ggplot2_state(), before)
+})
+
+test_that("arguments are checked", {
+  expect_error(ggfast_enable(lines = NA), "TRUE or FALSE")
+  expect_error(ggfast_enable(points = "yes"), "TRUE or FALSE")
+  expect_error(ggfast_enable(line_rows = -1), "number of rows")
+  expect_error(ggfast_enable(point_rows = c(1, 2)), "number of rows")
+  expect_false(ggfast_enabled())
+})
+
+test_that("decision table: lines", {
+  d <- walk_data()
+  local_enabled(line_rows = 1e4, point_rows = 1e4)
+  base <- ggplot(d, aes(x, y))
+  expect_true(swapped(base + geom_line()))
+  expect_true(swapped(base + geom_line(colour = "red", linewidth = 0.3)))
+  expect_true(swapped(ggplot(d, aes(x, y, colour = g)) + geom_line()))
+  expect_true(swapped(base + geom_line() + coord_flip()))
+  expect_true(swapped(base + geom_line(orientation = "y")))
+  expect_false(swapped(ggplot(d[1:5000, ], aes(x, y)) + geom_line()))   # below threshold
+  expect_false(swapped(ggplot(d, aes(f, y, group = 1)) + geom_line()))  # discrete x
+  expect_false(swapped(base + geom_line() + coord_polar()))             # non-linear coord
+  expect_false(swapped(base + geom_line() + coord_transform(y = "identity", x = "sqrt")))
+  # not wrapped at all: the layer object is the one that was added
+  for (l in list(geom_path(), geom_step(), geom_line(stat = "unique"),
+                 geom_line(position = position_dodge(width = 1)),
+                 geom_line_fast(), stat_m4())) {
+    p <- base + l
+    expect_identical(p@layers[[1]], l)
+  }
+})
+
+test_that("decision table: points", {
+  d <- cloud_data()
+  local_enabled(line_rows = 1e4, point_rows = 1e4)
+  base <- ggplot(d, aes(x, y))
+  expect_true(swapped(base + geom_point()))
+  expect_true(swapped(ggplot(d, aes(x, y, colour = k)) + geom_point()))
+  expect_true(swapped(ggplot(d, aes(x, y, group = k)) + geom_point()))
+  expect_true(swapped(base + geom_point() + coord_flip()))
+  expect_true(swapped(base + geom_point() + facet_wrap(~k)))
+  expect_false(swapped(ggplot(d[1:5000, ], aes(x, y)) + geom_point()))      # below threshold
+  expect_false(swapped(ggplot(d, aes(x, y, colour = z)) + geom_point()))    # continuous colour
+  many <- transform(d, m = factor(seq_len(nrow(d)) %% 65))
+  expect_false(swapped(ggplot(many, aes(x, y, colour = m)) + geom_point())) # > 64 levels
+  for (a in c("size", "shape", "alpha", "stroke", "fill")) {
+    m <- aes(x, y); m[[a]] <- if (a %in% c("shape", "fill")) quote(f) else quote(z)
+    expect_false(swapped(ggplot(d, m) + geom_point()), label = paste("mapped", a))
+  }
+  expect_false(swapped(ggplot(d, aes(x, y, label = f)) + geom_point()))    # other aesthetic
+  expect_false(swapped(ggplot(d, aes(k, y)) + geom_point()))               # discrete x
+  expect_false(swapped(base + geom_point() + coord_polar()))
+  # not wrapped: set aesthetics, other positions and stats, other geoms
+  set <- list(size = 2, shape = 3, alpha = 0.5, stroke = 1, fill = "red", colour = "red")
+  for (a in names(set)) {
+    l <- do.call(geom_point, set[a])
+    expect_identical((base + l)@layers[[1]], l, label = paste("set", a))
+  }
+  for (l in list(geom_jitter(), geom_point(position = "jitter"), geom_count(),
+                 geom_point(stat = "unique"), geom_point_fast(), geom_point_raster())) {
+    expect_identical((base + l)@layers[[1]], l)
+  }
+})
+
+test_that("lines and points switch separately", {
+  dl <- walk_data(); dp <- cloud_data()
+  local_enabled(points = FALSE, line_rows = 1e4, point_rows = 1e4)
+  expect_true(swapped(ggplot(dl, aes(x, y)) + geom_line()))
+  l <- geom_point()
+  expect_identical((ggplot(dp, aes(x, y)) + l)@layers[[1]], l)
+  ggfast_enable(lines = FALSE, points = TRUE, line_rows = 1e4, point_rows = 1e4, quiet = TRUE)
+  expect_true(swapped(ggplot(dp, aes(x, y)) + geom_point()))
+  l <- geom_line()
+  expect_identical((ggplot(dl, aes(x, y)) + l)@layers[[1]], l)
+})
+
+test_that("other packages' geoms and layers are untouched", {
+  d <- walk_data()
+  local_enabled(line_rows = 1e4, point_rows = 1e4)
+  GeomMyLine <- ggproto("GeomMyLine", GeomLine)
+  l1 <- layer(geom = GeomMyLine, stat = "identity", position = "identity")
+  GeomMyPoint <- ggproto("GeomMyPoint", GeomPoint)
+  l2 <- layer(geom = GeomMyPoint, stat = "identity", position = "identity")
+  base_l <- geom_line()
+  l3 <- ggproto("LayerOther", base_l)
+  for (l in list(l1, l2, l3)) expect_identical((ggplot(d, aes(x, y)) + l)@layers[[1]], l)
+  skip_if_not_installed("scattermore")
+  l4 <- scattermore::geom_scattermore()
+  expect_identical((ggplot(d, aes(x, y)) + l4)@layers[[1]], l4)
+})
+
+test_that("an enabled geom_line() draws the same pixels as geom_line_fast()", {
+  d <- walk_data()
+  explicit <- png_bytes(ggplot(d, aes(x, y)) + geom_line_fast())
+  stock <- png_bytes(ggplot(d, aes(x, y)) + geom_line())
+  local_enabled(line_rows = 1e4)
+  auto <- png_bytes(ggplot(d, aes(x, y)) + geom_line())
+  expect_identical(auto, explicit)
+  expect_false(identical(auto, stock))
+})
+
+test_that("an enabled geom_point() draws the same pixels as geom_point_fast()", {
+  d <- cloud_data()
+  explicit <- png_bytes(ggplot(d, aes(x, y)) + geom_point_fast())
+  explicit_col <- png_bytes(ggplot(d, aes(x, y, colour = k)) + geom_point_fast())
+  local_enabled(point_rows = 1e4)
+  expect_identical(png_bytes(ggplot(d, aes(x, y)) + geom_point()), explicit)
+  expect_identical(png_bytes(ggplot(d, aes(x, y, colour = k)) + geom_point()), explicit_col)
+})
+
+test_that("facets and groups match the explicit fast layers", {
+  d <- walk_data(groups = 3L)
+  pl <- function(l) ggplot(d, aes(x, y, colour = g)) + l + facet_wrap(~f)
+  pf <- function(l) ggplot(cloud_data(), aes(x, y, colour = k)) + l + facet_grid(f ~ .)
+  ref_l <- png_bytes(pl(geom_line_fast()))
+  ref_p <- png_bytes(pf(geom_point_fast()))
+  ref_ld <- layer_data(pl(geom_line_fast()))
+  local_enabled(line_rows = 1e4, point_rows = 1e4)
+  expect_identical(layer_data(pl(geom_line())), ref_ld)
+  expect_identical(png_bytes(pl(geom_line())), ref_l)
+  expect_identical(png_bytes(pf(geom_point())), ref_p)
+})
+
+test_that("below the threshold the output is byte-identical to ggplot2", {
+  dl <- walk_data(); dp <- cloud_data()
+  pl <- function() ggplot(dl, aes(x, y, colour = f)) + geom_line()
+  pp <- function() ggplot(dp, aes(x, y, colour = k)) + geom_point()
+  stock_l <- png_bytes(pl()); stock_p <- png_bytes(pp())
+  stock_ld <- layer_data(pl()); stock_pd <- layer_data(pp())
+  local_enabled()   # default thresholds: 1e5 rows
+  expect_false(swapped(pl())); expect_false(swapped(pp()))
+  expect_identical(png_bytes(pl()), stock_l)
+  expect_identical(png_bytes(pp()), stock_p)
+  expect_identical(layer_data(pl()), stock_ld)
+  expect_identical(layer_data(pp()), stock_pd)
+})
+
+test_that("plots made while enabled work after disable, and the reverse", {
+  dl <- walk_data(); dp <- cloud_data()
+  draw_built <- function(b) {
+    f <- tempfile(fileext = ".png"); on.exit(unlink(f))
+    ragg::agg_png(f, 800, 500, res = 72)
+    grid::grid.newpage(); grid::grid.draw(ggplot_gtable(b))
+    grDevices::dev.off()
+    readBin(f, "raw", file.size(f))
+  }
+  stock_l <- png_bytes(ggplot(dl, aes(x, y)) + geom_line())
+  stock_p <- png_bytes(ggplot(dp, aes(x, y, colour = k)) + geom_point())
+  before_l <- ggplot(dl, aes(x, y)) + geom_line()     # made while off
+  ggfast_enable(line_rows = 1e4, point_rows = 1e4, quiet = TRUE)
+  on.exit(ggfast_disable())
+  made_l <- ggplot(dl, aes(x, y)) + geom_line()
+  made_p <- ggplot(dp, aes(x, y, colour = k)) + geom_point()
+  ragg::agg_png(tempfile(fileext = ".png"), 800, 500, res = 72)
+  built_p <- ggplot_build(made_p)                       # built while on
+  grDevices::dev.off()
+  expect_true(made_p@layers[[1]]$ggfast_swapped)
+  fast_img <- draw_built(built_p)
+  expect_identical(png_bytes(before_l), stock_l)        # never switched
+  ggfast_disable()
+  # made while on, drawn after: drawn as ggplot2 draws it
+  expect_identical(png_bytes(made_l), stock_l)
+  expect_identical(png_bytes(made_p), stock_p)
+  expect_false(made_p@layers[[1]]$ggfast_swapped)
+  # built while on, drawn after the same layer was rebuilt in stock mode:
+  # still the fast picture, legends included
+  expect_identical(draw_built(built_p), fast_img)
+  expect_false(identical(fast_img, stock_p))
+})
+
+test_that("when the hook cannot be installed the switch stays off with a message", {
+  before <- ggplot2_state()
+  local_mocked_bindings(compat_hook_ok = function() FALSE)
+  expect_message(on <- ggfast_enable(), "could not hook into ggplot2.*stays off")
+  expect_identical(on, character())
+  expect_false(ggfast_enabled())
+  expect_identical(ggplot2_state(), before)
+})
+
+test_that("a method another package registered is left alone", {
+  before <- ggplot2_state()
+  local_mocked_bindings(compat_hook_taken = function() TRUE)
+  expect_message(ggfast_enable(), "another package already has a method")
+  expect_false(ggfast_enabled())
+  expect_identical(ggplot2_state(), before)
+})
+
+test_that("a failing fast path falls back to the stock layer", {
+  d <- cloud_data()
+  stock <- png_bytes(ggplot(d, aes(x, y)) + geom_point())
+  ggfast:::compat_reset()
+  local_enabled(point_rows = 1e4)
+  local_mocked_bindings(point_fast_reduce = function(...) stop("simulated"))
+  p <- ggplot(d, aes(x, y)) + geom_point()
+  expect_message(img <- png_bytes(p), "fast path failed: simulated")
+  expect_identical(img, stock)
+  expect_false(p@layers[[1]]$ggfast_swapped)
+  ggfast:::compat_reset()
+})

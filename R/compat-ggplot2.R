@@ -19,6 +19,16 @@
 #  C6 plot@facet$params holds facet quosures in $facets (wrap) or $rows /
 #     $cols (grid) (params field documented; names are a convention).
 #  C7 attr(data, "layout") set by the parent setup_layer must be preserved.
+#  C8 (ggfast_enable() only) ggplot2::update_ggplot() is an exported S7
+#     generic, documented as the place to add methods for objects added
+#     with `+` (its help page registers one with S7::method<-). Dispatch is
+#     on the S3 class of the added object, so a method for "LayerInstance"
+#     runs before ggplot2's own method for "Layer". S7 has no function to
+#     remove a method: compat_hook_remove() deletes the entry from the
+#     generic's methods table (S7 property @methods: an environment per
+#     dispatch argument keyed by class name; layout undocumented). Checked
+#     by compat_hook_probe(), which registers and removes a method for a
+#     class of its own.
 # If a contract fails, accessors signal a condition of class
 # "ggfast_compat_error"; the layers then fall back to a slower but correct
 # path with one warning per session.
@@ -166,4 +176,106 @@ compat_probe <- function() {
   stopifnot(isTRUE(rec$called), isTRUE(rec$is_plot), isTRUE(rec$untrained),
             isTRUE(rec$mapping), isTRUE(rec$layout_attr))
   TRUE
+}
+
+# --- the hook behind ggfast_enable() (C8) -----------------------------------
+
+compat_hook_signature <- function(cls) {
+  list(S7::new_S3_class(cls), ggplot2::class_ggplot)
+}
+
+compat_hook_table <- function() S7::prop(ggplot2::update_ggplot, "methods")
+
+# Registers fun as the update_ggplot() method for (cls, ggplot). Run from an
+# environment without a package name, so S7 does not also record the method
+# in ggfast's list of methods to register again when ggplot2 is reloaded.
+compat_hook_register <- function(cls, fun) {
+  where <- new.env(parent = emptyenv())
+  do.call(S7::`method<-`,
+          list(ggplot2::update_ggplot, compat_hook_signature(cls), fun),
+          envir = where)
+  invisible()
+}
+
+# Adds fun for (cls, ggplot); returns what compat_hook_remove() needs to put
+# the methods table back exactly as it was.
+compat_hook_add <- function(fun, cls = "LayerInstance") {
+  tbl <- compat_hook_table()
+  inner <- get0(cls, envir = tbl, inherits = FALSE)
+  before <- if (is.environment(inner)) ls(inner, all.names = TRUE) else NULL
+  compat_hook_register(cls, fun)
+  now <- get0(cls, envir = tbl, inherits = FALSE)
+  keys <- setdiff(ls(now, all.names = TRUE), before)
+  if (length(keys) != 1L) compat_abort("S7 methods table layout (update_ggplot)")
+  list(cls = cls, created = is.null(inner), keys = keys)
+}
+
+compat_hook_remove <- function(hook) {
+  tbl <- compat_hook_table()
+  if (hook$created) {
+    rm(list = hook$cls, envir = tbl)
+  } else {
+    inner <- get0(hook$cls, envir = tbl, inherits = FALSE)
+    if (is.environment(inner)) rm(list = intersect(hook$keys, ls(inner, all.names = TRUE)), envir = inner)
+  }
+  invisible()
+}
+
+# ggplot2's own method for adding a layer.
+compat_hook_next <- function() {
+  S7::method(ggplot2::update_ggplot, compat_hook_signature("Layer"))
+}
+
+# A method for (LayerInstance, ggplot) that ggfast did not register: some
+# other package hooks layer addition, so leave it alone.
+compat_hook_taken <- function() {
+  inner <- get0("LayerInstance", envir = compat_hook_table(), inherits = FALSE)
+  is.environment(inner) && length(ls(inner, all.names = TRUE)) > 0L
+}
+
+# Checks C8 once per session: the generic, the next method, and that a
+# method registered for a probe class is used for an object whose class
+# starts with it, and is gone after compat_hook_remove().
+compat_hook_ok <- function() {
+  if (!is.null(.ggfast_state$hook_ok)) return(.ggfast_state$hook_ok)
+  ok <- tryCatch(compat_hook_probe(), error = function(e) {
+    .ggfast_state$hook_why <- conditionMessage(e)
+    FALSE
+  })
+  .ggfast_state$hook_ok <- isTRUE(ok)
+  .ggfast_state$hook_ok
+}
+
+compat_hook_probe <- function() {
+  if (!compat_ok()) stop(.ggfast_state$why %||% "ggplot2 contract check failed")
+  gen <- ggplot2::update_ggplot
+  stopifnot(inherits(gen, "S7_generic"),
+            identical(S7::prop(gen, "dispatch_args"), c("object", "plot")),
+            is.environment(compat_hook_table()),
+            is.function(compat_hook_next()))
+  tbl <- compat_hook_table()
+  before <- ls(tbl, all.names = TRUE)
+  cls <- "ggfast_hook_probe"
+  if (cls %in% before) stop("probe class already registered")
+  rec <- new.env()
+  hook <- compat_hook_add(function(object, plot, ...) {
+    rec$hit <- TRUE
+    plot
+  }, cls)
+  on.exit(if (cls %in% ls(tbl, all.names = TRUE)) rm(list = cls, envir = tbl))
+  obj <- structure(list(), class = c(cls, "LayerInstance", "Layer", "ggproto", "gg"))
+  out <- ggplot2::update_ggplot(obj, ggplot2::ggplot(), "probe")
+  stopifnot(isTRUE(rec$hit), inherits(out, "ggplot2::ggplot"))
+  compat_hook_remove(hook)
+  stopifnot(identical(ls(tbl, all.names = TRUE), before))
+  rec$hit <- FALSE
+  try(ggplot2::update_ggplot(obj, ggplot2::ggplot(), "probe"), silent = TRUE)
+  stopifnot(!isTRUE(rec$hit))
+  TRUE
+}
+
+# The stock setup_layer of a layer extended with compat_extend_layer(),
+# without compat_guard(): errors from the user's data stay ggplot2's.
+compat_parent_setup_layer_plain <- function(base, self, data, plot) {
+  ggplot2::ggproto_parent(base, self)$setup_layer(data, plot)
 }

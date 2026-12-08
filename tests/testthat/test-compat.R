@@ -100,3 +100,31 @@ test_that("build-time fallback when an internal accessor breaks", {
   expect_no_error(print(pp)); dev.off()
   ggfast:::compat_reset()
 })
+
+# ---- canary C8: the update_ggplot() hook behind ggfast_enable() ------------
+
+test_that("canary C8: update_ggplot() hook can be added and removed", {
+  ggfast:::compat_reset()
+  canary(ggfast:::compat_hook_ok(), paste("C8 probe:", ggfast:::.ggfast_state$hook_why %||% ""))
+  canary(identical(class(geom_line()), c("LayerInstance", "Layer", "ggproto", "gg")),
+         "C8 (geom_line() returns a plain LayerInstance)")
+  l <- geom_line(); pt <- geom_point()
+  canary(identical(l$geom, GeomLine) && identical(l$stat, StatIdentity) &&
+           identical(class(l$position), class(PositionIdentity)) &&
+           identical(pt$geom, GeomPoint) && !length(pt$aes_params),
+         "C8 (plain layers hold GeomLine/GeomPoint, StatIdentity, PositionIdentity)")
+  canary(!ggfast:::compat_hook_taken(), "C8 (no other method for LayerInstance)")
+  # the real hook: dispatch reaches it for a layer added with +
+  hits <- 0L
+  hook <- ggfast:::compat_hook_add(function(object, plot, ...) {
+    hits <<- hits + 1L
+    ggfast:::compat_hook_next()(object, plot, ...)
+  })
+  p <- ggplot(mtcars, aes(mpg, wt)) + geom_point() + list(geom_line())
+  ggfast:::compat_hook_remove(hook)
+  canary(identical(hits, 2L), "C8 (+ dispatches layers to a LayerInstance method)")
+  canary(length(p@layers) == 2L, "C8 (ggplot2's Layer method adds the layer)")
+  p2 <- ggplot(mtcars, aes(mpg, wt)) + geom_point()
+  canary(identical(hits, 2L), "C8 (removed method is no longer called)")
+  ggfast:::compat_reset()
+})

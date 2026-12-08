@@ -1,0 +1,11 @@
+# ggfast_enable() benchmark 20261207-160245 
+R R version 4.5.2 (2025-10-31) | ggplot2 4.0.5 | ggfast 0.1.0 | ragg 1.5.0 
+  line   n=1e+07   switch off median   36.171 s  min   17.196  max   38.201  (3 runs)
+  point  n=1e+07   switch off median   60.699 s  min   60.699  max   60.699  (1 runs)
+  line   n=1e+07   switch on  median    0.314 s  min    0.257  max    1.678  (3 runs)
+  point  n=1e+07   switch on  median    0.355 s  min    0.351  max    0.882  (3 runs)
+  line_small n=1000    switch off median    0.113 s  min    0.090  max    0.312  (50 runs)
+  line_small n=1000    switch on  median    0.109 s  min    0.091  max    0.310  (50 runs)
+  point_small n=1000    switch off median    0.111 s  min    0.086  max    0.201  (50 runs)
+  point_small n=1000    switch on  median    0.103 s  min    0.089  max    0.154  (50 runs)
+wrote bench/results/enable_20261207-160245.csv 
