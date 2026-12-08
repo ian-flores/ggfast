@@ -88,17 +88,16 @@ default_px <- function() {
 # ---------------------------------------------------------------------------
 
 # Reduce one build's layer data. Returns the subset data (attributes kept).
-line_fast_reduce <- function(self, data, plot) {
+# Also used by geom_step_fast() (fname): the M4 rows of a step are the rows
+# that keep every bucket's vertical extent and its entry and exit values.
+line_fast_reduce <- function(self, data, plot, fname = "geom_line_fast") {
   lay <- attr(data, "layout")
   if (!is.data.frame(data) || nrow(data) == 0L) return(data)
   n <- nrow(data)
   m <- self$computed_mapping
   if (is.null(m$x) || is.null(m$y)) return(data)
   if (!compat_coord_is_linear(plot)) {
-    inform_once("nonlinear_coord", paste(
-      "{.fn geom_line_fast} draws the line unreduced under a non-linear",
-      "coord (e.g. {.fn coord_transform}, {.fn coord_polar}): x buckets would",
-      "not be uniform on screen."))
+    inform_nonlinear(fname)
     return(data)
   }
   orient_y <- identical(self$geom_params$orientation, "y")
@@ -110,9 +109,9 @@ line_fast_reduce <- function(self, data, plot) {
   nb <- self$n_bins %||% as.integer(ceiling(default_px()[px_dim] * self$multiplier))
   if (n <= 4L * nb) return(data)
   tr <- scale_trans(plot, ax)
-  a <- position_values(eval_mapped(m[[ax]], data), tr, "geom_line_fast()")
+  a <- position_values(eval_mapped(m[[ax]], data), tr, paste0(fname, "()"))
   v <- eval_mapped(m[[vx]], data)
-  if (is_discrete_vec(v)) cli::cli_abort("{.fn geom_line_fast} needs a continuous {vx}.")
+  if (is_discrete_vec(v)) cli::cli_abort("{.fn {fname}} needs a continuous {vx}.")
   v <- as.double(v)
   # grouping: discrete mapped aesthetics (as ggplot2's add_group), crossed
   # with facet panels

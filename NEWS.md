@@ -4,6 +4,38 @@
   ggplot2's own per-row work: `geom_line_fast()` (M4 decimation per group and
   panel) and `geom_point_fast()` (one count raster per panel, with a count
   legend, discrete colour blending and exact per-panel pixel grids).
+* Four more line-family layers that reduce the data before ggplot2 sees it,
+  each a drop-in for its ggplot2 counterpart:
+  * `geom_step_fast()` keeps the M4 rows, which for a step (any
+    `direction`) are the rows that give every bucket the same vertical
+    span and the same entry and exit values.
+  * `geom_ribbon_fast()` keeps per bucket the first and last row and the
+    extremes of both `ymin` and `ymax` (new Rust kernel), so the fill span
+    of every bucket and both outlines are kept.
+  * `geom_area_fast()` reduces one area like a ribbon, and stacked areas
+    when every group in a panel has the same x values, finite y and one
+    sign: it then keeps the same x positions for every group, chosen from
+    the extremes of every band boundary (new Rust kernel), and stacks them
+    with a vectorised equivalent of `position_stack()` that is checked
+    against it once per session. Other stacks (and `position_fill()`) are
+    drawn unreduced with a message saying why.
+  * `geom_path_fast()` keeps a row whenever the path has moved more than
+    `1 / multiplier` pixels (in x or y) from the last row it kept (new Rust
+    kernel), so the drawn path stays within 0.35 px of the full one by
+    default; rows stay in data order, and groups, NA breaks and facets are
+    kept.
+  All four handle groups, facets with free scales, NA breaks, transformed
+  scales, coord and scale limits, `coord_flip()` and orientation as
+  `geom_line_fast()` does, draw unreduced under non-linear coords, and
+  leave small data as it is. Their help pages give the measured difference
+  from the ggplot2 layer.
+* `ggfast_enable()` also switches plain `geom_step()`, `geom_area()`,
+  `geom_ribbon()` and `geom_path()` layers. New arguments `steps`, `areas`
+  (areas and ribbons) and `paths` follow `lines` unless given;
+  `line_rows` is the threshold for the whole line family. Existing calls
+  keep working; `ggfast_enable()` with no arguments now switches the new
+  families too, and `ggfast_enabled()` accepts `"steps"`, `"areas"` and
+  `"paths"`.
 * `ggfast_enable()` and `ggfast_disable()` switch plain `geom_line()` and
   `geom_point()` layers with more than 100,000 rows to `geom_line_fast()` and
   `geom_point_fast()` for the session, so existing code needs no edits.

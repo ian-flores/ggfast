@@ -101,6 +101,45 @@ test_that("build-time fallback when an internal accessor breaks", {
   ggfast:::compat_reset()
 })
 
+test_that("line-family layers: stock layer when the probe fails, unreduced when an accessor breaks", {
+  d <- walk()
+  d$lo <- d$y - 1; d$hi <- d$y + 1; d$ay <- abs(d$y)
+  cases <- list(
+    list(fast = function() geom_step_fast(n_bins = 100), stock = function() geom_step(), m = aes(x, y)),
+    list(fast = function() geom_area_fast(n_bins = 100), stock = function() geom_area(), m = aes(x, ay)),
+    list(fast = function() geom_ribbon_fast(n_bins = 100), stock = function() geom_ribbon(),
+         m = aes(x, ymin = lo, ymax = hi)),
+    list(fast = function() geom_path_fast(n_bins = 100), stock = function() geom_path(), m = aes(x, y)))
+  ggfast:::compat_reset()
+  local({
+    local_mocked_bindings(compat_ok = function() FALSE)
+    expect_warning(cases[[1]]$fast(), "slower fallback")
+    for (cs in cases) {
+      l <- expect_no_warning(cs$fast())
+      expect_identical(class(l), class(cs$stock()))
+      expect_identical(layer_data(ggplot(d, cs$m) + l), layer_data(ggplot(d, cs$m) + cs$stock()))
+    }
+  })
+  ggfast:::compat_reset()
+  invisible(ggfast:::compat_ok())
+  local_mocked_bindings(compat_get_scale = function(plot, aes) {
+    ggfast:::compat_abort("simulated: get_scales missing")
+  })
+  for (i in seq_along(cases)) {
+    cs <- cases[[i]]
+    p <- ggplot(d, cs$m) + cs$fast()
+    if (i == 1) expect_warning(ld <- layer_data(p), "unreduced") else expect_no_warning(ld <- layer_data(p))
+    expect_identical(ld, layer_data(ggplot(d, cs$m) + cs$stock()))
+  }
+  ggfast:::compat_reset()
+})
+
+test_that("canary C9: position_stack() stacks areas as stack_panel_fast() does", {
+  ggfast:::compat_reset()
+  canary(ggfast:::stack_fast_ok(), "C9 (position_stack() for areas; see R/stack_fast.R)")
+  ggfast:::compat_reset()
+})
+
 # ---- canary C8: the update_ggplot() hook behind ggfast_enable() ------------
 
 test_that("canary C8: update_ggplot() hook can be added and removed", {

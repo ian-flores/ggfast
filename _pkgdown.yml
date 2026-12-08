@@ -37,16 +37,22 @@ home:
 reference:
 - title: Use it everywhere
   desc: >
-    Switch plain `geom_line()` and `geom_point()` layers to the fast layers,
-    without editing code.
+    Switch plain `geom_line()`, `geom_step()`, `geom_area()`,
+    `geom_ribbon()`, `geom_path()` and `geom_point()` layers to the fast
+    layers, without editing code.
   contents:
   - ggfast_enable
 - title: Fast layers
   desc: >
-    Use these in place of `geom_line()` and `geom_point()`. They reduce the
-    data to what the device can show before ggplot2 sees it.
+    Use these in place of the ggplot2 layer of the same name without
+    `_fast`. They reduce the data to what the device can show before
+    ggplot2 sees it.
   contents:
   - geom_line_fast
+  - geom_step_fast
+  - geom_area_fast
+  - geom_ribbon_fast
+  - geom_path_fast
   - geom_point_fast
 - title: Lower-level stats and geoms
   desc: >

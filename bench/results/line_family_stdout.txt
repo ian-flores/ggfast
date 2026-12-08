@@ -1,0 +1,27 @@
+# line-family benchmark 20261207-165554 
+R R version 4.5.2 (2025-10-31) | ggplot2 4.0.5 | ggfast 0.1.0 | ragg 1.5.0 
+  step         n=1e+06  fast  median    0.205 s  min    0.164  max    0.244  (3 runs)  rows drawn 24374
+  step         n=1e+06  stock median    3.074 s  min    3.033  max    3.428  (3 runs)
+  ribbon       n=1e+06  fast  median    0.174 s  min    0.166  max    0.190  (3 runs)  rows drawn 34161
+  ribbon       n=1e+06  stock median    1.402 s  min    1.383  max    1.476  (3 runs)
+  area         n=1e+06  fast  median    0.146 s  min    0.140  max    0.169  (3 runs)  rows drawn 24394
+  area         n=1e+06  stock median    1.463 s  min    1.433  max    1.507  (3 runs)
+  area_stack   n=1e+06  fast  median    1.369 s  min    1.326  max    1.416  (3 runs)  rows drawn 168460
+  area_stack   n=1e+06  stock median   53.381 s  min   53.381  max   53.381  (1 runs)
+  path_spiral  n=1e+06  fast  median    0.140 s  min    0.140  max    0.157  (3 runs)  rows drawn 38729
+  path_spiral  n=1e+06  stock median    1.311 s  min    1.279  max    1.339  (3 runs)
+  path_walk    n=1e+06  fast  median    1.229 s  min    1.208  max    1.235  (3 runs)  rows drawn 853605
+  path_walk    n=1e+06  stock median    1.372 s  min    1.329  max    1.376  (3 runs)
+  step         n=1e+07  fast  median    0.234 s  min    0.233  max    0.309  (3 runs)  rows drawn 25249
+  step         n=1e+07  stock median   41.535 s  min   41.535  max   41.535  (1 runs)
+  ribbon       n=1e+07  fast  median    0.324 s  min    0.316  max    0.381  (3 runs)  rows drawn 35883
+  ribbon       n=1e+07  stock median   16.581 s  min   16.581  max   16.581  (1 runs)
+  area         n=1e+07  fast  median    0.305 s  min    0.290  max    0.341  (3 runs)  rows drawn 25256
+  area         n=1e+07  stock median   17.107 s  min   17.107  max   17.107  (1 runs)
+  area_stack   n=1e+07  fast  median    2.124 s  min    2.074  max    2.383  (3 runs)  rows drawn 210188
+  area_stack   n=1e+07  stock skipped (see header)
+  path_spiral  n=1e+07  fast  median    0.207 s  min    0.198  max    0.246  (3 runs)  rows drawn 45117
+  path_spiral  n=1e+07  stock median   14.014 s  min   14.014  max   14.014  (1 runs)
+  path_walk    n=1e+07  fast  median    6.487 s  min    6.261  max    6.623  (3 runs)  rows drawn 4493236
+  path_walk    n=1e+07  stock median   14.298 s  min   14.298  max   14.298  (1 runs)
+wrote bench/results/line_family_20261207-165554.csv 

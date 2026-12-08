@@ -29,6 +29,14 @@
 #     dispatch argument keyed by class name; layout undocumented). Checked
 #     by compat_hook_probe(), which registers and removes a method for a
 #     class of its own.
+#  C9 (geom_area_fast() only) PositionStack$compute_panel() stacks area data
+#     (ymin / ymax, no width) per x position as R/stack_fast.R replicates in
+#     vectorised form. Checked once per session by stack_fast_ok(); if it
+#     fails, the stock position is used (same picture, slower).
+#  geom_area_fast() also relies on stat_align() leaving a panel with one
+#  group unchanged and aligning several groups at the union of their x
+#  values (documented behaviour); the band-boundary tests in
+#  tests/testthat/test-area-fast.R compare against the full stock stack.
 # If a contract fails, accessors signal a condition of class
 # "ggfast_compat_error"; the layers then fall back to a slower but correct
 # path with one warning per session.

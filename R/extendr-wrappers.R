@@ -98,4 +98,13 @@ chr_group_ids_raw <- function(x, max_levels) .Call(wrap__chr_group_ids_raw, x, m
 #' @noRd
 bin2d_levels_var_raw <- function(x, y, panel, n_panels, code, cmin, lut, na_level, n_levels, windows, ws, hs, parallel) .Call(wrap__bin2d_levels_var_raw, x, y, panel, n_panels, code, cmin, lut, na_level, n_levels, windows, ws, hs, parallel)
 
+#' @noRd
+extrema_grouped_raw <- function(x, v1, v2, group, n_groups, lo, hi, n_bins, group_windows) .Call(wrap__extrema_grouped_raw, x, v1, v2, group, n_groups, lo, hi, n_bins, group_windows)
+
+#' @noRd
+stack_extrema_raw <- function(x, y, panel, n_panels, sgroup, n_sgroups, lo, hi, n_bins, panel_windows, reverse) .Call(wrap__stack_extrema_raw, x, y, panel, n_panels, sgroup, n_sgroups, lo, hi, n_bins, panel_windows, reverse)
+
+#' @noRd
+path_reduce_raw <- function(x, y, group, n_groups, windows, nx, ny) .Call(wrap__path_reduce_raw, x, y, group, n_groups, windows, nx, ny)
+
 # nolint end

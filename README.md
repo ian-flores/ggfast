@@ -12,10 +12,14 @@ positions and draw shapes for every row. `ggfast` reduces the data to what
 the device can show first, in compiled Rust code, and hands ggplot2 only
 what is left. Each layer is used like the one it replaces:
 
-| ggplot2 | ggfast |
-|---|---|
-| `geom_line()` | `geom_line_fast()` |
-| `geom_point()` | `geom_point_fast()` |
+| ggplot2 | ggfast | what it keeps |
+|---|---|---|
+| `geom_line()` | `geom_line_fast()` | per x bucket: first, last, lowest and highest row |
+| `geom_step()` | `geom_step_fast()` | the same rows, drawn as steps |
+| `geom_ribbon()` | `geom_ribbon_fast()` | per x bucket: first, last and the extremes of `ymin` and `ymax` |
+| `geom_area()` | `geom_area_fast()` | one area like a ribbon; stacks whose groups share their x values |
+| `geom_path()` | `geom_path_fast()` | rows in data order; the drawn path stays within 0.35 px of the full one |
+| `geom_point()` | `geom_point_fast()` | a count per pixel |
 
 A line with at most 16 rows per pixel of device width is drawn as it is.
 
@@ -58,7 +62,7 @@ To use the fast layers in existing code without editing it, turn on the
 switch for the session:
 
 ```r
-ggfast_enable()    # geom_line() and geom_point() above 100,000 rows now use the fast layers
+ggfast_enable()    # geom_line(), geom_point() and the rest above 100,000 rows now use the fast layers
 ggplot(walk, aes(x, y)) + geom_line()
 ggfast_disable()   # back to plain ggplot2
 ```
@@ -90,6 +94,15 @@ in dense, noisy stretches the reduced line is slightly thinner and
 lighter. Raise `multiplier` to keep more rows, or use `geom_line()` when
 the picture must match exactly.
 
+**Steps, ribbons, areas and paths.** `geom_step_fast()`,
+`geom_ribbon_fast()` and `geom_area_fast()` keep, per bucket, the rows that
+give every bucket the same vertical span as the full data, so they differ
+from ggplot2 only in anti-aliased edge pixels (each help page gives the
+measured difference). A stacked area is reduced only when every group has
+the same x values; otherwise it is drawn in full, with a message.
+`geom_path_fast()` drops rows that stay within a quarter pixel of the
+last row it kept.
+
 **Scatter plots.** `geom_point_fast()` counts the points in each pixel and
 draws the counts as one image per panel, with a `count` legend. Map
 `colour` to a discrete variable and each pixel gets the mix of its
@@ -97,7 +110,7 @@ groups' colours, with a colour legend and a `count` legend. Because each
 point becomes a count, `size`, `shape`, `alpha` and continuous `colour`
 mappings are not supported.
 
-Both layers rely on ggplot2 4.0 internals. If a future ggplot2 changes
+The layers rely on ggplot2 4.0 internals. If a future ggplot2 changes
 them, the layers fall back to slower paths that still draw the right
 plot, with one warning.
 
@@ -105,6 +118,6 @@ plot, with one warning.
 
 * [Get started](https://ian-flores.github.io/ggfast/articles/ggfast.html): lines, scatter plots, colour, facets and legends on worked examples
 * [Benchmarks](https://ian-flores.github.io/ggfast/articles/benchmarks.html): full timings from 100,000 to 100 million rows, and how they were measured
-* [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html): the reduction, the count image, and the limits
+* [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html): the reductions, the count image, and the limits
 
 License: MIT.

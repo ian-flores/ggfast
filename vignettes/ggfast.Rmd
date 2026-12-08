@@ -31,7 +31,11 @@ local({
             legend.background = ggplot2::element_rect(fill = pal[["bg"]], colour = NA),
             legend.key = ggplot2::element_rect(fill = pal[["panel"]], colour = NA)))
     ggplot2::update_geom_defaults("line", list(colour = pal[["clay"]]))
+    ggplot2::update_geom_defaults("step", list(colour = pal[["clay"]]))
+    ggplot2::update_geom_defaults("path", list(colour = pal[["clay"]]))
     ggplot2::update_geom_defaults("point", list(colour = pal[["clay"]]))
+    ggplot2::update_geom_defaults("area", list(fill = pal[["clay"]]))
+    ggplot2::update_geom_defaults("ribbon", list(fill = pal[["clay"]]))
     ramp <- c("#eadbbd", pal[["ochre"]], pal[["clay"]], "#5a2a1c")
     options(
         ggplot2.discrete.colour = unname(pal[c("clay", "sage", "dusk", "ochre")]),
@@ -43,11 +47,13 @@ local({
 })
 ```
 
-`ggfast` has two layers, `geom_line_fast()` and `geom_point_fast()`. You
-use them in place of `geom_line()` and `geom_point()`. Before ggplot2 does
-any work, they cut the data down to what the plot can show at the size
-it is drawn. This vignette shows each one on a million rows, so that it
-builds quickly. The benchmarks on the
+`ggfast` has a fast layer for each of ggplot2's line-like layers and for
+scatter plots: `geom_line_fast()`, `geom_step_fast()`, `geom_area_fast()`,
+`geom_ribbon_fast()`, `geom_path_fast()` and `geom_point_fast()`. You use
+them in place of the ggplot2 layer of the same name without `_fast`.
+Before ggplot2 does any work, they cut the data down to what the plot can
+show at the size it is drawn. This vignette shows them on a million rows,
+so that it builds quickly. The benchmarks on the
 [package website](https://ian-flores.github.io/ggfast/) go up to 100
 million.
 
@@ -109,6 +115,65 @@ ggplot(walk, aes(x, y)) +
 ```
 
 Use `geom_line()` when the picture has to match it exactly.
+
+## Steps, areas, ribbons and paths
+
+`geom_step_fast()` keeps the same rows as `geom_line_fast()`. For a step
+those rows are exactly what each bucket needs: its lowest and highest
+value, the value the step carries in from the left and the one it carries
+out, so the reduced step covers the same span in every bucket:
+
+```{r step}
+ggplot(walk, aes(x, y)) +
+  geom_step_fast()
+```
+
+`geom_ribbon_fast()` keeps, per bucket, the first and last row and the
+rows with the lowest and highest `ymin` and `ymax`, so the filled band
+spans the same range in every bucket and both edges keep their peaks:
+
+```{r ribbon}
+walk$lo <- walk$y - 20 - abs(cumsum(rnorm(n, sd = 0.3)))
+walk$hi <- walk$y + 20
+ggplot(walk, aes(x, ymin = lo, ymax = hi)) +
+  geom_ribbon_fast(alpha = 0.5) +
+  geom_line_fast(aes(y = y))
+```
+
+`geom_area_fast()` works the same way for one area. A stacked area is
+reduced too, as long as every group has the same x values, as in a table
+of several series over one time axis. The layer then keeps the same x
+positions for every group, chosen so that every boundary between the
+bands keeps its peaks:
+
+```{r stack}
+walks$y <- abs(walks$y)
+ggplot(walks, aes(x, y, fill = series)) +
+  geom_area_fast()
+```
+
+When the groups have different x values, ggplot2 interpolates them before
+stacking, and a stack reduced group by group would come out different.
+Then, and in the other cases listed in `?geom_area_fast`, the layer draws
+the full data, as `geom_area()` does, and says why in a message.
+
+`geom_path_fast()` connects rows in data order, so x buckets do not
+apply. It keeps a row whenever the path has moved more than a quarter of
+a pixel from the last row it kept, which keeps every point of the drawn
+path within 0.35 pixels of the full one:
+
+```{r path}
+s <- seq(0, 6 * pi, length.out = n)
+spiral <- data.frame(x = sin(s) * (1 + s / 20), y = cos(1.5 * s) * (1 + s / 30))
+p <- ggplot(spiral, aes(x, y)) +
+  geom_path_fast()
+p
+nrow(layer_data(p))
+```
+
+A path gains most when it is sampled finely, with many rows per pixel of
+its length. A path whose rows are a pixel or more apart, like a long
+random walk in two dimensions, keeps nearly every row.
 
 ## Scatter plots
 
@@ -206,10 +271,11 @@ grid may not line up with the pixels exactly.
 
 ## Everywhere at once: `ggfast_enable()`
 
-`ggfast_enable()` switches plain `geom_line()` and `geom_point()` layers
+`ggfast_enable()` switches plain `geom_line()`, `geom_step()`,
+`geom_area()`, `geom_ribbon()`, `geom_path()` and `geom_point()` layers
 to the fast layers when they have more than 100,000 rows, for the rest of
-the session. Code that calls `geom_line()` and `geom_point()`, yours or a
-package's, then needs no changes:
+the session. Code that calls them, yours or a package's, then needs no
+changes:
 
 ```{r enable, fig.alt = "The million-point random walk and the three clusters, drawn with geom_line() and geom_point() while ggfast_enable() is on: they look like the geom_line_fast() and geom_point_fast() plots above."}
 ggfast_enable()
@@ -218,17 +284,20 @@ ggplot(pts, aes(x, y, colour = cluster)) + geom_point()   # geom_point_fast()
 ggfast_disable()
 ```
 
-Only plain layers are switched: `GeomLine` or `GeomPoint` with the
-identity stat and position, continuous x and y and a linear coord. For
-points, nothing may be set (`geom_point(size = 2)` is left alone) and the
-only mapped aesthetics may be x, y, `group` and a discrete `colour`.
-Everything else is drawn by ggplot2 as usual, and so is every layer at or
-below the threshold.
+Only plain layers are switched: one of those geoms with its default stat
+and the identity position (`geom_area()` keeps `stat_align()` and
+`position_stack()`), continuous positions and a linear coord. For points,
+nothing may be set (`geom_point(size = 2)` is left alone) and the only
+mapped aesthetics may be x, y, `group` and a discrete `colour`. Everything
+else is drawn by ggplot2 as usual, and so is every layer at or below the
+threshold, and every stacked area that cannot be reduced exactly.
 
-The line swap barely changes the picture; the point swap draws counts
-instead of points. Switch them separately with
-`ggfast_enable(points = FALSE)` or `ggfast_enable(lines = FALSE)`, and set
-the thresholds with `line_rows` and `point_rows`. To have the switch on in
+The line-family swaps barely change the picture; the point swap draws
+counts instead of points. Switch each family on or off with `lines`,
+`steps`, `areas` (areas and ribbons), `paths` and `points`, e.g.
+`ggfast_enable(points = FALSE)`; `steps`, `areas` and `paths` follow
+`lines` unless given. Set the thresholds with `line_rows` (the whole line
+family) and `point_rows`. To have the switch on in
 every session, add `ggfast::ggfast_enable(quiet = TRUE)` to your
 `.Rprofile`.
 
@@ -254,6 +323,7 @@ You can also set the option `ggfast.threads` in your `.Rprofile`.
 
 The [package website](https://ian-flores.github.io/ggfast/) has two more
 articles: Benchmarks, with timings from 100,000 to 100 million rows, and
-How it works, on the reduction, the count image and the limits. The help
-pages `?geom_line_fast` and `?geom_point_fast` list every argument and
-edge case.
+How it works, on the reductions, the count image and the limits. The
+help page of each layer (`?geom_line_fast`, `?geom_area_fast`, ...) lists
+every argument and edge case, and what was measured against the ggplot2
+layer it replaces.

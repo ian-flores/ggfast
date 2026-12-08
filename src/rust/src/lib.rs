@@ -1271,6 +1271,752 @@ fn bin2d_levels_var_raw(
     total.into_robj()
 }
 
+// ---------------------------------------------------------------------------
+// Line-family kernels (geom_area_fast, geom_ribbon_fast, geom_path_fast)
+// ---------------------------------------------------------------------------
+
+/// Per-group bucket windows (lo, hi, scale): the group's entry in
+/// group_windows (2 * ng values, NaN = unset) else the global [lo_in, hi_in]
+/// else the finite x range of the rows whose id is valid.
+fn bucket_windows(
+    x: &[f64],
+    gid: &dyn Fn(usize) -> Option<usize>,
+    ng: usize,
+    lo_in: f64,
+    hi_in: f64,
+    n_bins: usize,
+    group_windows: &[f64],
+) -> Vec<(f64, f64, f64)> {
+    let (mut lo, mut hi) = (lo_in, hi_in);
+    if !lo.is_finite() || !hi.is_finite() {
+        let mut mn = f64::INFINITY;
+        let mut mx = f64::NEG_INFINITY;
+        for (i, &xi) in x.iter().enumerate() {
+            if xi.is_finite() && gid(i).is_some() {
+                mn = mn.min(xi);
+                mx = mx.max(xi);
+            }
+        }
+        if !lo.is_finite() {
+            lo = mn;
+        }
+        if !hi.is_finite() {
+            hi = mx;
+        }
+    }
+    let has_gw = group_windows.len() == 2 * ng;
+    (0..ng)
+        .map(|g| {
+            let (mut l, mut h) = (lo, hi);
+            if has_gw {
+                if group_windows[2 * g].is_finite() {
+                    l = group_windows[2 * g];
+                }
+                if group_windows[2 * g + 1].is_finite() {
+                    h = group_windows[2 * g + 1];
+                }
+            }
+            let span = h - l;
+            let sc = if span > 0.0 {
+                n_bins as f64 / span
+            } else {
+                0.0
+            };
+            (l, h, sc)
+        })
+        .collect()
+}
+
+/// Bucket of x in a window: -1 left of it, n_bins right of it.
+fn bucket_in(w: (f64, f64, f64), xi: f64, nb: i64) -> i64 {
+    let (l, h, sc) = w;
+    if xi < l {
+        LEFT
+    } else if xi > h {
+        nb
+    } else {
+        (((xi - l) * sc).floor() as i64).min(nb - 1)
+    }
+}
+
+/// Bucket state for k value series: first and last row, and per series the
+/// rows holding the minimum and maximum (first occurrence on ties).
+#[derive(Clone)]
+struct ExtState {
+    bucket: i64,
+    first: usize,
+    last: usize,
+    imin: Vec<usize>,
+    imax: Vec<usize>,
+    vmin: Vec<f64>,
+    vmax: Vec<f64>,
+    na_first: usize,
+    na_last: usize,
+}
+
+impl ExtState {
+    fn new(k: usize) -> Self {
+        ExtState {
+            bucket: i64::MIN,
+            first: NONE,
+            last: NONE,
+            imin: vec![NONE; k],
+            imax: vec![NONE; k],
+            vmin: vec![0.0; k],
+            vmax: vec![0.0; k],
+            na_first: NONE,
+            na_last: NONE,
+        }
+    }
+    fn flush(&mut self, nb: i64, out: &mut Vec<usize>) {
+        if self.bucket == i64::MIN {
+            return;
+        }
+        if self.bucket == LEFT {
+            out.push(self.last);
+        } else if self.bucket == nb {
+            out.push(self.first);
+        } else {
+            out.push(self.first);
+            out.push(self.last);
+            out.extend_from_slice(&self.imin);
+            out.extend_from_slice(&self.imax);
+        }
+        self.bucket = i64::MIN;
+    }
+    fn flush_na(&mut self, out: &mut Vec<usize>) {
+        if self.na_first != NONE {
+            out.push(self.na_first);
+            out.push(self.na_last);
+            self.na_first = NONE;
+            self.na_last = NONE;
+        }
+    }
+    /// Row i with values v (all non-NaN) in bucket b.
+    fn add(&mut self, i: usize, b: i64, v: &dyn Fn(usize) -> f64, nb: i64, out: &mut Vec<usize>) {
+        self.flush_na(out);
+        if b != self.bucket {
+            self.flush(nb, out);
+            self.bucket = b;
+            self.first = i;
+            for s in 0..self.imin.len() {
+                let vs = v(s);
+                self.imin[s] = i;
+                self.imax[s] = i;
+                self.vmin[s] = vs;
+                self.vmax[s] = vs;
+            }
+        } else {
+            for s in 0..self.imin.len() {
+                let vs = v(s);
+                if vs < self.vmin[s] {
+                    self.vmin[s] = vs;
+                    self.imin[s] = i;
+                }
+                if vs > self.vmax[s] {
+                    self.vmax[s] = vs;
+                    self.imax[s] = i;
+                }
+            }
+        }
+        self.last = i;
+    }
+    /// Row i with a NaN value: ends the bucket, extends the NA run.
+    fn add_na(&mut self, i: usize, nb: i64, out: &mut Vec<usize>) {
+        self.flush(nb, out);
+        if self.na_first == NONE {
+            self.na_first = i;
+        }
+        self.na_last = i;
+    }
+}
+
+/// Visiting order: 0..n if x is non-decreasing within every group (finite x
+/// only), else the rows with finite x and a valid id sorted by (group, x,
+/// row). Rows with non-finite x and a valid id are pushed to `passed`.
+fn group_x_order(
+    x: &[f64],
+    gid: &(dyn Fn(usize) -> Option<usize> + Sync),
+    ng: usize,
+    passed: &mut Vec<usize>,
+) -> Option<Vec<u32>> {
+    let mut last_x = vec![f64::NEG_INFINITY; ng];
+    let mut sorted = true;
+    for (i, &xi) in x.iter().enumerate() {
+        if !xi.is_finite() {
+            continue;
+        }
+        if let Some(g) = gid(i) {
+            if xi < last_x[g] {
+                sorted = false;
+                break;
+            }
+            last_x[g] = xi;
+        }
+    }
+    if sorted {
+        return None;
+    }
+    let mut perm: Vec<u32> = Vec::with_capacity(x.len());
+    for (i, xi) in x.iter().enumerate() {
+        if gid(i).is_none() {
+            continue;
+        }
+        if xi.is_finite() {
+            perm.push(i as u32);
+        } else {
+            passed.push(i);
+        }
+    }
+    with_pool(|| {
+        perm.par_sort_unstable_by(|&a, &b| {
+            let (a, b) = (a as usize, b as usize);
+            gid(a)
+                .cmp(&gid(b))
+                .then(x[a].partial_cmp(&x[b]).unwrap())
+                .then(a.cmp(&b))
+        })
+    });
+    Some(perm)
+}
+
+/// Grouped extrema reduction for k value series (k = 1: geom_area's y,
+/// k = 2: geom_ribbon's ymin and ymax; R passes v2 empty for k = 1). Rows are visited in x order within each
+/// group. Per group and bucket it keeps the first and last row and, for
+/// every series, the rows holding its minimum and maximum. Same windows and
+/// edge rules as m4_grouped_core. Differences from it: +-Inf values are
+/// ordinary values (the largest / smallest), and a row where any series is
+/// NaN / NA joins an NA run, which ends the bucket and keeps its first and
+/// last row (so the ribbon breaks there as in ggplot2). Rows with non-finite
+/// x are all kept.
+/// vals: the k series, each of length n.
+/// Returns sorted unique 0-based row indices.
+pub fn extrema_grouped_core(
+    x: &[f64],
+    vals: &[&[f64]],
+    group: &[i32],
+    n_groups: usize,
+    lo_in: f64,
+    hi_in: f64,
+    n_bins: usize,
+    group_windows: &[f64],
+) -> Vec<usize> {
+    let n = x.len();
+    let k = vals.len();
+    let grouped = !group.is_empty();
+    let ng = if grouped { n_groups.max(1) } else { 1 };
+    let gid = |i: usize| -> Option<usize> {
+        if grouped {
+            let g = group[i];
+            if g >= 1 && (g as usize) <= ng {
+                Some(g as usize - 1)
+            } else {
+                None
+            }
+        } else {
+            Some(0)
+        }
+    };
+    if n_bins == 0 || k == 0 {
+        return Vec::new();
+    }
+    let win = bucket_windows(x, &gid, ng, lo_in, hi_in, n_bins, group_windows);
+    let nb = n_bins as i64;
+    let mut out: Vec<usize> = Vec::with_capacity((2 + 2 * k) * n_bins.min(n) + 16);
+    let perm = group_x_order(x, &gid, ng, &mut out);
+    let mut st = vec![ExtState::new(k); ng];
+    let mut visit = |i: usize, out: &mut Vec<usize>| {
+        let g = match gid(i) {
+            Some(g) => g,
+            None => return,
+        };
+        let xi = x[i];
+        if !xi.is_finite() {
+            out.push(i);
+            return;
+        }
+        let v = |s: usize| vals[s][i];
+        if (0..k).any(|s| v(s).is_nan()) {
+            st[g].add_na(i, nb, out);
+            return;
+        }
+        let b = bucket_in(win[g], xi, nb);
+        st[g].add(i, b, &v, nb, out);
+    };
+    match perm {
+        None => {
+            for i in 0..n {
+                visit(i, &mut out);
+            }
+        }
+        Some(p) => {
+            for &i in p.iter() {
+                visit(i as usize, &mut out);
+            }
+        }
+    }
+    for s in st.iter_mut() {
+        s.flush(nb, &mut out);
+        s.flush_na(&mut out);
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// @noRd
+#[extendr]
+fn extrema_grouped_raw(
+    x: &[f64],
+    v1: &[f64],
+    v2: &[f64],
+    group: &[i32],
+    n_groups: i32,
+    lo: f64,
+    hi: f64,
+    n_bins: i32,
+    group_windows: &[f64],
+) -> Robj {
+    if v1.len() != x.len() || (!v2.is_empty() && v2.len() != x.len()) {
+        throw_r_error("v1 (and v2 unless empty) must have the length of x");
+    }
+    if !group.is_empty() && group.len() != x.len() {
+        throw_r_error("group must be empty or the same length as x");
+    }
+    if !group_windows.is_empty() && group_windows.len() != 2 * (n_groups.max(1) as usize) {
+        throw_r_error("group_windows must be empty or have length 2 * n_groups");
+    }
+    if x.len() >= u32::MAX as usize {
+        throw_r_error("too many rows");
+    }
+    if n_bins < 1 {
+        throw_r_error("n_bins must be >= 1");
+    }
+    let vals: Vec<&[f64]> = if v2.is_empty() {
+        vec![v1]
+    } else {
+        vec![v1, v2]
+    };
+    let idx = extrema_grouped_core(
+        x,
+        &vals,
+        group,
+        n_groups.max(1) as usize,
+        lo,
+        hi,
+        n_bins as usize,
+        group_windows,
+    );
+    let v: Vec<i32> = idx.into_iter().map(|i| (i + 1) as i32).collect();
+    v.into_robj()
+}
+
+/// Stacked-area reduction (geom_area with position_stack). Rows belong to a
+/// panel (1..=n_panels) and a stack group (1..=n_sgroups, in ggplot2's
+/// group order). Panels are reduced on their own:
+/// * a panel with one stack group: as extrema_grouped_core with k = 1, but
+///   two rows with the same x are an error (stacking would add them);
+/// * a panel with several groups: every group must have the same x values,
+///   each once, all y finite and either all y >= 0 or all y < 0. Then the
+///   boundaries between the stacked bands are the running sums of y from
+///   the bottom group: position_stack() puts the last group at the bottom,
+///   or the first with reverse = TRUE. Per x bucket the kernel keeps the
+///   first and last x position and the positions holding the minimum and
+///   maximum of every running sum, and returns the rows of every group at
+///   the kept positions.
+///
+/// Ok: sorted unique 0-based rows. Err: 1 = repeated x in a group, 2 = the
+/// groups of a panel do not share their x values, 3 = non-finite x or y in a
+/// panel with several groups, 4 = y of both signs in such a panel.
+pub fn stack_extrema_core(
+    x: &[f64],
+    y: &[f64],
+    panel: &[i32],
+    n_panels: usize,
+    sgroup: &[i32],
+    n_sgroups: usize,
+    lo_in: f64,
+    hi_in: f64,
+    n_bins: usize,
+    panel_windows: &[f64],
+    reverse: bool,
+) -> std::result::Result<Vec<usize>, i32> {
+    let n = x.len();
+    let np = n_panels.max(1);
+    let ns = n_sgroups.max(1);
+    let pid = |i: usize| -> Option<usize> {
+        if panel.is_empty() {
+            return Some(0);
+        }
+        let p = panel[i];
+        if p >= 1 && (p as usize) <= np {
+            Some(p as usize - 1)
+        } else {
+            None
+        }
+    };
+    let sid = |i: usize| -> usize {
+        if sgroup.is_empty() {
+            return 0;
+        }
+        let g = sgroup[i];
+        if g >= 1 && (g as usize) <= ns {
+            g as usize - 1
+        } else {
+            0
+        }
+    };
+    if n_bins == 0 {
+        return Ok(Vec::new());
+    }
+    let win = bucket_windows(x, &pid, np, lo_in, hi_in, n_bins, panel_windows);
+    let nb = n_bins as i64;
+    // groups present per panel
+    let mut present = vec![vec![false; ns]; np];
+    for i in 0..n {
+        if let Some(p) = pid(i) {
+            present[p][sid(i)] = true;
+        }
+    }
+    let n_present: Vec<usize> = present
+        .iter()
+        .map(|v| v.iter().filter(|&&b| b).count())
+        .collect();
+    let mut out: Vec<usize> = Vec::new();
+    // rows sorted by (panel, sgroup, x, row); non-finite x pass through in
+    // single-group panels and are an error otherwise
+    let mut perm: Vec<u32> = Vec::with_capacity(n);
+    for (i, xi) in x.iter().enumerate() {
+        let p = match pid(i) {
+            Some(p) => p,
+            None => continue,
+        };
+        if xi.is_finite() {
+            perm.push(i as u32);
+        } else if n_present[p] > 1 {
+            return Err(3);
+        } else {
+            out.push(i);
+        }
+    }
+    let key = |i: usize| (pid(i), sid(i));
+    let sorted = perm.windows(2).all(|w| {
+        let (a, b) = (w[0] as usize, w[1] as usize);
+        key(a)
+            .cmp(&key(b))
+            .then(x[a].partial_cmp(&x[b]).unwrap())
+            .is_le()
+    });
+    if !sorted {
+        with_pool(|| {
+            perm.par_sort_unstable_by(|&a, &b| {
+                let (a, b) = (a as usize, b as usize);
+                key(a)
+                    .cmp(&key(b))
+                    .then(x[a].partial_cmp(&x[b]).unwrap())
+                    .then(a.cmp(&b))
+            })
+        });
+    }
+    // runs of one (panel, sgroup)
+    let mut start = 0usize;
+    let mut runs: Vec<(usize, usize, usize, usize)> = Vec::new(); // panel, sgroup, from, to
+    while start < perm.len() {
+        let k0 = key(perm[start] as usize);
+        let mut end = start + 1;
+        while end < perm.len() && key(perm[end] as usize) == k0 {
+            end += 1;
+        }
+        runs.push((k0.0.unwrap(), k0.1, start, end));
+        start = end;
+    }
+    let mut r = 0usize;
+    while r < runs.len() {
+        let p = runs[r].0;
+        let mut r_end = r + 1;
+        while r_end < runs.len() && runs[r_end].0 == p {
+            r_end += 1;
+        }
+        let groups = &runs[r..r_end];
+        for &(_, _, a, b) in groups {
+            for j in a + 1..b {
+                if x[perm[j] as usize] == x[perm[j - 1] as usize] {
+                    return Err(1);
+                }
+            }
+        }
+        if groups.len() == 1 {
+            let (_, _, a, b) = groups[0];
+            let mut st = ExtState::new(1);
+            for &iu in &perm[a..b] {
+                let i = iu as usize;
+                let yi = y[i];
+                if yi.is_nan() {
+                    st.add_na(i, nb, &mut out);
+                } else {
+                    let bk = bucket_in(win[p], x[i], nb);
+                    st.add(i, bk, &|_| yi, nb, &mut out);
+                }
+            }
+            st.flush(nb, &mut out);
+            st.flush_na(&mut out);
+        } else {
+            let m = groups[0].3 - groups[0].2;
+            let a0 = groups[0].2;
+            for &(_, _, a, b) in groups {
+                if b - a != m {
+                    return Err(2);
+                }
+                for j in 0..m {
+                    if x[perm[a + j] as usize] != x[perm[a0 + j] as usize] {
+                        return Err(2);
+                    }
+                }
+            }
+            let (mut any_neg, mut any_nonneg) = (false, false);
+            for &(_, _, a, b) in groups {
+                for &iu in &perm[a..b] {
+                    let yi = y[iu as usize];
+                    if !yi.is_finite() {
+                        return Err(3);
+                    }
+                    if yi < 0.0 {
+                        any_neg = true;
+                    } else {
+                        any_nonneg = true;
+                    }
+                }
+            }
+            if any_neg && any_nonneg {
+                return Err(4);
+            }
+            let sg = groups.len();
+            // band boundaries per position: running sums from the bottom
+            // group (the last group, or the first with reverse = TRUE)
+            let mut cur = vec![0.0f64; sg];
+            let mut st = ExtState::new(sg);
+            let mut keep_pos: Vec<usize> = Vec::new();
+            for j in 0..m {
+                let mut acc = 0.0;
+                for (g, c) in cur.iter_mut().enumerate() {
+                    let gg = if reverse { g } else { sg - 1 - g };
+                    acc += y[perm[groups[gg].2 + j] as usize];
+                    *c = acc;
+                }
+                let b = bucket_in(win[p], x[perm[a0 + j] as usize], nb);
+                // positions stand in for rows here
+                st.add(j, b, &|s| cur[s], nb, &mut keep_pos);
+            }
+            st.flush(nb, &mut keep_pos);
+            keep_pos.sort_unstable();
+            keep_pos.dedup();
+            for &(_, _, a, _) in groups {
+                for &j in &keep_pos {
+                    out.push(perm[a + j] as usize);
+                }
+            }
+        }
+        r = r_end;
+    }
+    out.sort_unstable();
+    out.dedup();
+    Ok(out)
+}
+
+/// @noRd
+#[extendr]
+fn stack_extrema_raw(
+    x: &[f64],
+    y: &[f64],
+    panel: &[i32],
+    n_panels: i32,
+    sgroup: &[i32],
+    n_sgroups: i32,
+    lo: f64,
+    hi: f64,
+    n_bins: i32,
+    panel_windows: &[f64],
+    reverse: bool,
+) -> Robj {
+    if x.len() != y.len()
+        || (!panel.is_empty() && panel.len() != x.len())
+        || (!sgroup.is_empty() && sgroup.len() != x.len())
+    {
+        throw_r_error("length mismatch");
+    }
+    if !panel_windows.is_empty() && panel_windows.len() != 2 * (n_panels.max(1) as usize) {
+        throw_r_error("panel_windows must be empty or have length 2 * n_panels");
+    }
+    if x.len() >= u32::MAX as usize {
+        throw_r_error("too many rows");
+    }
+    if n_bins < 1 {
+        throw_r_error("n_bins must be >= 1");
+    }
+    match stack_extrema_core(
+        x,
+        y,
+        panel,
+        n_panels.max(1) as usize,
+        sgroup,
+        n_sgroups.max(1) as usize,
+        lo,
+        hi,
+        n_bins as usize,
+        panel_windows,
+        reverse,
+    ) {
+        Ok(idx) => {
+            let v: Vec<i32> = idx.into_iter().map(|i| (i + 1) as i32).collect();
+            list!(idx = v, status = 0i32).into_robj()
+        }
+        Err(code) => list!(idx = (), status = code).into_robj(),
+    }
+}
+
+/// Path reduction with a box around the last kept row (radial distance
+/// simplification, Chebyshev distance). Group g's window is
+/// windows[4g..4g+4] = (xlo, xhi, ylo, yhi); a unit is 1 / nx of the x
+/// window and 1 / ny of the y window. Rows are visited in data order within
+/// each group. The first row of a stretch is kept; each later row is
+/// dropped while it is within 1 unit of the last kept row in both
+/// directions, and kept (becoming the new reference) as soon as it is not.
+/// The last row before a break or the end of the group is always kept.
+/// Every dropped row lies within 1 unit of a kept row on both sides of the
+/// reduced segment, so the reduced path is within sqrt(2) units of the full
+/// path and vice versa.
+/// A row with NaN / NA x or y joins an NA run (first and last row kept; the
+/// path breaks there as in ggplot2). A row with an infinite coordinate is
+/// kept and ends the stretch.
+/// Returns sorted unique 0-based row indices.
+pub fn path_reduce_core(
+    x: &[f64],
+    y: &[f64],
+    group: &[i32],
+    n_groups: usize,
+    windows: &[f64],
+    nx: usize,
+    ny: usize,
+) -> Vec<usize> {
+    let n = x.len();
+    let grouped = !group.is_empty();
+    let ng = if grouped { n_groups.max(1) } else { 1 };
+    // per group (xlo, x units per data unit, ylo, y units per data unit)
+    let sc: Vec<(f64, f64, f64, f64)> = (0..ng)
+        .map(|g| {
+            let w = &windows[4 * g..4 * g + 4];
+            let fx = if w[1] > w[0] {
+                nx as f64 / (w[1] - w[0])
+            } else {
+                0.0
+            };
+            let fy = if w[3] > w[2] {
+                ny as f64 / (w[3] - w[2])
+            } else {
+                0.0
+            };
+            (w[0], fx, w[2], fy)
+        })
+        .collect();
+    // per group: reference (kept) point in units, last row seen in the
+    // stretch (NONE = no stretch), NA run first / last
+    let mut anchor = vec![(0.0f64, 0.0f64); ng];
+    let mut last = vec![NONE; ng];
+    let mut na = vec![(NONE, NONE); ng];
+    let mut out: Vec<usize> = Vec::with_capacity(1024);
+    for i in 0..n {
+        let g = if grouped {
+            let g = group[i];
+            if g < 1 || g as usize > ng {
+                continue;
+            }
+            g as usize - 1
+        } else {
+            0
+        };
+        let (xi, yi) = (x[i], y[i]);
+        if xi.is_nan() || yi.is_nan() {
+            if last[g] != NONE {
+                out.push(last[g]);
+                last[g] = NONE;
+            }
+            if na[g].0 == NONE {
+                na[g].0 = i;
+            }
+            na[g].1 = i;
+            continue;
+        }
+        if na[g].0 != NONE {
+            out.push(na[g].0);
+            out.push(na[g].1);
+            na[g] = (NONE, NONE);
+        }
+        if !(xi.is_finite() && yi.is_finite()) {
+            if last[g] != NONE {
+                out.push(last[g]);
+                last[g] = NONE;
+            }
+            out.push(i);
+            continue;
+        }
+        let (xl, fx, yl, fy) = sc[g];
+        let u = ((xi - xl) * fx, (yi - yl) * fy);
+        if last[g] == NONE {
+            out.push(i);
+            anchor[g] = u;
+        } else {
+            let a = anchor[g];
+            if (u.0 - a.0).abs() > 1.0 || (u.1 - a.1).abs() > 1.0 {
+                out.push(i);
+                anchor[g] = u;
+            }
+        }
+        last[g] = i;
+    }
+    for g in 0..ng {
+        if last[g] != NONE {
+            out.push(last[g]);
+        }
+        if na[g].0 != NONE {
+            out.push(na[g].0);
+            out.push(na[g].1);
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// @noRd
+#[extendr]
+fn path_reduce_raw(
+    x: &[f64],
+    y: &[f64],
+    group: &[i32],
+    n_groups: i32,
+    windows: &[f64],
+    nx: i32,
+    ny: i32,
+) -> Robj {
+    if x.len() != y.len() || (!group.is_empty() && group.len() != x.len()) {
+        throw_r_error("length mismatch");
+    }
+    let ng = if group.is_empty() {
+        1
+    } else {
+        n_groups.max(1) as usize
+    };
+    if windows.len() != 4 * ng {
+        throw_r_error("windows must have length 4 * n_groups");
+    }
+    if nx < 1 || ny < 1 {
+        throw_r_error("nx and ny must be >= 1");
+    }
+    let idx = path_reduce_core(x, y, group, ng, windows, nx as usize, ny as usize);
+    let v: Vec<i32> = idx.into_iter().map(|i| (i + 1) as i32).collect();
+    v.into_robj()
+}
+
 extendr_module! {
     mod ggfast;
     fn m4_indices_raw;
@@ -1287,4 +2033,7 @@ extendr_module! {
     fn code_levels_raw;
     fn chr_group_ids_raw;
     fn bin2d_levels_var_raw;
+    fn extrema_grouped_raw;
+    fn stack_extrema_raw;
+    fn path_reduce_raw;
 }

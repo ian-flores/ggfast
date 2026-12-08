@@ -4,29 +4,41 @@
 \alias{ggfast_enable}
 \alias{ggfast_disable}
 \alias{ggfast_enabled}
-\title{Use ggfast for every big line and scatter plot, without changing any code}
+\title{Use ggfast for every big line, area and scatter plot, without changing any code}
 \usage{
 ggfast_enable(
   lines = TRUE,
   points = TRUE,
   line_rows = 1e+05,
   point_rows = 1e+05,
-  quiet = FALSE
+  quiet = FALSE,
+  steps = lines,
+  areas = lines,
+  paths = lines
 )
 
 ggfast_disable()
 
-ggfast_enabled(layer = c("any", "lines", "points"))
+ggfast_enabled(layer = c("any", "lines", "points", "steps", "areas", "paths"))
 }
 \arguments{
 \item{lines, points}{Switch \code{geom_line()} and \code{geom_point()} layers.}
 
-\item{line_rows, point_rows}{Use the fast path only for layers with more
-rows than this.}
+\item{line_rows}{Use the fast path only for line, step, area, ribbon and
+path layers with more rows than this.}
+
+\item{point_rows}{Use the fast path only for point layers with more rows
+than this.}
 
 \item{quiet}{If \code{FALSE} (the default), say what was switched.}
 
-\item{layer}{Which switch to report: \code{"any"}, \code{"lines"} or \code{"points"}.}
+\item{steps, areas, paths}{Switch \code{geom_step()}, \code{geom_area()} together
+with \code{geom_ribbon()}, and \code{geom_path()} layers. They follow \code{lines}
+unless given, so \code{ggfast_enable(lines = FALSE)} leaves the whole line
+family alone.}
+
+\item{layer}{Which switch to report: \code{"any"}, \code{"lines"}, \code{"points"},
+\code{"steps"}, \code{"areas"} or \code{"paths"}.}
 }
 \value{
 \code{ggfast_enable()} and \code{ggfast_disable()} return, invisibly, the
@@ -34,21 +46,26 @@ names of the layer functions switched on or off. \code{ggfast_enabled()}
 returns \code{TRUE} or \code{FALSE}.
 }
 \description{
-\code{ggfast_enable()} makes plain \code{geom_line()} and \code{geom_point()} layers
-draw through \code{\link[=geom_line_fast]{geom_line_fast()}} and \code{\link[=geom_point_fast]{geom_point_fast()}} when their data
-is big, for the rest of the session. Your own code and every package
-that builds plots with ggplot2 get the fast layers without being edited.
-\code{ggfast_disable()} turns it off.
+\code{ggfast_enable()} makes plain \code{geom_line()}, \code{geom_step()},
+\code{geom_area()}, \code{geom_ribbon()}, \code{geom_path()} and \code{geom_point()} layers
+draw through \code{\link[=geom_line_fast]{geom_line_fast()}}, \code{\link[=geom_step_fast]{geom_step_fast()}}, \code{\link[=geom_area_fast]{geom_area_fast()}},
+\code{\link[=geom_ribbon_fast]{geom_ribbon_fast()}}, \code{\link[=geom_path_fast]{geom_path_fast()}} and \code{\link[=geom_point_fast]{geom_point_fast()}} when
+their data is big, for the rest of the session. Your own code and every
+package that builds plots with ggplot2 get the fast layers without being
+edited. \code{ggfast_disable()} turns it off.
 }
 \details{
 A layer is switched when it is added to a plot with \code{+} while the switch
 is on, and only if it is plain:
 \itemize{
-\item its geom is exactly \code{GeomLine} or \code{GeomPoint} (not \code{geom_path()},
-\code{geom_step()}, \code{geom_jitter()} or another package's geom), with the
-identity stat and identity position;
-\item x and y are continuous and the coord is linear (\code{coord_cartesian()},
-\code{coord_flip()}, \code{coord_fixed()});
+\item its geom is exactly \code{GeomLine}, \code{GeomStep}, \code{GeomPath}, \code{GeomRibbon},
+\code{GeomArea} or \code{GeomPoint} (not \code{geom_jitter()}, \code{geom_density()} or
+another package's geom);
+\item its stat is the geom's default and its position is identity, except
+that \code{geom_area()} keeps its defaults \code{stat_align()} and
+\code{position_stack()} (or uses \code{position_identity()});
+\item the positions are continuous and the coord is linear
+(\code{coord_cartesian()}, \code{coord_flip()}, \code{coord_fixed()});
 \item for points, nothing is set (as in \code{geom_point(size = 2)}) and the only
 mapped aesthetics are x, y, \code{group} and a discrete \code{colour} with at
 most 64 levels.
@@ -56,15 +73,18 @@ most 64 levels.
 
 Whether a switched layer then uses the fast path is decided each time
 the plot is built: only if the switch is still on and the layer has
-more than \code{line_rows} (lines) or \code{point_rows} (points) rows. Otherwise
-it is drawn exactly as ggplot2 draws it. Everything else is left alone.
+more than \code{line_rows} (lines, steps, areas, ribbons and paths) or
+\code{point_rows} (points) rows. Otherwise it is drawn exactly as ggplot2 draws
+it. A stacked \code{geom_area()} that cannot be reduced exactly (see
+\code{\link[=geom_area_fast]{geom_area_fast()}}) is also drawn as ggplot2 draws it, without a message.
+Everything else is left alone.
 
-The two switches change the picture by different amounts. The line
-swap keeps every bucket's extremes, so the line looks nearly the same
-(see "Not pixel-identical to geom_line()" in \code{\link[=geom_line_fast]{geom_line_fast()}}). The
-point swap draws counts per pixel instead of points: one raster per
-panel with a "count" legend. Turn either off with \code{lines = FALSE} or
-\code{points = FALSE}.
+The switches change the picture by different amounts. The line-family
+swaps keep every bucket's extremes (paths: every point within 0.35 px),
+so the drawing looks nearly the same (see the "Not pixel-identical"
+sections of each layer). The point swap draws counts per pixel instead
+of points: one raster per panel with a "count" legend. Turn any family
+off with its argument, e.g. \code{points = FALSE}.
 
 The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
 at 1e5 rows \code{geom_line()} takes 0.22 s against 0.11 s for
@@ -76,10 +96,9 @@ layers show the data exactly.
 
 \code{ggfast_enable()} registers a method of ggplot2's \code{update_ggplot()}
 generic, the function \code{+} calls to add an object to a plot, for ggplot2
-layers. The method wraps a plain line or point layer and hands it on to
-ggplot2's own method. No function of ggplot2 is replaced.
-\code{ggfast_disable()} removes the method again, and so does unloading
-ggfast.
+layers. The method wraps a plain layer and hands it on to ggplot2's own
+method. No function of ggplot2 is replaced. \code{ggfast_disable()} removes
+the method again, and so does unloading ggfast.
 
 Not covered: layers that were added to a plot before \code{ggfast_enable()}
 ran, and plots whose layer list is assembled without \code{+}.
@@ -122,6 +141,10 @@ ggplot(walk, aes(x, y)) +
 # Drawn by geom_point_fast(): counts per pixel
 ggplot(walk, aes(x, y)) +
   geom_point()
+
+# Drawn by geom_area_fast()
+ggplot(walk, aes(x, abs(y))) +
+  geom_area()
 
 # Not plain (size is set): drawn by geom_point()
 ggplot(walk[1:2000, ], aes(x, y)) +

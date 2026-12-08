@@ -65,3 +65,55 @@ gray_mad <- function(f_ref, f_test) {
   d <- abs(ga - gb); ink <- ga < 128 | gb < 128
   list(mad_all = mean(d), mad_ink = mean(d[ink]))
 }
+
+# Stacked bands drawn with distinct opaque fills (no outline): per pixel
+# column and band, the top-most and bottom-most rows of pixels within 40
+# (0-255, every channel) of the band's fill colour. Compares those rows
+# between two PNGs; a column where a band shows in only one image counts as
+# Inf px.
+band_extremes_agreement <- function(f_ref, f_test, fills) {
+  a <- png::readPNG(f_ref); b <- png::readPNG(f_test)
+  box <- panel_box(a)
+  cls <- function(img, col) {
+    rgb <- grDevices::col2rgb(col)[, 1] / 255
+    m <- abs(img[box$rows, box$cols, 1] - rgb[1]) < 40 / 255 &
+      abs(img[box$rows, box$cols, 2] - rgb[2]) < 40 / 255 &
+      abs(img[box$rows, box$cols, 3] - rgb[3]) < 40 / 255
+    any <- colSums(m) > 0
+    top <- max.col(t(m), ties.method = "first")
+    bot <- nrow(m) + 1L - max.col(t(m[nrow(m):1, , drop = FALSE]), ties.method = "first")
+    top[!any] <- NA; bot[!any] <- NA
+    list(any = any, top = top, bot = bot)
+  }
+  d <- unlist(lapply(fills, function(col) {
+    ea <- cls(a, col); eb <- cls(b, col)
+    cols <- ea$any | eb$any
+    dm <- pmax(abs(ea$top - eb$top), abs(ea$bot - eb$bot))
+    dm[is.na(dm)] <- Inf
+    dm[cols]
+  }))
+  list(n = length(d), frac_0px = mean(d == 0), frac_1px = mean(d <= 1), max_px = max(d))
+}
+
+# Ink (gray < 128) inside the panel: the share of one image's ink pixels
+# with ink in the other image within `radius` px (8-neighbourhood), both
+# ways.
+ink_within <- function(f_ref, f_test, radius = 1L) {
+  a <- png::readPNG(f_ref); b <- png::readPNG(f_test)
+  box <- panel_box(a)
+  ia <- gray255(a)[box$rows, box$cols] < 128
+  ib <- gray255(b)[box$rows, box$cols] < 128
+  dilate <- function(m) {
+    out <- m
+    nr <- nrow(m); nc <- ncol(m)
+    for (dr in -radius:radius) for (dc in -radius:radius) {
+      if (dr == 0 && dc == 0) next
+      rs <- max(1, 1 + dr):min(nr, nr + dr); cs <- max(1, 1 + dc):min(nc, nc + dc)
+      out[rs - dr, cs - dc] <- out[rs - dr, cs - dc] | m[rs, cs]
+    }
+    out
+  }
+  list(ref_covered = sum(ia & dilate(ib)) / sum(ia),
+       test_covered = sum(ib & dilate(ia)) / sum(ib),
+       n_ink_ref = sum(ia), n_ink_test = sum(ib))
+}

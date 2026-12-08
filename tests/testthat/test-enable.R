@@ -57,14 +57,16 @@ ggplot2_state <- function() {
 test_that("enable, disable and enabled report and restore the state", {
   before <- ggplot2_state()
   expect_false(ggfast_enabled())
-  expect_message(on <- ggfast_enable(), "ggfast is on for: geom_line\\(\\) above 100,000 rows, geom_point\\(\\) above 100,000 rows")
+  all_on <- c("geom_line", "geom_step", "geom_area", "geom_ribbon", "geom_path", "geom_point")
+  expect_message(on <- ggfast_enable(), paste0(
+    "ggfast is on for: geom_line\\(\\), geom_step\\(\\), geom_area\\(\\), geom_ribbon\\(\\), ",
+    "geom_path\\(\\) above 100,000 rows, geom_point\\(\\) above 100,000 rows"))
   on.exit(ggfast_disable())
-  expect_identical(on, c("geom_line", "geom_point"))
+  expect_identical(on, all_on)
   expect_true(ggfast_enabled())
-  expect_true(ggfast_enabled("lines"))
-  expect_true(ggfast_enabled("points"))
+  for (k in c("lines", "points", "steps", "areas", "paths")) expect_true(ggfast_enabled(k))
   expect_false(identical(ggplot2_state()$methods, before$methods))
-  expect_identical(ggfast_disable(), c("geom_line", "geom_point"))
+  expect_identical(ggfast_disable(), all_on)
   expect_false(ggfast_enabled())
   expect_identical(ggplot2_state(), before)
   expect_identical(ggfast_disable(), character())
@@ -82,7 +84,14 @@ test_that("enabling twice is harmless and updates the settings", {
   expect_true(ggfast_enabled("points"))
   expect_identical(ggfast_disable(), "geom_point")
   expect_identical(ggplot2_state(), before)
-  # both off is the same as disable
+  # the line family follows `lines` unless given
+  expect_identical(ggfast_enable(lines = FALSE, points = FALSE, paths = TRUE, quiet = TRUE), "geom_path")
+  expect_false(ggfast_enabled("lines"))
+  expect_true(ggfast_enabled("paths"))
+  expect_message(ggfast_enable(points = FALSE, areas = FALSE, line_rows = 10),
+                 "geom_line\\(\\), geom_step\\(\\), geom_path\\(\\) above 10 rows\\.")
+  ggfast_disable()
+  # all off is the same as disable
   ggfast_enable(quiet = TRUE)
   expect_identical(ggfast_enable(lines = FALSE, points = FALSE), character())
   expect_false(ggfast_enabled())
@@ -103,6 +112,9 @@ test_that("arguments are checked", {
   expect_error(ggfast_enable(points = "yes"), "TRUE or FALSE")
   expect_error(ggfast_enable(line_rows = -1), "number of rows")
   expect_error(ggfast_enable(point_rows = c(1, 2)), "number of rows")
+  expect_error(ggfast_enable(steps = NA), "TRUE or FALSE")
+  expect_error(ggfast_enable(areas = 1), "TRUE or FALSE")
+  expect_error(ggfast_enabled("ribbons"))
   expect_false(ggfast_enabled())
 })
 
@@ -120,7 +132,7 @@ test_that("decision table: lines", {
   expect_false(swapped(base + geom_line() + coord_polar()))             # non-linear coord
   expect_false(swapped(base + geom_line() + coord_transform(y = "identity", x = "sqrt")))
   # not wrapped at all: the layer object is the one that was added
-  for (l in list(geom_path(), geom_step(), geom_line(stat = "unique"),
+  for (l in list(geom_line(stat = "unique"),
                  geom_line(position = position_dodge(width = 1)),
                  geom_line_fast(), stat_m4())) {
     p <- base + l
@@ -294,4 +306,99 @@ test_that("a failing fast path falls back to the stock layer", {
   expect_identical(img, stock)
   expect_false(p@layers[[1]]$ggfast_swapped)
   ggfast:::compat_reset()
+})
+
+stack_data <- function(m = 1e4) {
+  set.seed(3)
+  data.frame(x = rep(seq_len(m), 3), g = rep(c("a", "b", "c"), each = m),
+             y = abs(c(cumsum(rnorm(m)), cumsum(rnorm(m)), cumsum(rnorm(m)))))
+}
+
+test_that("decision table: steps, areas, ribbons, paths", {
+  d <- walk_data()
+  d$lo <- d$y - 1; d$hi <- d$y + 1; d$ay <- abs(d$y)
+  local_enabled(line_rows = 1e4, point_rows = 1e4)
+  base <- ggplot(d, aes(x, y))
+  expect_true(swapped(base + geom_step()))
+  expect_true(swapped(base + geom_step(direction = "vh", colour = "red")))
+  expect_true(swapped(base + geom_path()))
+  expect_true(swapped(ggplot(d, aes(x, y, colour = g)) + geom_path() + coord_flip()))
+  expect_true(swapped(ggplot(d, aes(x, ay)) + geom_area()))
+  expect_true(swapped(ggplot(d, aes(x, ay)) + geom_area(position = "identity", fill = "grey")))
+  expect_true(swapped(ggplot(stack_data(), aes(x, y, fill = g)) + geom_area()))
+  expect_true(swapped(ggplot(d, aes(x, ymin = lo, ymax = hi)) + geom_ribbon()))
+  expect_true(swapped(ggplot(d, aes(x, ymax = hi)) + geom_ribbon(ymin = 0)))
+  expect_true(swapped(ggplot(d, aes(y = x, xmin = lo, xmax = hi)) + geom_ribbon()))
+  expect_false(swapped(ggplot(d[1:5000, ], aes(x, y)) + geom_step()))          # below threshold
+  expect_false(swapped(ggplot(d, aes(f, y, group = 1)) + geom_path()))          # discrete x
+  expect_false(swapped(base + geom_path() + coord_polar()))                     # non-linear coord
+  expect_false(swapped(ggplot(d, aes(x, ymin = lo, ymax = hi)) + geom_ribbon() + coord_polar()))
+  # an area stack that cannot be reduced exactly: stock, without a message
+  # (a small device keeps the stock stack that is drawn small)
+  uneven <- stack_data(3400)[-5, ]
+  ragg::agg_png(tempfile(fileext = ".png"), 100, 100, res = 72)
+  expect_no_message(s <- swapped(ggplot(uneven, aes(x, y, fill = g)) + geom_area()))
+  grDevices::dev.off()
+  expect_false(s)
+  # not wrapped: other stats, positions, geoms
+  for (l in list(geom_step(stat = "ecdf"), geom_path(position = position_jitter()),
+                 geom_area(position = "fill"), geom_area(stat = "identity"),
+                 geom_ribbon(position = "stack"), geom_density(), geom_step_fast(),
+                 geom_area_fast(), geom_ribbon_fast(), geom_path_fast())) {
+    expect_identical((base + l)@layers[[1]], l)
+  }
+})
+
+test_that("each line-family switch works on its own", {
+  d <- walk_data()
+  local_enabled(lines = FALSE, points = FALSE, steps = TRUE, line_rows = 1e4)
+  expect_true(swapped(ggplot(d, aes(x, y)) + geom_step()))
+  for (l in list(geom_line(), geom_path(), geom_area(), geom_ribbon(aes(ymin = y, ymax = y)))) {
+    expect_identical((ggplot(d, aes(x, y)) + l)@layers[[1]], l)
+  }
+  ggfast_enable(lines = FALSE, points = FALSE, areas = TRUE, line_rows = 1e4, quiet = TRUE)
+  expect_true(swapped(ggplot(d, aes(x, abs(y))) + geom_area()))
+  l <- geom_step()
+  expect_identical((ggplot(d, aes(x, y)) + l)@layers[[1]], l)
+})
+
+test_that("enabled steps, areas, ribbons and paths draw the same pixels as the fast layers", {
+  d <- walk_data()
+  d$lo <- d$y - 2; d$hi <- d$y + 1; d$ay <- abs(d$y)
+  st <- stack_data(2e4)
+  plots <- list(
+    step = function(l) ggplot(d, aes(x, y)) + l,
+    area = function(l) ggplot(d, aes(x, ay)) + l,
+    stack = function(l) ggplot(st, aes(x, y, fill = g)) + l,
+    ribbon = function(l) ggplot(d, aes(x, ymin = lo, ymax = hi)) + l,
+    path = function(l) ggplot(d, aes(x, y, colour = f)) + l + facet_wrap(~f))
+  fast <- list(step = geom_step_fast(direction = "mid"), area = geom_area_fast(),
+               stack = geom_area_fast(), ribbon = geom_ribbon_fast(), path = geom_path_fast())
+  ref <- lapply(names(plots), function(k) png_bytes(plots[[k]](fast[[k]])))
+  stock <- lambda <- NULL
+  local_enabled(line_rows = 1e4)
+  plain <- list(step = function() geom_step(direction = "mid"), area = function() geom_area(),
+                stack = function() geom_area(), ribbon = function() geom_ribbon(),
+                path = function() geom_path())
+  for (i in seq_along(plots)) {
+    k <- names(plots)[i]
+    p <- plots[[k]](plain[[k]]())
+    expect_identical(png_bytes(p), ref[[i]], label = k)
+    expect_true(p@layers[[1]]$ggfast_swapped, label = k)
+  }
+})
+
+test_that("a stacked area made while enabled is stock again after disable", {
+  st <- stack_data(5000)
+  stock <- png_bytes(ggplot(st, aes(x, y, fill = g)) + geom_area())
+  ggfast_enable(line_rows = 1e4, quiet = TRUE)
+  on.exit(ggfast_disable())
+  p <- ggplot(st, aes(x, y, fill = g)) + geom_area()
+  fast <- png_bytes(p)
+  expect_true(p@layers[[1]]$ggfast_swapped)
+  expect_false(is.null(p@layers[[1]]$last_reduction))
+  expect_false(identical(p@layers[[1]]$position, p@layers[[1]]$ggfast_position))
+  ggfast_disable()
+  expect_identical(png_bytes(p), stock)
+  expect_identical(p@layers[[1]]$position, p@layers[[1]]$ggfast_position)
 })

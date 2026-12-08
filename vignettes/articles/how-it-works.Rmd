@@ -27,7 +27,10 @@ facets behave as usual.
 
 | | ggplot2 | ggfast |
 |---|---|---|
-| line | every row | first, last, lowest and highest row per bucket |
+| line, step | every row | first, last, lowest and highest row per bucket |
+| ribbon, area | every row | first, last and the extremes of both edges per bucket |
+| stacked area | every row | the same x positions for every group, from the extremes of every band boundary |
+| path | every row | a row whenever the path has moved a quarter pixel |
 | scatter | every row | a count per pixel, drawn as one image per panel |
 
 ## Lines: M4
@@ -78,6 +81,83 @@ random walk, 61 percent of pixel columns had their top and bottom ink
 within one pixel of the full drawing; with `multiplier = 64` it was 94
 percent, at 400,000 rows instead of 30,000. `?geom_line_fast` has the
 full table.
+
+## Steps
+
+A step holds each value until the next row, then jumps. In one pixel
+column it covers a single unbroken vertical span: from the lowest to the
+highest value it takes there, including the value it brings in from the
+left and the one it carries out to the right. With the default
+`direction = "hv"` the value brought in is the last row of the bucket
+before; with `"vh"` the value carried out is the first row of the next
+bucket; with `"mid"` the jumps sit halfway between rows. M4 keeps every
+bucket's first, last, lowest and highest row, so it keeps all of these.
+`geom_step_fast()` therefore keeps the M4 rows and draws them with
+`geom_step()`: every bucket spans exactly the same values and joins its
+neighbours at the same place. Only inside a bucket, a quarter of a pixel
+wide by default, does the reduced step hold its values over different
+stretches. The tests check this exactly, bucket by bucket, for all three
+directions.
+
+```{r step, echo = FALSE, fig.alt = "A noisy step function of 2,000 rows drawn light, with the step through the rows M4 keeps from 25 buckets drawn dark on top. Within every bucket the dark step reaches the same lowest and highest values as the light one and joins the next bucket at the same height."}
+ggplot(d, aes(x, y)) +
+  geom_vline(xintercept = seq(1, 2000, length.out = 26), colour = site_pal$grid) +
+  geom_step(colour = "#c4a77a", linewidth = 0.4) +
+  geom_step(data = d[keep, ], colour = site_pal$ink, linewidth = 0.5) +
+  labs(x = NULL, y = NULL)
+```
+
+## Ribbons and areas
+
+The filled part of a ribbon in one pixel column is also one unbroken
+span, from the lowest `ymin` to the highest `ymax` in that column. So
+`geom_ribbon_fast()` keeps, per bucket, the first and last row and the
+rows with the lowest and highest `ymin` and the lowest and highest `ymax`:
+up to six rows. The fill spans the same range in every bucket, and each
+edge, drawn as an outline, keeps the same rows as a line would. An area
+is a ribbon from 0, so a single `geom_area_fast()` keeps the first, last,
+lowest and highest row.
+
+Stacked areas need more care. `geom_area()` first aligns the groups with
+`stat_align()`, which interpolates every group at every other group's x
+values, and then adds them up at each x with `position_stack()`. The
+boundary between two bands is a running sum over the groups. Reducing
+each group on its own and stacking afterwards would add values from
+different x positions, and the stack would come out wrong.
+
+When every group in a panel has the same x values (a long table of
+several series over one time axis), all y values are finite and they
+have one sign, the layer reduces the stack as a whole. It computes every
+running sum, in the order `position_stack()` stacks the groups, and keeps
+for every group the same x positions: per bucket the first and the last,
+and the positions where any running sum is lowest or highest. Every band
+boundary then keeps its extremes as a line does, and `stat_align()` has
+nothing to interpolate. In every other case `geom_area_fast()` draws the
+full data, as `geom_area()` does, and says why.
+
+ggplot2 stacks one x position at a time, which is slow when there are
+tens of thousands of them, as there are even after the reduction (and
+`stat_align()` triples them). So after a reduced stack, `geom_area_fast()`
+also replaces `position_stack()` with a vectorised version that computes
+the same numbers. It is compared with `position_stack()` on a small stack
+once per session and not used if the two disagree.
+
+## Paths
+
+`geom_path()` connects rows in data order, and x can go back and forth,
+so buckets along x do not describe a path. `geom_path_fast()` walks each
+group in order with a small square, a quarter of a pixel across each way
+by default, centred on the last row it kept. Rows inside the square are
+dropped; the first row outside it is kept and becomes the new centre.
+The last row before a break and at the end of the path is always kept.
+
+Every dropped stretch stays within the square of the row before it, and
+the segment that replaces it starts at that row and ends at the first row
+outside. So every point of the reduced path is within the square's
+diagonal of the full path, and the other way round: 0.35 pixels by
+default. The number of rows kept depends on the length of the path, about
+four per pixel it travels. A finely sampled path shrinks a lot; a path
+whose rows are a pixel or more apart keeps nearly all of them.
 
 ## Scatter plots: a count per pixel
 
@@ -136,12 +216,18 @@ small inputs one thread is faster; see the
   of ggplot2 4.0 that it documents as not meant for extension. All such
   access is in one file, checked once per session and by tests that fail
   if ggplot2 changes. If the check fails, `geom_line_fast()` falls back
-  to `geom_line(stat = "m4")` and `geom_point_fast()` to
-  `geom_point_raster()`, which give the right picture more slowly (and
-  without the count legend), with one warning.
+  to `geom_line(stat = "m4")`, `geom_point_fast()` to
+  `geom_point_raster()` and the other layers to their ggplot2 layer,
+  which give the right picture more slowly (and without the count
+  legend), with one warning.
 * **Non-linear coordinates.** With `coord_polar()` or
-  `coord_transform()`, `geom_line_fast()` draws the full line, so it is
-  correct but no faster.
-* **Lines are not pixel-identical** to `geom_line()`, as described above.
+  `coord_transform()`, the line-family layers draw the full data, so they
+  are correct but no faster.
+* **Lines are not pixel-identical** to `geom_line()`, as described above,
+  and the same holds for steps, ribbons, areas and paths. Each layer's
+  help page gives what was measured against the ggplot2 layer.
+* **Stacked areas** are reduced only when the groups share their x values
+  and have one sign; other stacks, and `position_fill()`, are drawn in
+  full.
 * **Scatter aesthetics.** Only x, y and a discrete colour with up to 64
   levels are used.

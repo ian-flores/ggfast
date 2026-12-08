@@ -1,35 +1,43 @@
-#' Use ggfast for every big line and scatter plot, without changing any code
+#' Use ggfast for every big line, area and scatter plot, without changing any code
 #'
-#' `ggfast_enable()` makes plain `geom_line()` and `geom_point()` layers
-#' draw through [geom_line_fast()] and [geom_point_fast()] when their data
-#' is big, for the rest of the session. Your own code and every package
-#' that builds plots with ggplot2 get the fast layers without being edited.
-#' `ggfast_disable()` turns it off.
+#' `ggfast_enable()` makes plain `geom_line()`, `geom_step()`,
+#' `geom_area()`, `geom_ribbon()`, `geom_path()` and `geom_point()` layers
+#' draw through [geom_line_fast()], [geom_step_fast()], [geom_area_fast()],
+#' [geom_ribbon_fast()], [geom_path_fast()] and [geom_point_fast()] when
+#' their data is big, for the rest of the session. Your own code and every
+#' package that builds plots with ggplot2 get the fast layers without being
+#' edited. `ggfast_disable()` turns it off.
 #'
 #' @details
 #' A layer is switched when it is added to a plot with `+` while the switch
 #' is on, and only if it is plain:
 #'
-#' * its geom is exactly `GeomLine` or `GeomPoint` (not `geom_path()`,
-#'   `geom_step()`, `geom_jitter()` or another package's geom), with the
-#'   identity stat and identity position;
-#' * x and y are continuous and the coord is linear (`coord_cartesian()`,
-#'   `coord_flip()`, `coord_fixed()`);
+#' * its geom is exactly `GeomLine`, `GeomStep`, `GeomPath`, `GeomRibbon`,
+#'   `GeomArea` or `GeomPoint` (not `geom_jitter()`, `geom_density()` or
+#'   another package's geom);
+#' * its stat is the geom's default and its position is identity, except
+#'   that `geom_area()` keeps its defaults `stat_align()` and
+#'   `position_stack()` (or uses `position_identity()`);
+#' * the positions are continuous and the coord is linear
+#'   (`coord_cartesian()`, `coord_flip()`, `coord_fixed()`);
 #' * for points, nothing is set (as in `geom_point(size = 2)`) and the only
 #'   mapped aesthetics are x, y, `group` and a discrete `colour` with at
 #'   most 64 levels.
 #'
 #' Whether a switched layer then uses the fast path is decided each time
 #' the plot is built: only if the switch is still on and the layer has
-#' more than `line_rows` (lines) or `point_rows` (points) rows. Otherwise
-#' it is drawn exactly as ggplot2 draws it. Everything else is left alone.
+#' more than `line_rows` (lines, steps, areas, ribbons and paths) or
+#' `point_rows` (points) rows. Otherwise it is drawn exactly as ggplot2 draws
+#' it. A stacked `geom_area()` that cannot be reduced exactly (see
+#' [geom_area_fast()]) is also drawn as ggplot2 draws it, without a message.
+#' Everything else is left alone.
 #'
-#' The two switches change the picture by different amounts. The line
-#' swap keeps every bucket's extremes, so the line looks nearly the same
-#' (see "Not pixel-identical to geom_line()" in [geom_line_fast()]). The
-#' point swap draws counts per pixel instead of points: one raster per
-#' panel with a "count" legend. Turn either off with `lines = FALSE` or
-#' `points = FALSE`.
+#' The switches change the picture by different amounts. The line-family
+#' swaps keep every bucket's extremes (paths: every point within 0.35 px),
+#' so the drawing looks nearly the same (see the "Not pixel-identical"
+#' sections of each layer). The point swap draws counts per pixel instead
+#' of points: one raster per panel with a "count" legend. Turn any family
+#' off with its argument, e.g. `points = FALSE`.
 #'
 #' The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
 #' at 1e5 rows `geom_line()` takes 0.22 s against 0.11 s for
@@ -40,10 +48,9 @@
 #' @section How it works and what is not covered:
 #' `ggfast_enable()` registers a method of ggplot2's `update_ggplot()`
 #' generic, the function `+` calls to add an object to a plot, for ggplot2
-#' layers. The method wraps a plain line or point layer and hands it on to
-#' ggplot2's own method. No function of ggplot2 is replaced.
-#' `ggfast_disable()` removes the method again, and so does unloading
-#' ggfast.
+#' layers. The method wraps a plain layer and hands it on to ggplot2's own
+#' method. No function of ggplot2 is replaced. `ggfast_disable()` removes
+#' the method again, and so does unloading ggfast.
 #'
 #' Not covered: layers that were added to a plot before `ggfast_enable()`
 #' ran, and plots whose layer list is assembled without `+`.
@@ -57,10 +64,17 @@
 #' your `.Rprofile`.
 #'
 #' @param lines,points Switch `geom_line()` and `geom_point()` layers.
-#' @param line_rows,point_rows Use the fast path only for layers with more
-#'   rows than this.
+#' @param steps,areas,paths Switch `geom_step()`, `geom_area()` together
+#'   with `geom_ribbon()`, and `geom_path()` layers. They follow `lines`
+#'   unless given, so `ggfast_enable(lines = FALSE)` leaves the whole line
+#'   family alone.
+#' @param line_rows Use the fast path only for line, step, area, ribbon and
+#'   path layers with more rows than this.
+#' @param point_rows Use the fast path only for point layers with more rows
+#'   than this.
 #' @param quiet If `FALSE` (the default), say what was switched.
-#' @param layer Which switch to report: `"any"`, `"lines"` or `"points"`.
+#' @param layer Which switch to report: `"any"`, `"lines"`, `"points"`,
+#'   `"steps"`, `"areas"` or `"paths"`.
 #' @return `ggfast_enable()` and `ggfast_disable()` return, invisibly, the
 #'   names of the layer functions switched on or off. `ggfast_enabled()`
 #'   returns `TRUE` or `FALSE`.
@@ -94,6 +108,10 @@
 #' ggplot(walk, aes(x, y)) +
 #'   geom_point()
 #'
+#' # Drawn by geom_area_fast()
+#' ggplot(walk, aes(x, abs(y))) +
+#'   geom_area()
+#'
 #' # Not plain (size is set): drawn by geom_point()
 #' ggplot(walk[1:2000, ], aes(x, y)) +
 #'   geom_point(size = 0.5)
@@ -102,7 +120,8 @@
 #' \dontshow{ggplot2::theme_set(.old_theme)}
 #' @export
 ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
-                          point_rows = 1e5, quiet = FALSE) {
+                          point_rows = 1e5, quiet = FALSE, steps = lines,
+                          areas = lines, paths = lines) {
   check_flag <- function(x, arg) {
     if (!is.logical(x) || length(x) != 1L || is.na(x)) {
       cli::cli_abort("{.arg {arg}} must be TRUE or FALSE.")
@@ -114,8 +133,9 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
     }
   }
   check_flag(lines, "lines"); check_flag(points, "points"); check_flag(quiet, "quiet")
+  check_flag(steps, "steps"); check_flag(areas, "areas"); check_flag(paths, "paths")
   check_rows(line_rows, "line_rows"); check_rows(point_rows, "point_rows")
-  if (!lines && !points) {
+  if (!lines && !points && !steps && !areas && !paths) {
     ggfast_disable()
     return(invisible(character()))
   }
@@ -142,12 +162,17 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
   }
   .auto$lines <- lines
   .auto$points <- points
+  .auto$steps <- steps
+  .auto$areas <- areas
+  .auto$paths <- paths
   .auto$line_rows <- as.double(line_rows)
   .auto$point_rows <- as.double(point_rows)
-  on <- c(if (lines) "geom_line", if (points) "geom_point")
+  on <- auto_switched()
   if (!quiet) {
     rows <- function(x) format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
-    what <- c(if (lines) paste0("geom_line() above ", rows(line_rows), " rows"),
+    fam <- setdiff(on, "geom_point")
+    what <- c(if (length(fam)) paste0(paste0(fam, "()", collapse = ", "), " above ",
+                                      rows(line_rows), " rows"),
               if (points) paste0("geom_point() above ", rows(point_rows), " rows"))
     message("ggfast is on for: ", paste(what, collapse = ", "),
             ". Turn it off with ggfast_disable().")
@@ -155,11 +180,18 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
   invisible(on)
 }
 
+# Names of the layer functions the current settings switch.
+auto_switched <- function() {
+  c(if (isTRUE(.auto$lines)) "geom_line", if (isTRUE(.auto$steps)) "geom_step",
+    if (isTRUE(.auto$areas)) c("geom_area", "geom_ribbon"),
+    if (isTRUE(.auto$paths)) "geom_path", if (isTRUE(.auto$points)) "geom_point")
+}
+
 #' @rdname ggfast_enable
 #' @export
 ggfast_disable <- function() {
   if (is.null(.auto$hook)) return(invisible(character()))
-  done <- c(if (isTRUE(.auto$lines)) "geom_line", if (isTRUE(.auto$points)) "geom_point")
+  done <- auto_switched()
   compat_hook_remove(.auto$hook)
   rm(list = ls(.auto, all.names = TRUE), envir = .auto)
   invisible(done)
@@ -167,18 +199,16 @@ ggfast_disable <- function() {
 
 #' @rdname ggfast_enable
 #' @export
-ggfast_enabled <- function(layer = c("any", "lines", "points")) {
+ggfast_enabled <- function(layer = c("any", "lines", "points", "steps", "areas", "paths")) {
   layer <- match.arg(layer)
   if (is.null(.auto$hook)) return(FALSE)
-  switch(layer,
-         any = isTRUE(.auto$lines) || isTRUE(.auto$points),
-         lines = isTRUE(.auto$lines),
-         points = isTRUE(.auto$points))
+  if (layer == "any") return(length(auto_switched()) > 0L)
+  isTRUE(.auto[[layer]])
 }
 
 # State while the switch is on: hook (what compat_hook_remove() needs),
-# next_method (ggplot2's method for adding a layer), lines, points,
-# line_rows, point_rows. Empty while it is off.
+# next_method (ggplot2's method for adding a layer), lines, points, steps,
+# areas, paths, line_rows, point_rows. Empty while it is off.
 .auto <- new.env(parent = emptyenv())
 
 # Leave no method behind that points into an unloaded namespace.
@@ -193,14 +223,25 @@ auto_update_ggplot <- function(object, plot, ...) {
 
 layer_instance_class <- c("LayerInstance", "Layer", "ggproto", "gg")
 
-# "lines", "points" or NULL: what is fixed when the layer is made.
+# The kind of switch ("lines", "steps", "areas", "ribbons", "paths",
+# "points") or NULL: what is fixed when the layer is made.
 auto_kind <- function(l) {
   if (!identical(class(l), layer_instance_class)) return(NULL)
   if (!is.null(l$ggfast_auto)) return(NULL)
-  if (!identical(l$stat, ggplot2::StatIdentity)) return(NULL)
-  if (!identical(class(l$position), class(ggplot2::PositionIdentity))) return(NULL)
-  if (identical(l$geom, ggplot2::GeomLine) && isTRUE(.auto$lines)) return("lines")
-  if (identical(l$geom, ggplot2::GeomPoint) && isTRUE(.auto$points) &&
+  pos_class <- class(l$position)
+  pos_identity <- identical(pos_class, class(ggplot2::PositionIdentity))
+  if (identical(l$geom, ggplot2::GeomArea)) {
+    ok <- isTRUE(.auto$areas) && identical(l$stat, ggplot2::StatAlign) &&
+      (pos_identity || identical(pos_class, class(ggplot2::PositionStack)))
+    return(if (ok) "areas" else NULL)
+  }
+  if (!identical(l$stat, ggplot2::StatIdentity) || !pos_identity) return(NULL)
+  g <- l$geom
+  if (identical(g, ggplot2::GeomLine) && isTRUE(.auto$lines)) return("lines")
+  if (identical(g, ggplot2::GeomStep) && isTRUE(.auto$steps)) return("steps")
+  if (identical(g, ggplot2::GeomPath) && isTRUE(.auto$paths)) return("paths")
+  if (identical(g, ggplot2::GeomRibbon) && isTRUE(.auto$areas)) return("ribbons")
+  if (identical(g, ggplot2::GeomPoint) && isTRUE(.auto$points) &&
       !length(l$aes_params)) return("points")
   NULL
 }
@@ -210,19 +251,29 @@ auto_continuous <- function(v, n) {
   length(v) == n && !is_discrete_vec(v) && is.numeric(unclass(v))
 }
 
+# Which switch and row threshold a kind uses.
+auto_flag <- function(kind) if (kind == "ribbons") "areas" else kind
+
 # What depends on the data and the plot, checked at each build.
 auto_eligible <- function(self, data, plot, kind) {
-  rows <- if (kind == "lines") .auto$line_rows else .auto$point_rows
-  if (!isTRUE(.auto[[kind]]) || is.null(rows)) return(FALSE)
+  rows <- if (kind == "points") .auto$point_rows else .auto$line_rows
+  if (!isTRUE(.auto[[auto_flag(kind)]]) || is.null(rows)) return(FALSE)
   if (!is.data.frame(data) || nrow(data) <= rows) return(FALSE)
   n <- nrow(data)
   m <- self$computed_mapping
-  if (is.null(m$x) || is.null(m$y)) return(FALSE)
+  if (kind == "ribbons") {
+    have <- c(names(m), names(self$aes_params))
+    ok_x <- !is.null(m$x) && any(c("ymin", "ymax") %in% have)
+    ok_y <- !is.null(m$y) && any(c("xmin", "xmax") %in% have)
+    if (!ok_x && !ok_y) return(FALSE)
+  } else if (is.null(m$x) || is.null(m$y)) {
+    return(FALSE)
+  }
   if (kind == "points" && !all(names(m) %in% c("x", "y", "group", "colour"))) return(FALSE)
   ok <- tryCatch({
     if (!compat_coord_is_linear(plot)) stop("non-linear coord")
-    xy <- auto_continuous(eval_mapped(m$x, data), n) &&
-      auto_continuous(eval_mapped(m$y, data), n)
+    pos <- intersect(names(m), c("x", "y", "xmin", "xmax", "ymin", "ymax"))
+    xy <- all(vapply(pos, function(a) auto_continuous(eval_mapped(m[[a]], data), n), TRUE))
     col <- TRUE
     if (xy && kind == "points" && !is.null(m$colour)) {
       cv <- eval_mapped(m$colour, data)
@@ -245,6 +296,7 @@ auto_failed <- function(e) {
 # setup_layer() decides at each build whether to reduce the data.
 auto_wrap <- function(layer, kind) {
   force(layer)
+  if (kind %in% c("steps", "areas", "ribbons", "paths")) return(auto_wrap_family(layer, kind))
   if (kind == "lines") {
     return(compat_extend_layer(layer, NULL,
       ggfast_auto = "lines", ggfast_swapped = FALSE,
@@ -279,6 +331,36 @@ auto_wrap <- function(layer, kind) {
         self$computed_mapping <- mapping
         return(data)
       }
+      self$ggfast_swapped <- TRUE
+      out
+    })
+}
+
+# Steps, areas, ribbons and paths: the stock layer with a setup_layer()
+# that reduces when eligible (area stacks that cannot be reduced exactly
+# stay stock, silently).
+auto_wrap_family <- function(layer, kind) {
+  force(layer)
+  reduce <- switch(kind,
+    steps = function(self, data, plot) line_fast_reduce(self, data, plot, "geom_step_fast"),
+    areas = function(self, data, plot) area_fast_reduce(self, data, plot, quiet = TRUE),
+    ribbons = ribbon_fast_reduce,
+    paths = path_fast_reduce)
+  compat_extend_layer(layer, NULL,
+    ggfast_auto = kind, ggfast_swapped = FALSE,
+    n_bins = NULL, multiplier = 4, last_reduction = NULL,
+    ggfast_position = layer$position,
+    setup_layer = function(self, data, plot) {
+      data <- compat_parent_setup_layer_plain(layer, self, data, plot)
+      self$ggfast_swapped <- FALSE
+      self$last_reduction <- NULL
+      self$position <- self$ggfast_position
+      if (!auto_eligible(self, data, plot, kind)) return(data)
+      out <- tryCatch(reduce(self, data, plot), error = function(e) {
+        self$position <- self$ggfast_position
+        auto_failed(e)
+      })
+      if (is.null(out)) return(data)
       self$ggfast_swapped <- TRUE
       out
     })
