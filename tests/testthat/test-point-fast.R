@@ -130,15 +130,14 @@ test_that("mapped shape falls back to geom_point(); NA rows ignored; empty data 
   dev.off()
 })
 
-test_that("bins = 'panel' gives ~one bin per device pixel (single panel and facets)", {
+test_that("bins = 'panel' gives one bin per device pixel (single panel and facets)", {
   d <- pf_data(1e5)
   for (fc in list(NULL, facet_wrap(~f))) {
     p <- ggplot(d, aes(x, y)) + geom_point_fast() + fc
     f <- tempfile(fileext = ".png"); ragg::agg_png(f, 1200, 800, res = 72)
     print(p); dev.off()
     g <- last_draw_geometry(p@layers[[1]])
-    r <- c(g$ratio_w, g$ratio_h)
-    expect_true(all(abs(r - 1) < 0.01), info = paste(format(r), collapse = " "))
+    expect_true(all(c(g$ratio_w, g$ratio_h) == 1))
   }
   # panel mode bins over the panel's expanded range: every point is counted
   b <- ggplot_build(ggplot(d, aes(x, y)) + geom_point_fast())
@@ -269,7 +268,7 @@ test_that("panel mode: unequal panels each binned at their own pixel size", {
   g <- last_draw_geometry(p@layers[[1]])
   expect_identical(nrow(g), 2L)
   expect_gt(g$cells_w[1], 5 * g$cells_w[2])          # very different widths
-  expect_true(all(abs(c(g$ratio_w, g$ratio_h) - 1) < 0.01))
+  expect_true(all(c(g$ratio_w, g$ratio_h) == 1))
 })
 
 test_that("panel mode accounts for other layers (small as-is, big sampled)", {
@@ -283,22 +282,34 @@ test_that("panel mode accounts for other layers (small as-is, big sampled)", {
     f <- tempfile(fileext = ".png"); ragg::agg_png(f, 1200, 800, res = 72)
     print(p); dev.off()
     g <- last_draw_geometry(p@layers[[1]])
-    expect_true(all(abs(c(g$ratio_w, g$ratio_h) - 1) < 0.01))
+    expect_true(all(c(g$ratio_w, g$ratio_h) == 1))
+    expect_false(any(g$rebinned))
   }
 })
 
 test_that("panel mode measures on a device of the same kind and leaves devices as they were", {
   # ragg device -> in-memory ragg proxy (same font lookup as the real device);
-  # anything else -> pdf(NULL). Each call opens exactly one device.
+  # cairo devices -> the same cairo device writing to nullfile(); anything
+  # else -> pdf(NULL). Each call opens exactly one device and writes no file.
+  withr::local_dir(withr::local_tempdir())
   n0 <- length(dev.list())
   expect_identical(open_proxy_device("agg_png", c(300, 200), 72, c(300, 200) / 72), "agg_capture")
   expect_true(startsWith(names(dev.cur()), "agg_capture"))
   expect_equal(dev.size("px"), c(300, 200))
   dev.off()
-  expect_identical(open_proxy_device("png", c(300, 200), 72, c(300, 200) / 72), "pdf")
+  cairo <- isTRUE(capabilities("cairo")) && .Platform$OS.type != "windows"
+  for (kind in c("png", "svg", "cairo_pdf")) {
+    want <- if (cairo) kind else "pdf"
+    expect_identical(open_proxy_device(kind, c(300, 200), 96, c(300, 200) / 96), want)
+    expect_identical(names(dev.cur()), want)
+    expect_equal(dev.size("in"), c(300, 200) / 96, tolerance = 1e-6)
+    dev.off()
+  }
+  expect_identical(open_proxy_device("windows", c(300, 200), 72, c(300, 200) / 72), "pdf")
   expect_identical(names(dev.cur()), "pdf")
   dev.off()
   expect_length(dev.list(), n0)
+  expect_length(list.files(all.files = TRUE, no.. = TRUE), 0L)
 
   # drawing with another device open: same device list, same current device
   d <- pf_data(2e4)
@@ -312,7 +323,7 @@ test_that("panel mode measures on a device of the same kind and leaves devices a
   expect_identical(dev.list(), before)
   expect_identical(dev.cur(), cur)
   dev.off(); dev.off(other)
-  expect_true(all(abs(last_draw_geometry(p@layers[[1]])$ratio_w - 1) < 0.01))
+  expect_true(all(last_draw_geometry(p@layers[[1]])$ratio_w == 1))
 })
 
 test_that("panel mode resolves function-valued layer data; a failing function is skipped", {
@@ -328,7 +339,7 @@ test_that("panel mode resolves function-valued layer data; a failing function is
     f <- tempfile(fileext = ".png"); ragg::agg_png(f, 1200, 800, res = 72)
     print(p); dev.off()
     g <- last_draw_geometry(p@layers[[1]])
-    expect_true(all(abs(c(g$ratio_w, g$ratio_h) - 1) < 0.01))
+    expect_true(all(c(g$ratio_w, g$ratio_h) == 1))
   }
   # a data function that errors when the proxy calls it: that layer is left
   # out of the measurement and the plot still renders. ggplot_build() calls

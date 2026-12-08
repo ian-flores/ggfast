@@ -11,7 +11,10 @@ last_draw_geometry(layer)
 }
 \value{
 A data frame with one row per drawn panel (columns panel,
-raster_px_w, raster_px_h, cells_w, cells_h, ratio_w, ratio_h), or NULL.
+raster_px_w, raster_px_h, cells_w, cells_h, rebinned, ratio_w,
+ratio_h), or NULL. \code{rebinned} is \code{TRUE} when a count image was binned
+again at draw time because the panel's pixels differed from those
+measured when the plot was built.
 }
 \description{
 For diagnostics: per panel, the device pixels the raster covered versus

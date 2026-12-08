@@ -67,21 +67,30 @@ lists which parameters it can accept.
 \link[ggplot2:draw_key]{key glyphs}, to change the display of the layer in the legend.
 }}
 
-\item{bins}{Grid size per panel. \code{"panel"} (default) measures the real
-panel size by laying out a tiny proxy of the plot off-screen (same
-theme, scales, coord, facets and legend; other layers included, big
-ones row-sampled) and bins over each panel's full range at one bin per
-device pixel (measured within 0.3 percent of the pixel size; costs ~50 ms
-per render plus ~35 ms per extra facet panel). When drawing to a ragg
-device the proxy uses an in-memory ragg device, so text is measured with
-the same fonts; on other devices it uses \code{pdf(NULL)} and its Helvetica
-metrics, which can put the panel a few pixels off (up to ~2 percent of
-its width with long legend labels) when the device's sans font is wider
-or narrower, e.g. DejaVu Sans on Linux. \code{"estimate"} uses about 90 percent of the device size
-divided by the facet layout (no fixed cost; measured 1-10 percent more bins
-than pixels with legends or facets, so some bin columns are dropped when
-the raster is resampled). Or an explicit \code{c(w, h)}. Without an open
-device \code{"panel"} behaves like \code{"estimate"}.}
+\item{bins}{Grid size per panel. \code{"panel"} (default): the cells are the
+device pixels each panel touches (partly covered edge pixels included),
+so the image is drawn without scaling. The layer finds them at build
+time by laying out a tiny proxy of the plot off-screen on a device of
+the same kind and size (ragg: in-memory ragg; png, svg, cairo_pdf on
+cairo: the same cairo device writing to no file; Quartz: an off-screen
+Quartz device; otherwise \code{pdf(NULL)}), with the same theme, scales,
+coord, facets and legend (other layers included, big ones
+row-sampled). The count legend's labels depend on the counts, so it
+measures again when they change (at most three proxy layouts, ~50 ms
+each plus ~35 ms per extra facet panel). When the panel is drawn, its
+pixels are read again; if they differ from the measured ones (the plot
+drawn at another size, or text laid out differently than on the proxy)
+the panel's rows are binned again for the drawn pixels. The legend
+stays the one trained at build time: cells with more points than its
+maximum get the maximum's colour. With \code{coord_flip()} or a non-linear
+coord the image is binned on a grid of about the panel's size and
+scaled to the panel (with \code{coord_flip()} measured 7.6 percent off in
+width). \code{"estimate"} uses about 90 percent of the device size divided
+by the facet layout (no fixed cost; measured 1-10 percent more bins
+than pixels with legends or facets, so some bin columns are dropped
+when the raster is resampled). Or an explicit \code{c(w, h)}. Without an
+open device \code{"panel"} bins like \code{"estimate"} at build time and bins
+again for the device pixels when drawn.}
 
 \item{blend}{Colour mode only: how level colours are averaged per cell.
 \code{"linear"} (default) decodes sRGB to linear light, takes the
@@ -149,8 +158,17 @@ column's minimum and maximum (axis ranges are then right for monotone
 mappings; legend levels missing from the sample are not seen). Layers
 with function-valued \code{data} have the function applied to the plot data
 first (as ggplot2 does, so it runs once more per render); if it errors,
-that layer is left out of the measurement. If a skipped or sampled layer changes the panel size, the grid
-is off by that many pixels.
+that layer is left out of the measurement. If a skipped or sampled
+layer changes the panel size, the panel is binned again when drawn.
+\item Panel mode keeps the positions of the layer's two most recent builds
+for binning again at draw time; an older build that needs it is drawn
+at its measured grid, scaled to the panel.
+\item Sometimes no panel size is consistent with its own legend: counts at
+one size give legend labels that make the panel the other size, and
+back. The layer then uses the size whose counts lie within the range
+of the legend it was measured with and trains the legend on that whole
+range, so the legend can reach one or two counts above the largest
+count drawn.
 \item Windows: \code{coord_cartesian()} limits, else scale limits, else the panel's
 own data range (correct for fixed and free facet scales). Transformed
 position scales are binned in transformed space.

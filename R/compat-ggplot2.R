@@ -69,7 +69,10 @@
 #     $na.value its colour for missing values (fields and methods listed in
 #     the Scale-class docs; only the identity of the list is undocumented).
 #     Checked once per session by compat_draw_ok(); if it fails, those
-#     layers draw with geom_point() (one message).
+#     layers draw with geom_point() (one message). geom_point_fast()'s count
+#     images (bins = "panel") look up the fill or alpha scale in the same
+#     list to colour counts binned again at draw time; if C12 fails they are
+#     not binned again (the image is scaled to the panel instead).
 #  geom_area_fast() also relies on stat_align() leaving a panel with one
 #  group unchanged and aligning several groups at the union of their x
 #  values (documented behaviour); the band-boundary tests in
@@ -129,6 +132,25 @@ compat_parent_setup_layer <- function(base, self, data, plot) {
 
 compat_get_scale <- function(plot, aes) {
   compat_guard("plot@scales$get_scales()", plot@scales$get_scales(aes))
+}
+
+# Breaks and labels a continuous scale's legend shows when trained on
+# `range` (counts, untransformed), computed on a clone ($clone(), $train(),
+# $get_limits(), $get_breaks(), $get_labels() and $get_transformation(),
+# listed in the Scale-class docs). Labels are formatted from all breaks and
+# breaks outside the limits dropped, as ggplot2's guides do. NULL if that
+# fails.
+compat_scale_guide_text <- function(sc, range) {
+  tryCatch({
+    s <- sc$clone()
+    tr <- s$get_transformation()
+    s$train(if (is.null(tr)) range else tr$transform(range))
+    b <- s$get_breaks()
+    lab <- s$get_labels(b)
+    lim <- s$get_limits()
+    keep <- is.finite(b) & b >= min(lim) & b <= max(lim)
+    list(b[keep], lab[keep])
+  }, error = function(e) NULL)
 }
 
 # Resolve a layer's data the way ggplot_build() does (Layer$layer_data,
