@@ -1,4 +1,4 @@
-# Use ggfast for every big line, area and scatter plot, without changing any code
+# Use ggfast for every big line, area, scatter and binned plot, without changing any code
 
 `ggfast_enable()` makes plain
 [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
@@ -15,7 +15,17 @@ layers draw through
 [`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md),
 [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)
 and
-[`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
+[`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md),
+and plain
+[`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
+and
+[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
+layers bin through
+[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
+[`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md)
+and
+[`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md),
 when their data is big, for the rest of the session. Your own code and
 every package that builds plots with ggplot2 get the fast layers without
 being edited. `ggfast_disable()` turns it off.
@@ -31,12 +41,16 @@ ggfast_enable(
   quiet = FALSE,
   steps = lines,
   areas = lines,
-  paths = lines
+  paths = lines,
+  bins = TRUE,
+  bin_rows = 1e+05
 )
 
 ggfast_disable()
 
-ggfast_enabled(layer = c("any", "lines", "points", "steps", "areas", "paths"))
+ggfast_enabled(
+  layer = c("any", "lines", "points", "steps", "areas", "paths", "bins")
+)
 ```
 
 ## Arguments
@@ -74,10 +88,23 @@ ggfast_enabled(layer = c("any", "lines", "points", "steps", "areas", "paths"))
   layers. They follow `lines` unless given, so
   `ggfast_enable(lines = FALSE)` leaves the whole line family alone.
 
+- bins:
+
+  Switch
+  [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+  [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
+  and
+  [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
+  layers.
+
+- bin_rows:
+
+  Use the fast path only for binned layers with more rows than this.
+
 - layer:
 
   Which switch to report: `"any"`, `"lines"`, `"points"`, `"steps"`,
-  `"areas"` or `"paths"`.
+  `"areas"`, `"paths"` or `"bins"`.
 
 ## Value
 
@@ -113,13 +140,29 @@ is on, and only if it is plain:
 
 - for points, nothing is set (as in `geom_point(size = 2)`) and the only
   mapped aesthetics are x, y, `group` and a discrete `colour` with at
-  most 64 levels.
+  most 64 levels;
+
+- for binned layers, the geom and stat are those of
+  [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+  [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
+  or
+  [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html),
+  or of
+  [`stat_bin()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+  [`stat_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
+  or
+  [`stat_bin_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
+  with their default geoms (any position, coord and arguments; not
+  [`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html));
+  [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
+  is switched only if the hexbin package is installed, so that a plot
+  that fails without it still fails.
 
 Whether a switched layer then uses the fast path is decided each time
 the plot is built: only if the switch is still on and the layer has more
-than `line_rows` (lines, steps, areas, ribbons and paths) or
-`point_rows` (points) rows. Otherwise it is drawn exactly as ggplot2
-draws it. A stacked
+than `line_rows` (lines, steps, areas, ribbons and paths), `point_rows`
+(points) or `bin_rows` (binned layers) rows. Otherwise it is drawn
+exactly as ggplot2 draws it. A stacked
 [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
 that cannot be reduced exactly (see
 [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md))
@@ -130,8 +173,10 @@ The switches change the picture by different amounts. The line-family
 swaps keep every bucket's extremes (paths: every point within 0.35 px),
 so the drawing looks nearly the same (see the "Not pixel-identical"
 sections of each layer). The point swap draws counts per pixel instead
-of points: one raster per panel with a "count" legend. Turn any family
-off with its argument, e.g. `points = FALSE`.
+of points: one raster per panel with a "count" legend. The binned swaps
+draw the same bars, tiles and hexagons as ggplot2 (see the "Same output"
+sections of each layer). Turn any family off with its argument, e.g.
+`points = FALSE`.
 
 The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
 at 1e5 rows
@@ -174,8 +219,8 @@ n <- 5e4
 walk <- data.frame(x = seq_len(n), y = cumsum(rnorm(n)))
 
 # Lower thresholds than the defaults, to keep the example small
-ggfast_enable(line_rows = 1e4, point_rows = 1e4)
-#> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 10,000 rows, geom_point() above 10,000 rows. Turn it off with ggfast_disable().
+ggfast_enable(line_rows = 1e4, point_rows = 1e4, bin_rows = 1e4)
+#> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 10,000 rows, geom_point() above 10,000 rows, geom_histogram(), geom_bin_2d(), geom_hex() above 10,000 rows. Turn it off with ggfast_disable().
 ggfast_enabled()
 #> [1] TRUE
 
@@ -192,6 +237,11 @@ ggplot(walk, aes(x, y)) +
 # Drawn by geom_area_fast()
 ggplot(walk, aes(x, abs(y))) +
   geom_area()
+
+
+# Binned by geom_histogram_fast(): the same bars
+ggplot(walk, aes(y)) +
+  geom_histogram(bins = 40)
 
 
 # Not plain (size is set): drawn by geom_point()

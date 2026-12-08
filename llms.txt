@@ -21,6 +21,9 @@ the one it replaces:
 | [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html) | [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md) | one area like a ribbon; stacks whose groups share their x values |
 | [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html) | [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md) | rows in data order; the drawn path stays within 0.35 px of the full one |
 | [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html) | [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md) | a count per pixel |
+| [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html) | [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md) | the same bars: bins as ggplot2 computes them, counted in Rust |
+| [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html) | [`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md) | the same tiles, counted in Rust |
+| [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html) | [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md) | the same hexagons as with hexbin, counted in Rust (hexbin not needed) |
 
 A line with at most 16 rows per pixel of device width is drawn as it is.
 
@@ -126,6 +129,19 @@ each pixel gets the mix of its groups’ colours, with a colour legend and
 a `count` legend. Because each point becomes a count, `size`, `shape`,
 `alpha` and continuous `colour` mappings are not supported.
 
+**Histograms, 2D bins and hexagons.**
+[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
+[`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md)
+and
+[`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
+change nothing in the picture: they give the same layer data as
+[`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
+and
+[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html),
+and count faster (9 to 14 times faster than ggplot2 at 10 million rows).
+Sums of non-integer weights can differ in the last digits.
+
 The layers rely on ggplot2 4.0 internals. If a future ggplot2 changes
 them, the layers fall back to slower paths that still draw the right
 plot, with one warning.
@@ -153,16 +169,19 @@ Switch plain
 [`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
 [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
 [`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
-[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
+[`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
 and
-[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
 layers to the fast layers, without editing code.
 
 - [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
   [`ggfast_disable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
   [`ggfast_enabled()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-  : Use ggfast for every big line, area and scatter plot, without
-  changing any code
+  : Use ggfast for every big line, area, scatter and binned plot,
+  without changing any code
 
 ## Fast layers
 
@@ -182,6 +201,19 @@ sees it.
   : Path layer that reduces the data before ggplot2 sees it
 - [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
   : Scatter layer binned to a count raster before ggplot2 sees the data
+
+## Fast binned layers
+
+Use these in place of the ggplot2 layer of the same name without
+`_fast`. They give the same layer data; the counting runs in Rust and
+ggplot2 processes a few rows per group instead of every row.
+
+- [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md)
+  : Histogram layer that bins in Rust
+- [`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md)
+  : Heatmap of 2D bin counts that bins in Rust
+- [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
+  : Hexagon heatmap that bins in Rust, without the hexbin package
 
 ## Lower-level stats and geoms
 

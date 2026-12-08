@@ -2,6 +2,41 @@
 
 ## ggfast 0.1.0
 
+- Three binned layers that give the same layer data as their ggplot2
+  counterparts and count in Rust:
+  [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
+  [`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md)
+  and
+  [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
+  (which does not need the hexbin package). They compute the bins with
+  the same arithmetic as ggplot2 4.0 (and hexbin 1.28 for hexagons),
+  checked against ggplot2’s own breaks at every build, and pass ggplot2
+  a few stand-in rows per group and panel instead of every row. Bins
+  arguments, weights, groups, positions, facets with free scales,
+  transformed scales, Date and date-time positions and ggplot2’s
+  warnings all match; sums of non-integer weights can differ in the last
+  digits. With scale limits, function-valued arguments and a few other
+  cases the data is not reduced (still exact, counted in Rust); groups
+  with infinite or (2D, hexagons) missing weights are binned by
+  ggplot2’s code with a message. At 10 million rows they drew 9 to 14
+  times faster than ggplot2.
+- [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  also switches plain
+  [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+  [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
+  and
+  [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
+  layers (and
+  [`stat_bin()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+  [`stat_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
+  and
+  [`stat_bin_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
+  with their default geoms;
+  [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
+  only when hexbin is installed), with new arguments `bins` and
+  `bin_rows` (default 100,000 rows);
+  [`ggfast_enabled()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  accepts `"bins"`.
 - First version. Two ggplot2 layers that reduce big data in Rust before
   ggplot2’s own per-row work:
   [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)

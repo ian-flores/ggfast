@@ -82,6 +82,34 @@ gains little: at a million rows its steps are about a pixel long, so 85
 percent of the rows are needed to stay within 0.35 px of the full path.
 At 10 million rows the steps are shorter and 45 percent are kept.
 
+## Histograms, 2D bins and hexagons
+
+The binned layers against their ggplot2 counterparts, on the scatter
+data (a normal x, and a y skewed by x): `geom_histogram(bins = 100)`
+with one group and with three stacked groups (`fill`),
+`geom_bin_2d(bins = 100)` and `geom_hex(bins = 60)`. The fast layers
+give the same layer data as the ggplot2 layers (checked with
+[`identical()`](https://rdrr.io/r/base/identical.html) before each
+timing), so the picture is the same. “Rows to ggplot2” is how many rows
+the fast layer passed on to ggplot2’s pipeline; every row is counted.
+
+| layer | rows | ggplot2 | ggfast | times faster | rows to ggplot2 |
+|:---|:---|---:|---:|---:|---:|
+| histogram | 1 million | 0.29 s | 0.09 s | 3.2x | 3 |
+| histogram | 10 million | 1.83 s | 0.16 s | 11x | 3 |
+| histogram, 3 stacked groups | 1 million | 0.33 s | 0.13 s | 2.5x | 9 |
+| histogram, 3 stacked groups | 10 million | 1.94 s | 0.22 s | 9.0x | 9 |
+| 2D bins | 1 million | 0.43 s | 0.12 s | 3.6x | 5 |
+| 2D bins | 10 million | 2.88 s | 0.21 s | 14x | 5 |
+| hexagons | 1 million | 0.38 s | 0.13 s | 3.0x | 5 |
+| hexagons | 10 million | 2.34 s | 0.20 s | 11x | 5 |
+
+The gain grows with the data because the fast layers’ time is mostly
+ggplot2 building and drawing a plot of 100 bars or a few thousand tiles,
+which does not depend on the number of rows. ggplot2’s own time is
+mostly per-row work before its stat runs (evaluating, transforming and
+splitting the data), not the counting.
+
 ## Where the time goes
 
 At 10 million rows the reduction itself is a small part of the total.
@@ -171,12 +199,14 @@ than it saves, and about twice as fast at 10 million.
 ## Conditions
 
 Measured on 7 December 2026 on an Apple M1 Pro laptop (10 cores, 16 GB)
-with R 4.5.2, ggplot2 4.0.5, ragg 1.5.0, scattermore 1.2 and data.table
-1.18.6, drawing to a 1600 x 1000 PNG at 72 dpi. Other software was
-running on the laptop during every run, so absolute times vary from run
-to run: in a few cells the slowest of three renders took a third longer
-than the fastest, or more. The gaps between layers are much larger than
-that, and they are what to read from these tables.
+with R 4.5.2, ggplot2 4.0.5, ragg 1.5.0, scattermore 1.2, hexbin 1.28.6
+and data.table 1.18.6, drawing to a 1600 x 1000 PNG at 72 dpi. The
+binned layers were timed with a load average of about 4 to 5 (recorded
+in their results file). Other software was running on the laptop during
+every run, so absolute times vary from run to run: in a few cells the
+slowest of three renders took a third longer than the fastest, or more.
+The gaps between layers are much larger than that, and they are what to
+read from these tables.
 
 The scripts and raw results are in
 [`bench/`](https://github.com/ian-flores/ggfast/tree/main/bench). To run
@@ -186,4 +216,6 @@ them yourself, from the package source after installing it:
 Rscript bench/bench.R --sizes=1e5,1e6,1e7 --big= --split=1e6,1e7 \
   --kernels=1e6,1e7
 sh bench/run_1e8.sh 1e8   # needs about 4 GB of free memory
+Rscript bench/line_family.R --sizes=1e6,1e7
+Rscript bench/bins.R --sizes=1e6,1e7
 ```

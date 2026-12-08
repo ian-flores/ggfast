@@ -298,6 +298,108 @@ percent of the rows are needed to stay within 0.35 px of the full path.
 At 10 million rows the steps are shorter and 45 percent are kept.</p>
 </div>
 <div class="section level2">
+<h2 id="histograms-2d-bins-and-hexagons">Histograms, 2D bins and hexagons<a class="anchor" aria-label="anchor" href="#histograms-2d-bins-and-hexagons"></a>
+</h2>
+<p>The binned layers against their ggplot2 counterparts, on the scatter
+data (a normal x, and a y skewed by x):
+<code>geom_histogram(bins = 100)</code> with one group and with three
+stacked groups (<code>fill</code>), <code>geom_bin_2d(bins = 100)</code>
+and <code>geom_hex(bins = 60)</code>. The fast layers give the same
+layer data as the ggplot2 layers (checked with <code><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical()</a></code>
+before each timing), so the picture is the same. “Rows to ggplot2” is
+how many rows the fast layer passed on to ggplot2’s pipeline; every row
+is counted.</p>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="33%">
+<col width="13%">
+<col width="9%">
+<col width="8%">
+<col width="15%">
+<col width="19%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">layer</th>
+<th align="left">rows</th>
+<th align="right">ggplot2</th>
+<th align="right">ggfast</th>
+<th align="right">times faster</th>
+<th align="right">rows to ggplot2</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">histogram</td>
+<td align="left">1 million</td>
+<td align="right">0.29 s</td>
+<td align="right">0.09 s</td>
+<td align="right">3.2x</td>
+<td align="right">3</td>
+</tr>
+<tr class="even">
+<td align="left">histogram</td>
+<td align="left">10 million</td>
+<td align="right">1.83 s</td>
+<td align="right">0.16 s</td>
+<td align="right">11x</td>
+<td align="right">3</td>
+</tr>
+<tr class="odd">
+<td align="left">histogram, 3 stacked groups</td>
+<td align="left">1 million</td>
+<td align="right">0.33 s</td>
+<td align="right">0.13 s</td>
+<td align="right">2.5x</td>
+<td align="right">9</td>
+</tr>
+<tr class="even">
+<td align="left">histogram, 3 stacked groups</td>
+<td align="left">10 million</td>
+<td align="right">1.94 s</td>
+<td align="right">0.22 s</td>
+<td align="right">9.0x</td>
+<td align="right">9</td>
+</tr>
+<tr class="odd">
+<td align="left">2D bins</td>
+<td align="left">1 million</td>
+<td align="right">0.43 s</td>
+<td align="right">0.12 s</td>
+<td align="right">3.6x</td>
+<td align="right">5</td>
+</tr>
+<tr class="even">
+<td align="left">2D bins</td>
+<td align="left">10 million</td>
+<td align="right">2.88 s</td>
+<td align="right">0.21 s</td>
+<td align="right">14x</td>
+<td align="right">5</td>
+</tr>
+<tr class="odd">
+<td align="left">hexagons</td>
+<td align="left">1 million</td>
+<td align="right">0.38 s</td>
+<td align="right">0.13 s</td>
+<td align="right">3.0x</td>
+<td align="right">5</td>
+</tr>
+<tr class="even">
+<td align="left">hexagons</td>
+<td align="left">10 million</td>
+<td align="right">2.34 s</td>
+<td align="right">0.20 s</td>
+<td align="right">11x</td>
+<td align="right">5</td>
+</tr>
+</tbody>
+</table>
+<p>The gain grows with the data because the fast layers’ time is mostly
+ggplot2 building and drawing a plot of 100 bars or a few thousand tiles,
+which does not depend on the number of rows. ggplot2’s own time is
+mostly per-row work before its stat runs (evaluating, transforming and
+splitting the data), not the counting.</p>
+</div>
+<div class="section level2">
 <h2 id="where-the-time-goes">Where the time goes<a class="anchor" aria-label="anchor" href="#where-the-time-goes"></a>
 </h2>
 <p>At 10 million rows the reduction itself is a small part of the total.
@@ -530,17 +632,21 @@ than it saves, and about twice as fast at 10 million.</p>
 <h2 id="conditions">Conditions<a class="anchor" aria-label="anchor" href="#conditions"></a>
 </h2>
 <p>Measured on 7 December 2026 on an Apple M1 Pro laptop (10 cores, 16
-GB) with R 4.5.2, ggplot2 4.0.5, ragg 1.5.0, scattermore 1.2 and
-data.table 1.18.6, drawing to a 1600 x 1000 PNG at 72 dpi. Other
-software was running on the laptop during every run, so absolute times
-vary from run to run: in a few cells the slowest of three renders took a
-third longer than the fastest, or more. The gaps between layers are much
-larger than that, and they are what to read from these tables.</p>
+GB) with R 4.5.2, ggplot2 4.0.5, ragg 1.5.0, scattermore 1.2, hexbin
+1.28.6 and data.table 1.18.6, drawing to a 1600 x 1000 PNG at 72 dpi.
+The binned layers were timed with a load average of about 4 to 5
+(recorded in their results file). Other software was running on the
+laptop during every run, so absolute times vary from run to run: in a
+few cells the slowest of three renders took a third longer than the
+fastest, or more. The gaps between layers are much larger than that, and
+they are what to read from these tables.</p>
 <p>The scripts and raw results are in <a href="https://github.com/ian-flores/ggfast/tree/main/bench" class="external-link"><code>bench/</code></a>.
 To run them yourself, from the package source after installing it:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="ex">Rscript</span> bench/bench.R <span class="at">--sizes</span><span class="op">=</span>1e5,1e6,1e7 <span class="at">--big</span><span class="op">=</span> <span class="at">--split</span><span class="op">=</span>1e6,1e7 <span class="dt">\</span></span>
 <span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>  <span class="at">--kernels</span><span class="op">=</span>1e6,1e7</span>
-<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="fu">sh</span> bench/run_1e8.sh 1e8   <span class="co"># needs about 4 GB of free memory</span></span></code></pre></div>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="fu">sh</span> bench/run_1e8.sh 1e8   <span class="co"># needs about 4 GB of free memory</span></span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="ex">Rscript</span> bench/line_family.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
+<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a><span class="ex">Rscript</span> bench/bins.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span></code></pre></div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

@@ -21,6 +21,7 @@ guides, themes and facets behave as usual.
 | stacked area | every row | the same x positions for every group, from the extremes of every band boundary |
 | path | every row | a row whenever the path has moved a quarter pixel |
 | scatter | every row | a count per pixel, drawn as one image per panel |
+| histogram, 2D bins, hexagons | every row | a few rows per group and panel; every row is counted in Rust |
 
 ## Lines: M4
 
@@ -213,6 +214,80 @@ scaled slightly to fit.
 the device size divided by the facet layout. `bins = c(w, h)` sets the
 grid yourself.
 
+## Histograms, 2D bins and hexagons
+
+The binned layers do not reduce what is drawn:
+[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
+[`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md)
+and
+[`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
+give the same layer data as
+[`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
+and
+[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html).
+What they save is ggplot2’s per-row work before its stat runs:
+evaluating the aesthetics, transforming and mapping every value, and
+splitting the data by group, which at 10 million rows takes most of the
+2 to 3 seconds such a plot needs. ggplot2’s own counting
+([`cut()`](https://rdrr.io/r/base/cut.html) and
+[`tapply()`](https://rdrr.io/r/base/tapply.html)) is a smaller part.
+
+Each layer works in two steps.
+
+**Before ggplot2 sees the data**, the layer evaluates the binned
+positions (x for a histogram, x and y otherwise), applies the scale’s
+transformation (for example log10) and splits the rows into cells: one
+per combination of group, discrete aesthetics and facet panel. The
+positions of all rows are kept on the side. ggplot2 gets a few stand-in
+rows per cell: the rows with the cell’s lowest and highest positions, so
+every scale is trained on exactly the same range and the same levels;
+every row with a missing or infinite position, so ggplot2 removes and
+reports the same rows; and, with weights, the first row whose weight
+differs from the cell’s first, so ggplot2 warns about a dropped weight
+exactly when it would. Each stand-in row carries its cell number in a
+hidden column.
+
+**When the stat runs**, the scales are trained, so the bins are known.
+The stat is ggplot2’s own
+([`stat_bin()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`stat_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
+or
+[`stat_bin_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html))
+with its compute step replaced: it computes the breaks with the same
+arithmetic as ggplot2 (including the small fuzz ggplot2 adds to every
+break, so that values on a break fall in the same bin), counts the
+stored positions of the group’s cells in Rust, in parallel, and builds
+the same columns from the counts with the same R expressions as ggplot2
+(`count`, `density`, `ncount`, `ndensity`, `width`, …). From there on it
+is ordinary ggplot2: positions such as stacking and dodging, scales,
+legends and the stock geoms.
+
+Several checks keep this exact. At every build, the stat asks ggplot2’s
+own
+[`stat_bin()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html)
+for the bins of the two ends of the scale range and compares every bin
+centre and width with its own; if one differs, ggplot2’s code bins that
+group, with a message. It also checks that every stand-in row reaches it
+with the value the reduction computed for it, and stops with an error if
+not. Once per session, the layer data of a few small plots is compared
+with ggplot2’s; if they differ, the fast layers are the ggplot2 layers.
+
+Hexagons come from the hexbin package in ggplot2.
+[`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
+computes hexbin’s lattice in R and assigns rows to hexagons in Rust with
+the same arithmetic as hexbin’s Fortran code, including its
+single-precision constants. Which of two hexagons gets a point on their
+common edge depends on whether the compiler fuses a multiply and an add;
+the layer does what the compilers usually do on each platform (fused on
+arm64, not on x86).
+
+Cases the reduction does not model, such as scale limits
+([`xlim()`](https://ggplot2.tidyverse.org/reference/lims.html)),
+function-valued `bins`, `binwidth` or `breaks`, or a continuous `fill`,
+are left to ggplot2 up to the stat, which then counts the full data in
+Rust.
+
 ## Threads
 
 The counting kernel and the sort used for unsorted lines run on a pool
@@ -254,3 +329,7 @@ see the
   are drawn in full.
 - **Scatter aesthetics.** Only x, y and a discrete colour with up to 64
   levels are used.
+- **Binned layers and weights.** Sums of non-integer weights are added
+  in a different order than in ggplot2 (which adds in extended precision
+  on x86), so they can differ in the last digits. Counts and integer
+  weights are exact.

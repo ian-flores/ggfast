@@ -7,16 +7,19 @@ Switch plain
 [`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
 [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
 [`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
-[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
+[`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
 and
-[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
 layers to the fast layers, without editing code.
 
 - [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
   [`ggfast_disable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
   [`ggfast_enabled()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-  : Use ggfast for every big line, area and scatter plot, without
-  changing any code
+  : Use ggfast for every big line, area, scatter and binned plot,
+  without changing any code
 
 ## Fast layers
 
@@ -36,6 +39,19 @@ sees it.
   : Path layer that reduces the data before ggplot2 sees it
 - [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
   : Scatter layer binned to a count raster before ggplot2 sees the data
+
+## Fast binned layers
+
+Use these in place of the ggplot2 layer of the same name without
+`_fast`. They give the same layer data; the counting runs in Rust and
+ggplot2 processes a few rows per group instead of every row.
+
+- [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md)
+  : Histogram layer that bins in Rust
+- [`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md)
+  : Heatmap of 2D bin counts that bins in Rust
+- [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
+  : Hexagon heatmap that bins in Rust, without the hexbin package
 
 ## Lower-level stats and geoms
 

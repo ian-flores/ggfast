@@ -6,7 +6,8 @@ geom_line_fast() keeps the first, last, lowest and highest point of each
 line in each of a few buckets per pixel (M4 decimation).
 geom_point_fast() counts the points in each pixel and draws one count
 image per panel, with a count legend and optional blending of discrete
-colours. The reduction runs in 'Rust' code.
+colours. Histogram, 2D bin and hexagon layers give the same output as
+'ggplot2' and count in 'Rust'. The reduction runs in 'Rust' code.
 
 ## See also
 

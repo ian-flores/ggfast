@@ -41,7 +41,7 @@
     <div class="section level2">
       <h2 id="use-it-everywhere">Use it everywhere<a class="anchor" aria-label="anchor" href="#use-it-everywhere"></a></h2>
 
-      <div class="section-desc"><p>Switch plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_step()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_ribbon()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> layers to the fast layers, without editing code.</p></div>
+      <div class="section-desc"><p>Switch plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_step()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_ribbon()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code> layers to the fast layers, without editing code.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -53,7 +53,7 @@
           <code><a href="ggfast_enable.html">ggfast_enable()</a></code> <code><a href="ggfast_enable.html">ggfast_disable()</a></code> <code><a href="ggfast_enable.html">ggfast_enabled()</a></code>
 
         </dt>
-        <dd>Use ggfast for every big line, area and scatter plot, without changing any code</dd>
+        <dd>Use ggfast for every big line, area, scatter and binned plot, without changing any code</dd>
       </dl></div><div class="section level2">
       <h2 id="fast-layers">Fast layers<a class="anchor" aria-label="anchor" href="#fast-layers"></a></h2>
 
@@ -105,6 +105,36 @@
 
         </dt>
         <dd>Scatter layer binned to a count raster before ggplot2 sees the data</dd>
+      </dl></div><div class="section level2">
+      <h2 id="fast-binned-layers">Fast binned layers<a class="anchor" aria-label="anchor" href="#fast-binned-layers"></a></h2>
+
+      <div class="section-desc"><p>Use these in place of the ggplot2 layer of the same name without <code>_fast</code>. They give the same layer data; the counting runs in Rust and ggplot2 processes a few rows per group instead of every row.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="geom_histogram_fast.html">geom_histogram_fast()</a></code>
+
+        </dt>
+        <dd>Histogram layer that bins in Rust</dd>
+
+        <dt>
+
+          <code><a href="geom_bin_2d_fast.html">geom_bin_2d_fast()</a></code>
+
+        </dt>
+        <dd>Heatmap of 2D bin counts that bins in Rust</dd>
+
+        <dt>
+
+          <code><a href="geom_hex_fast.html">geom_hex_fast()</a></code>
+
+        </dt>
+        <dd>Hexagon heatmap that bins in Rust, without the hexbin package</dd>
       </dl></div><div class="section level2">
       <h2 id="lower-level-stats-and-geoms">Lower-level stats and geoms<a class="anchor" aria-label="anchor" href="#lower-level-stats-and-geoms"></a></h2>
 

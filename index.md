@@ -21,6 +21,9 @@ the one it replaces:
 | [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html) | [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md) | one area like a ribbon; stacks whose groups share their x values |
 | [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html) | [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md) | rows in data order; the drawn path stays within 0.35 px of the full one |
 | [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html) | [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md) | a count per pixel |
+| [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html) | [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md) | the same bars: bins as ggplot2 computes them, counted in Rust |
+| [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html) | [`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md) | the same tiles, counted in Rust |
+| [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html) | [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md) | the same hexagons as with hexbin, counted in Rust (hexbin not needed) |
 
 A line with at most 16 rows per pixel of device width is drawn as it is.
 
@@ -125,6 +128,19 @@ panel, with a `count` legend. Map `colour` to a discrete variable and
 each pixel gets the mix of its groups’ colours, with a colour legend and
 a `count` legend. Because each point becomes a count, `size`, `shape`,
 `alpha` and continuous `colour` mappings are not supported.
+
+**Histograms, 2D bins and hexagons.**
+[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
+[`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md)
+and
+[`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
+change nothing in the picture: they give the same layer data as
+[`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
+and
+[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html),
+and count faster (9 to 14 times faster than ggplot2 at 10 million rows).
+Sums of non-integer weights can differ in the last digits.
 
 The layers rely on ggplot2 4.0 internals. If a future ggplot2 changes
 them, the layers fall back to slower paths that still draw the right

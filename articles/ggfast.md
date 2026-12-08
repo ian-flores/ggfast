@@ -11,8 +11,14 @@ and
 [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md).
 You use them in place of the ggplot2 layer of the same name without
 `_fast`. Before ggplot2 does any work, they cut the data down to what
-the plot can show at the size it is drawn. This vignette shows them on a
-million rows, so that it builds quickly. The benchmarks on the [package
+the plot can show at the size it is drawn. Three more,
+[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
+[`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md)
+and
+[`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md),
+draw exactly what their ggplot2 counterparts draw and only count faster.
+This vignette shows them on a million rows, so that it builds quickly.
+The benchmarks on the [package
 website](https://ian-flores.github.io/ggfast/) go up to 100 million.
 
 ``` r
@@ -294,6 +300,64 @@ ggplot(pts, aes(x, y)) +
 from the device size. It saves a few tens of milliseconds per plot, but
 the grid may not line up with the pixels exactly.
 
+## Histograms, 2D bins and hexagons
+
+[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
+[`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md)
+and
+[`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
+do not change the picture at all: their layer data is the same as that
+of
+[`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
+and
+[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
+with the same arguments. They compute the bins with the same arithmetic
+as ggplot2 and count the rows in Rust, and they hand ggplot2 only a few
+rows per group and panel instead of every row:
+
+``` r
+
+ggplot(pts, aes(x, fill = cluster)) +
+  geom_histogram_fast(binwidth = 0.1, boundary = 0)
+```
+
+![A histogram of the x values of the million points, stacked by cluster
+in three colours.](ggfast_files/figure-html/hist-1.png)
+
+``` r
+
+p <- ggplot(pts, aes(x, fill = cluster)) + geom_histogram(binwidth = 0.1, boundary = 0)
+q <- ggplot(pts, aes(x, fill = cluster)) + geom_histogram_fast(binwidth = 0.1, boundary = 0)
+identical(layer_data(p), layer_data(q))
+#> [1] TRUE
+```
+
+The two-dimensional layers work the same way.
+[`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
+gives the hexagons the hexbin package would compute for
+[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html),
+without needing hexbin:
+
+``` r
+
+ggplot(pts, aes(x, y)) +
+  geom_hex_fast(bins = 60)
+```
+
+![The million points binned into hexagons, coloured by count: three
+dense centres on a light
+background.](ggfast_files/figure-html/hex-1.png)
+
+Weights, groups, positions, facets, transformed scales and date axes
+work as in ggplot2. Two things are worth knowing. Sums of non-integer
+weights are added in a different order than ggplot2 adds them, so they
+can differ in the last digits; counts and integer weights are exact. And
+with function-valued `bins`, `binwidth` or `breaks`, or scale limits
+such as [`xlim()`](https://ggplot2.tidyverse.org/reference/lims.html),
+the layer lets ggplot2 process every row and only counts in Rust, which
+is still exact but gains less. The help pages list these cases.
+
 ## Everywhere at once: `ggfast_enable()`
 
 [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
@@ -302,9 +366,12 @@ switches plain
 [`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
 [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
 [`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
-[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
+[`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
 and
-[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
 layers to the fast layers when they have more than 100,000 rows, for the
 rest of the session. Code that calls them, yours or a package’s, then
 needs no changes:
@@ -312,7 +379,7 @@ needs no changes:
 ``` r
 
 ggfast_enable()
-#> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 100,000 rows, geom_point() above 100,000 rows. Turn it off with ggfast_disable().
+#> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 100,000 rows, geom_point() above 100,000 rows, geom_histogram(), geom_bin_2d(), geom_hex() above 100,000 rows. Turn it off with ggfast_disable().
 ggplot(walk, aes(x, y)) + geom_line()                     # geom_line_fast()
 ```
 
@@ -348,14 +415,28 @@ continuous positions and a linear coord. For points, nothing may be set
 may be x, y, `group` and a discrete `colour`. Everything else is drawn
 by ggplot2 as usual, and so is every layer at or below the threshold,
 and every stacked area that cannot be reduced exactly.
+[`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
+and
+[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
+(and
+[`stat_bin()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
+[`stat_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
+and
+[`stat_bin_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
+with their default geoms) are switched with any arguments, position and
+coord, since the fast versions give the same output;
+[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
+only when hexbin is installed.
 
 The line-family swaps barely change the picture; the point swap draws
-counts instead of points. Switch each family on or off with `lines`,
-`steps`, `areas` (areas and ribbons), `paths` and `points`, e.g.
-`ggfast_enable(points = FALSE)`; `steps`, `areas` and `paths` follow
-`lines` unless given. Set the thresholds with `line_rows` (the whole
-line family) and `point_rows`. To have the switch on in every session,
-add `ggfast::ggfast_enable(quiet = TRUE)` to your `.Rprofile`.
+counts instead of points; the binned swaps do not change it. Switch each
+family on or off with `lines`, `steps`, `areas` (areas and ribbons),
+`paths`, `points` and `bins`, e.g. `ggfast_enable(points = FALSE)`;
+`steps`, `areas` and `paths` follow `lines` unless given. Set the
+thresholds with `line_rows` (the whole line family), `point_rows` and
+`bin_rows`. To have the switch on in every session, add
+`ggfast::ggfast_enable(quiet = TRUE)` to your `.Rprofile`.
 
 [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
 does not replace any ggplot2 function. It registers a method of

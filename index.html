@@ -14,8 +14,8 @@
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><link href="extra.css" rel="stylesheet">
 <meta property="og:title" content="Fast ggplot2 Layers for Large Data">
-<meta name="description" content="Line and scatter plot layers for ggplot2 that reduce large data to what the output device can show before ggplot2 processes it. geom_line_fast() keeps the first, last, lowest and highest point of each line in each of a few buckets per pixel (M4 decimation). geom_point_fast() counts the points in each pixel and draws one count image per panel, with a count legend and optional blending of discrete colours. The reduction runs in Rust code.">
-<meta property="og:description" content="Line and scatter plot layers for ggplot2 that reduce large data to what the output device can show before ggplot2 processes it. geom_line_fast() keeps the first, last, lowest and highest point of each line in each of a few buckets per pixel (M4 decimation). geom_point_fast() counts the points in each pixel and draws one count image per panel, with a count legend and optional blending of discrete colours. The reduction runs in Rust code.">
+<meta name="description" content="Line and scatter plot layers for ggplot2 that reduce large data to what the output device can show before ggplot2 processes it. geom_line_fast() keeps the first, last, lowest and highest point of each line in each of a few buckets per pixel (M4 decimation). geom_point_fast() counts the points in each pixel and draws one count image per panel, with a count legend and optional blending of discrete colours. Histogram, 2D bin and hexagon layers give the same output as ggplot2 and count in Rust. The reduction runs in Rust code.">
+<meta property="og:description" content="Line and scatter plot layers for ggplot2 that reduce large data to what the output device can show before ggplot2 processes it. geom_line_fast() keeps the first, last, lowest and highest point of each line in each of a few buckets per pixel (M4 decimation). geom_point_fast() counts the points in each pixel and draws one count image per panel, with a count legend and optional blending of discrete colours. Histogram, 2D bin and hexagon layers give the same output as ggplot2 and count in Rust. The reduction runs in Rust code.">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -108,6 +108,21 @@
 <td><code><a href="reference/geom_point_fast.html">geom_point_fast()</a></code></td>
 <td>a count per pixel</td>
 </tr>
+<tr>
+<td><code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code></td>
+<td><code><a href="reference/geom_histogram_fast.html">geom_histogram_fast()</a></code></td>
+<td>the same bars: bins as ggplot2 computes them, counted in Rust</td>
+</tr>
+<tr>
+<td><code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code></td>
+<td><code><a href="reference/geom_bin_2d_fast.html">geom_bin_2d_fast()</a></code></td>
+<td>the same tiles, counted in Rust</td>
+</tr>
+<tr>
+<td><code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code></td>
+<td><code><a href="reference/geom_hex_fast.html">geom_hex_fast()</a></code></td>
+<td>the same hexagons as with hexbin, counted in Rust (hexbin not needed)</td>
+</tr>
 </tbody>
 </table>
 <p>A line with at most 16 rows per pixel of device width is drawn as it is.</p>
@@ -183,6 +198,7 @@
 <p><strong>Lines.</strong> <code><a href="reference/geom_line_fast.html">geom_line_fast()</a></code> splits the x axis into a few buckets per pixel and keeps four rows of each line in each bucket: the first, the last, the lowest and the highest (M4 decimation). Every line keeps its exact x and y range. The result is not pixel-identical to <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>: in dense, noisy stretches the reduced line is slightly thinner and lighter. Raise <code>multiplier</code> to keep more rows, or use <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> when the picture must match exactly.</p>
 <p><strong>Steps, ribbons, areas and paths.</strong> <code><a href="reference/geom_step_fast.html">geom_step_fast()</a></code>, <code><a href="reference/geom_ribbon_fast.html">geom_ribbon_fast()</a></code> and <code><a href="reference/geom_area_fast.html">geom_area_fast()</a></code> keep, per bucket, the rows that give every bucket the same vertical span as the full data, so they differ from ggplot2 only in anti-aliased edge pixels (each help page gives the measured difference). A stacked area is reduced only when every group has the same x values; otherwise it is drawn in full, with a message. <code><a href="reference/geom_path_fast.html">geom_path_fast()</a></code> drops rows that stay within a quarter pixel of the last row it kept.</p>
 <p><strong>Scatter plots.</strong> <code><a href="reference/geom_point_fast.html">geom_point_fast()</a></code> counts the points in each pixel and draws the counts as one image per panel, with a <code>count</code> legend. Map <code>colour</code> to a discrete variable and each pixel gets the mix of its groups’ colours, with a colour legend and a <code>count</code> legend. Because each point becomes a count, <code>size</code>, <code>shape</code>, <code>alpha</code> and continuous <code>colour</code> mappings are not supported.</p>
+<p><strong>Histograms, 2D bins and hexagons.</strong> <code><a href="reference/geom_histogram_fast.html">geom_histogram_fast()</a></code>, <code><a href="reference/geom_bin_2d_fast.html">geom_bin_2d_fast()</a></code> and <code><a href="reference/geom_hex_fast.html">geom_hex_fast()</a></code> change nothing in the picture: they give the same layer data as <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code>, and count faster (9 to 14 times faster than ggplot2 at 10 million rows). Sums of non-integer weights can differ in the last digits.</p>
 <p>The layers rely on ggplot2 4.0 internals. If a future ggplot2 changes them, the layers fall back to slower paths that still draw the right plot, with one warning.</p>
 </div>
 <div class="section level2">
