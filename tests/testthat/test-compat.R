@@ -415,6 +415,8 @@ test_that("C20 failing: ggfast_source() data is read whole, with a message", {
   expect_message(p <- ggplot(src, aes(x)) + geom_bar_fast(), "reads every row")
   expect_s3_class(p@data, "data.frame")
   expect_equal(layer_data(p)$count, c(1, 2))
+})
+
 # ---- canaries C18 / C19: the small-mark layers ------------------------------
 
 test_that("canary C18: position_stack() stacks bars as stack_bars_fast() does", {

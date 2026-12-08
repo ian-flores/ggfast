@@ -751,6 +751,9 @@ compat_source_probe <- function() {
     identical(rec$class, "ggfast_source"),
     identical(as.double(ld$x), c(1, 2)), identical(as.double(ld$y), c(3, 4)),
     identical(as.integer(ld$PANEL), 1:2))
+  TRUE
+}
+
 # --- the image-drawing mark layers (C19) -------------------------------------
 
 compat_marks_ok <- function() {
