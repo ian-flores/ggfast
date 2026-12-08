@@ -30,7 +30,11 @@ render_arr <- function(p, w = 500, h = 400, res = 72) {
 # once, so edge pixels with partly clipped points can differ).
 # A panel background no anti-aliased grey text can produce, so the panel is
 # found exactly (the default grey92 also occurs at the edges of axis text).
-th_panel <- theme(panel.background = element_rect(fill = "#D2E6F0", colour = NA))
+# Legend keys inherit panel.background in theme_grey(), so they get another
+# colour: otherwise the box below would stretch from the panel to the
+# legend and take in the panel's edge pixels.
+th_panel <- theme(panel.background = element_rect(fill = "#D2E6F0", colour = NA),
+                  legend.key = element_rect(fill = "white", colour = NA))
 interior <- function(img, bg = "#D2E6F0") {
   rgb <- grDevices::col2rgb(bg)[, 1] / 255
   m <- abs(img[, , 1] - rgb[1]) < 0.5 / 255 & abs(img[, , 2] - rgb[2]) < 0.5 / 255 &
@@ -40,7 +44,14 @@ interior <- function(img, bg = "#D2E6F0") {
   } else {
     r <- range(which(rowSums(m) > 0)); c <- range(which(colSums(m) > 0))
     box <- list(rows = r[1]:r[2], cols = c[1]:c[2])
+    # one panel: no stretch of 12 or more columns without the background
+    # inside the box (grid lines are narrower)
+    gaps <- rle(colSums(m[, box$cols, drop = FALSE]) > 0)
+    stopifnot(!any(!gaps$values & gaps$lengths >= 12))
   }
+  # drop the outer ring: a pixel the panel edge crosses gets the partial
+  # coverage of every point clipped there composited once per point by
+  # ragg, but only once for the image
   list(rows = box$rows[-c(1, length(box$rows))], cols = box$cols[-c(1, length(box$cols))])
 }
 
@@ -324,26 +335,31 @@ test_that("ink mode: discrete colour, facets, limits, zoom and Inf positions", {
     scale_limits = list(aes(x, y), scale_x_continuous(limits = c(-1, 2))),
     zoom = list(aes(x, y, colour = f), coord_cartesian(xlim = c(-1, 1))),
     flip = list(aes(x, y, colour = f), coord_flip()))
-  if (!full_run) cases <- cases[c("colour_facets", "scale_limits")]
-  for (nm in names(cases)) {
+  if (!full_run) cases <- cases[c("colour_facets", "zoom")]
+  # plot margins that move the panel edges by fractions of a pixel (fonts
+  # do the same from platform to platform)
+  shifts <- if (full_run) c(0, 0.3, 0.6, 0.9) else c(0, 0.6)
+  for (nm in names(cases)) for (sh in shifts) {
     cs <- cases[[nm]]
+    th <- th_panel + theme(plot.margin = margin(5.5 + sh, 5.5 + sh * 0.7, 5.5 + sh, 5.5 + sh))
     A <- suppressWarnings(render_arr(ggplot(d, cs[[1]]) + geom_point(size = 2, alpha = 0.3) +
-                                       cs[[2]] + th_panel, 700, 450))
-    B <- suppressWarnings(render_arr(ggplot(d, cs[[1]]) + geom_point_fast(size = 2, alpha = 0.3) +
-                                       cs[[2]] + th_panel, 700, 450))
-    # legends, axes and strips are the same pixels (outside the panel and
-    # the pixels on its edge, where points on the edge are clipped)
-    ib <- interior(A)
-    near <- row(A[, , 1]) %in% (min(ib$rows) - 3):(max(ib$rows) + 3) &
-      col(A[, , 1]) %in% (min(ib$cols) - 3):(max(ib$cols) + 3)
-    if (nm != "colour_facets") expect_identical(A[, , 1][!near], B[, , 1][!near], label = nm)
+                                       cs[[2]] + th, 700, 450))
+    pb_fast <- ggplot(d, cs[[1]]) + geom_point_fast(size = 2, alpha = 0.3) + cs[[2]] + th
+    B <- suppressWarnings(render_arr(pb_fast, 700, 450))
+    lab <- paste(nm, "shift", sh)
+    # outside the device pixels the layer's images cover (whole pixels
+    # around each panel) every pixel is the same: legends, axes, strips
+    boxes <- pb_fast@layers[[1]]$geom_params$ggfast_store$last_raster_box
+    inside <- matrix(FALSE, dim(A)[1], dim(A)[2])
+    for (bx in boxes) inside[bx[["rows1"]]:bx[["rows2"]], bx[["cols1"]]:bx[["cols2"]]] <- TRUE
+    expect_identical(A[, , 1:3][rep(!inside, 3)], B[, , 1:3][rep(!inside, 3)], label = lab)
     for (pb in if (nm == "colour_facets") list(c(1, 350), c(351, 700)) else list(c(1, 700))) {
       Ap <- A[, pb[1]:pb[2], ]; Bp <- B[, pb[1]:pb[2], ]
       dd <- interior_diff(Ap, Bp)
-      # measured: max 6 to 8, mean 0.2 to 0.6 (ragg's per-point 8-bit
-      # rounding in overlaps)
-      expect_lte(max(dd), 16, label = nm)
-      expect_lt(mean(dd), 1, label = nm)
+      # measured over 15 panel offsets (macOS) and on Linux: max 6 to 8,
+      # mean 0.2 to 0.7 (ragg's per-point 8-bit rounding in overlaps)
+      expect_lte(max(dd), 16, label = lab)
+      expect_lt(mean(dd), 1, label = lab)
     }
   }
 })

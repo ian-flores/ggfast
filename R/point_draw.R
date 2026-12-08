@@ -352,6 +352,9 @@ makeContent.ggfast_point_draw <- function(x) {
     store$last_draw[[as.character(g)]] <- data.frame(
       panel = g, raster_px_w = w, raster_px_h = h, cells_w = w, cells_h = h)
     store$last_raster[[as.character(g)]] <- nr
+    # device pixels the image covers (1-based rows and columns, top left
+    # first), for tests: the layer draws nothing outside them
+    store$last_raster_box[[as.character(g)]] <- c(rows = py0 + c(1, h), cols = px0 + c(1, w))
   }
   grid::setChildren(x, grid::gList(rg))
 }
