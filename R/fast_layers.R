@@ -220,16 +220,17 @@ line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
     params = list(n_bins = n_bins, multiplier = multiplier, na.rm = na.rm, ...))
 }
 
-#' Line layer that keeps each pixel column's extremes
+#' Line layer drawn as an exact image, or from each pixel column's extremes
 #'
-#' A drop-in for `geom_line()` that draws a line from a few rows per pixel:
-#' per group, panel and x bucket (4 per pixel by default) it keeps the
-#' first, last, lowest and highest row (M4 decimation), so the picture is
-#' close to `geom_line()`'s but not identical (see "Not pixel-identical to
-#' geom_line()"). A noisy line, one whose rows go up and down many times
-#' within a pixel column, is drawn as one image per panel instead, stroked
-#' from every row the way ragg strokes a polyline; on ragg that image has
-#' the same pixels as `geom_line()` (see "Raster mode").
+#' A drop-in for `geom_line()` that draws the same line faster on large
+#' data: a noisy line as one image per panel, stroked from every row the
+#' way ragg strokes a polyline, which on ragg has the same pixels as
+#' `geom_line()` (see "Raster mode"); a smooth line from a few rows per
+#' pixel, which differs only in anti-aliased pixels (see "Not
+#' pixel-identical to geom_line()"). Those rows are, per group, panel and x
+#' bucket (4 per pixel by default), the first, last, lowest and highest row
+#' (M4 decimation). A line is noisy when its rows go up and down many times
+#' within a pixel column.
 #'
 #' The reduction runs in Rust before ggplot2 trains scales or maps
 #' positions: the layer evaluates the x, y, grouping and facet variables on
@@ -1364,8 +1365,10 @@ count_scale_map <- function(st, aes, u) {
 #' Scatter layer for big data, drawn as one image per panel
 #'
 #' A drop-in for `geom_point()` on large data that draws each panel as one
-#' image with a cell per device pixel. What a cell shows depends on the
-#' call:
+#' image with a cell per device pixel: the points themselves as ragg draws
+#' them when you set or map their size, alpha, shape, stroke or fill, and
+#' otherwise a different, stated picture (counts or a summary per pixel).
+#' What a cell shows depends on the call:
 #'
 #' * Nothing set and no colour mapped: the number of points in each pixel,
 #'   through the `fill` scale, with a "count" legend.
@@ -1381,7 +1384,7 @@ count_scale_map <- function(st, aes, u) {
 #'   same legends as `geom_point()`.
 #'
 #' Whatever cannot be drawn this way is drawn by `geom_point()` itself, with
-#' a message (see "Drawn with geom_point() instead").
+#' a message (see "When geom_point() draws it instead").
 #'
 #' The layer evaluates x, y, colour and facet variables on the raw data in
 #' Rust and hands ggplot2 a tiny layer (the rows holding the x and y
@@ -1568,7 +1571,7 @@ count_scale_map <- function(st, aes, u) {
 #' positions are drawn on the panel edge, missing positions are dropped
 #' (without ggplot2's "Removed rows" warning).
 #'
-#' @section Drawn with geom_point() instead:
+#' @section When geom_point() draws it instead:
 #' These cases are drawn by `geom_point()` itself (the full data, the same
 #' picture and speed), with a message saying why:
 #' * a set shape that R draws as text (a character other than `"."` and the

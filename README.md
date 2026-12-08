@@ -4,13 +4,14 @@
 [![R-CMD-check](https://github.com/ian-flores/ggfast/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/ian-flores/ggfast/actions/workflows/R-CMD-check.yaml)
 <!-- badges: end -->
 
-**ggplot2 layers for large data: reduce to what the device can show, then plot.**
+**ggplot2 layers for large data: do the per-row work in Rust, then plot.**
 
 A plot 1,600 pixels wide cannot show 10 million rows, yet ggplot2 trains
 scales, maps positions and draws a shape for every one of them. `ggfast`
-reduces the data first, in compiled Rust code, to what the device can
-show, and hands ggplot2 only what is left. You get the same picture, or a
-difference that is stated and measured on each layer's help page.
+does that per-row work first, in compiled Rust code: it counts, summarises
+or reduces the rows, or draws them straight into an image, and hands
+ggplot2 only what is left. Each layer states what you get back compared
+with the ggplot2 layer it replaces, and what was measured.
 
 <img src="man/figures/README-hero.png" alt="Four plots of 10 million rows each, drawn with ggfast: a line, a scatter plot coloured by a third variable, a hexagon heatmap and a stacked area." width="100%" />
 
@@ -34,9 +35,13 @@ library(ggplot2)
 library(ggfast)
 
 walk <- data.frame(x = 1:1e7, y = cumsum(rnorm(1e7)))
-ggplot(walk, aes(x, y)) + geom_line()        # 13 seconds
-ggplot(walk, aes(x, y)) + geom_line_fast()   # under a fifth of a second
+ggplot(walk, aes(x, y)) + geom_line()        # about 15 seconds
+ggplot(walk, aes(x, y)) + geom_line_fast()   # about 1 second
 ```
+
+A line as noisy as this one is drawn by default as an exact image of all
+its rows; `geom_line_fast(raster = FALSE)` draws its reduced rows instead,
+in about a quarter of a second.
 
 Or leave your code, and the code of packages you use, as it is:
 
@@ -45,109 +50,131 @@ ggfast_enable()    # large geom_line(), geom_point(), ... now use ggfast
 ggfast_disable()   # back to plain ggplot2
 ```
 
+## What you get back
+
+Every fast layer takes the arguments of the ggplot2 layer of the same
+name without `_fast`. What it hands back is one of three kinds:
+
+* **The same layer data.** Bins, counts, densities, boxplots, violins and
+  summaries. ggplot2 receives a few stand-in rows, Rust counts or
+  summarises every row, and ggplot2's own stat builds the result. Counts
+  and quantiles are identical; densities and means agree to rounding.
+* **The same pixels, drawn as an image.** Noisy lines, dense paths, points
+  with a size or alpha, segments, rects, tiles and bars. ggplot2 builds the
+  plot; each panel is then drawn as one image, every mark as ragg draws
+  it. On ragg the pixels are identical, or differ by a few levels of 255
+  where translucent marks pile up.
+* **A different picture, stated.** Smooth lines, ribbons and areas are
+  drawn from the rows that keep every pixel column's extremes, so edges
+  differ in anti-aliased pixels. A plain scatter plot shows the number of
+  points per pixel, with a `count` legend, instead of overlapping discs,
+  and a numeric colour alone shows its mean per pixel.
+
 ## The layers
 
-Each layer takes the arguments of the ggplot2 layer of the same name
-without `_fast`, and a few of its own.
+**Lines and paths.** Noisy lines and dense paths as exact images; the
+rest from the rows that keep each pixel column's extremes.
 
-**Lines.** Per group and per bucket of a quarter pixel, the rows that
-keep the line's extremes.
-
-| layer | keeps |
+| layer | draws |
 |---|---|
-| `geom_line_fast()`, `geom_step_fast()` | the first, last, lowest and highest row; a noisy line is drawn as an image |
-| `geom_ribbon_fast()`, `geom_area_fast()` | the same for both edges; stacks whose groups share their x values |
-| `geom_path_fast()` | a row each time the path moves a quarter pixel; a dense path is drawn as an image |
+| `geom_line_fast()`, `geom_step_fast()` | a noisy line as an image; a smooth one from up to 4 rows per quarter pixel |
+| `geom_path_fast()` | a dense path as an image; others from a row per quarter pixel moved |
+| `geom_ribbon_fast()`, `geom_area_fast()` | both edges' extremes per quarter pixel; stacks if groups share x |
 
 **Points.** `geom_point_fast()` draws one image per panel, one cell per
 device pixel.
 
 | you map or set | each pixel shows |
 |---|---|
-| x and y, or a discrete `colour` | the number of points, or the mix of their colours |
+| x and y only | the number of points |
+| a discrete `colour` | the mix of its points' colours |
 | a numeric `colour` | the mean of that variable (`colour_fun` for others) |
-| `size` or `alpha`, set or mapped | the points themselves, drawn as ragg draws them |
+| `size`, `alpha`, `shape`, `stroke` or `fill` | the points themselves, as ragg draws them |
 
-**Bins.** The same layer data as ggplot2; every row is counted in Rust.
+**Bins and counts.** The same layer data; every row is counted in Rust.
 
 | layer | gives |
 |---|---|
 | `geom_histogram_fast()`, `geom_freqpoly_fast()` | the same bars and lines |
 | `geom_bin_2d_fast()`, `geom_hex_fast()` | the same tiles and hexagons, without hexbin |
-| `geom_boxplot_fast()`, `geom_violin_fast()` | the same boxes, outliers and violins |
-| `stat_summary_fast()` | the same summaries for `mean_se()`, `median`, `min`, `max` and the like; means to about 1e-12 |
+| `geom_bar_fast()`, `geom_count_fast()` | the same bars and sized points |
 
-**Densities.** The same layer data as ggplot2, up to rounding; the passes
-over every row run in Rust.
-
-| layer | gives |
-|---|---|
-| `geom_density_fast()` | the same curves (within 1e-9 of the largest value) |
-| `geom_density_2d_fast()`, `geom_density_2d_filled_fast()` | the same contours, from `MASS::kde2d()`'s exact sums |
-
-**Segments, rugs, rects, tiles and bars.** ggplot2 builds the layer as
-usual; each panel is drawn as one image, every mark as ragg draws it.
+**Densities.** The same layer data to rounding; the passes over every row
+run in Rust.
 
 | layer | gives |
 |---|---|
-| `geom_rect_fast()`, `geom_tile_fast()`, `geom_col_fast()` | the same pixels for opaque fills; stacked bars stacked without one R call per x |
-| `geom_segment_fast()`, `geom_spoke_fast()`, `geom_rug_fast()` | the same strokes; overlapping strokes within a few levels |
+| `geom_density_fast()` | the same curves |
+| `geom_density_2d_fast()` | the same contour lines |
+| `geom_density_2d_filled_fast()` | the same contour bands |
+
+**Summaries.** The same layer data; each group is summarised from every
+row in Rust.
+
+| layer | gives |
+|---|---|
+| `geom_boxplot_fast()` | the same boxes, whiskers and outliers |
+| `geom_violin_fast()` | the same violins, to rounding |
+| `stat_summary_fast()` | the same `mean_se()`, `median`, `min`, `max` and the like |
+
+**Small marks and bars.** ggplot2 builds the layer as usual; each panel
+is drawn as one image.
+
+| layer | gives |
+|---|---|
+| `geom_rect_fast()`, `geom_tile_fast()`, `geom_col_fast()` | the same pixels for opaque fills |
+| `geom_segment_fast()`, `geom_spoke_fast()`, `geom_rug_fast()` | the same strokes, within a few levels where they overlap |
 
 ## How much faster
 
-Seconds to draw 10 million rows to a 1600 x 1000 PNG on a laptop:
+Seconds to draw 10 million rows to a 1600 x 1000 PNG on a laptop, median
+of three renders (one for `geom_point()`). The two line rows are the same
+random walk drawn as an exact image (`raster = NA`) and from its reduced
+rows (`raster = FALSE`):
 
 | | ggplot2 | ggfast | times faster |
 |---|---:|---:|---:|
-| line | 13.4 s | 0.18 s | 74x |
-| scatter | 40.3 s | 0.33 s | 123x |
+| line, exact image | 14.6 s | 0.96 s | 15x |
+| line, reduced rows | 14.6 s | 0.26 s | 57x |
+| scatter, counts per pixel | 40.3 s | 0.33 s | 123x |
 | scatter, `alpha = 0.1` | 40.4 s | 0.48 s | 85x |
 | histogram | 1.83 s | 0.16 s | 11x |
+| density | 2.21 s | 0.25 s | 8.7x |
+| boxplot, 5 groups | 4.78 s | 1.06 s | 4.5x |
+| segments | 35.8 s | 8.09 s | 4.4x |
 
-The [benchmarks](https://ian-flores.github.io/ggfast/articles/benchmarks.html)
-cover every layer from 100,000 to 100 million rows, and how they were
+The gain is smallest where ggplot2's own build, not the rows, takes the
+time: `geom_tile_fast()` gains about 1.5x. The
+[benchmarks](https://ian-flores.github.io/ggfast/articles/benchmarks.html)
+cover every layer, from 100,000 to 100 million rows, and say how they were
 measured.
 
-## What changes in the picture
+## Data that does not fit in memory
 
-* **Lines, steps, ribbons, areas.** Every pixel column keeps its exact
-  extremes. A line or step that is dense and noisy, where the reduced one
-  would come out thinner and lighter, is drawn as an image of the full
-  line instead, which on ragg is within one level of `geom_line()` for a
-  line of one opaque colour. Ribbon and area edges differ in anti-aliased
-  pixels.
-* **Paths.** The reduced path stays within 0.35 px of the full one. A
-  dense path is drawn as an image instead, which on ragg is within one
-  level of `geom_path()` for a path of one opaque colour.
-* **Scatter plots.** With nothing set you see counts per pixel, with a
-  `count` legend, instead of overlapping discs. A numeric colour alone
-  shows the mean per pixel, a different picture from `geom_point()`, which
-  shows whichever point was drawn last. With `size` or `alpha`, dense
-  translucent regions differ slightly from ragg, which rounds to 8 bits
-  after every point.
-* **Histograms, 2D bins, hexagons, bars, counts.** Nothing changes; only sums of
-  non-integer weights can differ in the last digits.
-* **Densities.** Nothing visible changes; the values differ from
-  ggplot2's by rounding only (about 1e-14 of the largest value).
-* **Segments, rugs, rects, tiles, bars.** On ragg, opaque rects, tiles
-  and bars give the same PNG. Where strokes or translucent rects overlap,
-  the image composites in floating point and ragg in 8 bits, so those
-  pixels differ by a few levels (up to 21 in the densest rug measured).
+Data can stay in DuckDB, another database or an Arrow dataset:
 
-Data that does not fit in memory can stay in DuckDB, a database or an
-Arrow dataset: `ggplot(ggfast_source(tbl(con, "trips")), aes(x, y)) +
-geom_point_fast()` reads only the columns it needs, in batches, for the
-scatter, binned, count and line layers.
+```r
+ggplot(ggfast_source(tbl(con, "trips")), aes(x, y)) + geom_point_fast()
+```
 
-What a layer cannot draw this way, such as a point shape drawn as text,
-it leaves to ggplot2, with a message. [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html)
-lists every such case.
+reads only the columns the plot uses. Count images, bins, counts and
+reduced lines read the source in batches, so their memory does not grow
+with the rows; the other layers read the columns they need into memory,
+with a message. See `?ggfast_source`.
+
+## When ggplot2 draws it instead
+
+What a layer cannot draw its own way, such as a point shape drawn as a
+letter, it hands to the ggplot2 layer, with a message: the picture is
+right, but no faster. Each help page lists its cases, and
+[How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html)
+collects every limit in one place.
 
 ## Learn more
 
-* [Get started](https://ian-flores.github.io/ggfast/articles/ggfast.html): every layer on a worked example, the switch, and how to tell when a layer falls back
-* [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html): the reductions, what each one guarantees, and the limits
+* [Get started](https://ian-flores.github.io/ggfast/articles/ggfast.html): the families on worked examples, the switch, data sources, and how to tell when a layer falls back
+* [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html): each mechanism, what it guarantees, and the limits
 * [Benchmarks](https://ian-flores.github.io/ggfast/articles/benchmarks.html): timings for every layer, and the conditions they were measured in
 
-License: MIT. The code that draws dense paths as images is ported from
-Anti-Grain Geometry; see `LICENSE.note`.
+License: MIT. The code that draws lines, paths, points and marks as images
+is ported from Anti-Grain Geometry; see `LICENSE.note`.

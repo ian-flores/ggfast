@@ -34,40 +34,26 @@ home:
     structure: [links, license, citation, authors, dev]
 
 reference:
-- title: Use it everywhere
+- title: Lines and paths
   desc: >
-    Switch plain ggplot2 layers on large data to the fast layers for the
-    session, without editing code.
-  contents:
-  - ggfast_enable
-- title: Data sources
-  desc: >
-    Read DuckDB, database and Arrow data in batches instead of as a data
-    frame.
-  contents:
-  - ggfast_source
-- title: Lines, areas and paths
-  desc: >
-    Drop-ins for the ggplot2 layer of the same name without `_fast`. They
-    keep the rows that give every pixel column its extremes; a dense path
-    is drawn as an image.
+    Drop-ins for the ggplot2 layers of the same name without `_fast`. A
+    noisy line or dense path is drawn as an exact image; otherwise the
+    layer keeps the rows that give every pixel column its extremes.
   contents:
   - geom_line_fast
   - geom_step_fast
+  - geom_path_fast
   - geom_ribbon_fast
   - geom_area_fast
-  - geom_path_fast
-- title: Scatter plots
+- title: Points
   desc: >
-    A drop-in for `geom_point()` that draws one image per panel: counts,
-    a summary of a numeric colour, or the points themselves.
+    A drop-in for `geom_point()` that draws one image per panel: counts per
+    pixel, a summary of a numeric colour, or the points themselves.
   contents:
   - geom_point_fast
-  - last_draw_geometry
-- title: Histograms, 2D bins, hexagons and counts
+- title: Bins and counts
   desc: >
-    Drop-ins that give the same layer data as the ggplot2 layers and count
-    every row in Rust.
+    The same layer data as the ggplot2 layers; every row is counted in Rust.
   contents:
   - geom_histogram_fast
   - geom_freqpoly_fast
@@ -75,28 +61,40 @@ reference:
   - geom_hex_fast
   - geom_bar_fast
   - geom_count_fast
-- title: Segments, rugs, rects, tiles and bars
-  desc: >
-    Drop-ins that keep ggplot2's build and draw each panel as one image,
-    every mark as ragg draws it.
-  contents:
-  - geom_segment_fast
-  - geom_rect_fast
 - title: Densities
   desc: >
-    Drop-ins that give the layer data of the ggplot2 layers up to rounding,
-    with the passes over every row in Rust.
+    The same layer data as the ggplot2 layers, to rounding; the passes over
+    every row run in Rust.
   contents:
   - geom_density_fast
   - geom_density_2d_fast
 - title: Boxplots, violins and summaries
   desc: >
-    Drop-ins that give the same layer data as the ggplot2 layers and
-    compute each group's statistics from every row in Rust.
+    The same layer data as the ggplot2 layers; each group is summarised
+    from every row in Rust.
   contents:
   - geom_boxplot_fast
   - geom_violin_fast
   - stat_summary_fast
+- title: Small marks and bars
+  desc: >
+    ggplot2 builds the layer as usual; each panel is drawn as one image,
+    every mark as ragg draws it.
+  contents:
+  - geom_segment_fast
+  - geom_rect_fast
+- title: Everywhere at once
+  desc: >
+    Switch plain ggplot2 layers on large data to the fast layers for the
+    session, without editing code.
+  contents:
+  - ggfast_enable
+- title: Data that does not fit in memory
+  desc: >
+    Read DuckDB, database, Arrow and Parquet data in batches instead of as
+    a data frame.
+  contents:
+  - ggfast_source
 - title: Lower-level layers
   desc: >
     Layers that reduce later, while ggplot2 builds or draws the plot. They
@@ -104,6 +102,7 @@ reference:
   contents:
   - stat_m4
   - geom_point_raster
+  - last_draw_geometry
 - title: Kernels
   desc: >
     The Rust reduction kernels, callable directly, and plain R versions of

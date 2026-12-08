@@ -124,8 +124,10 @@ with the plot's default aesthetics (as in ggplot2 layers).}
 }
 \description{
 A drop-in for \code{geom_point()} on large data that draws each panel as one
-image with a cell per device pixel. What a cell shows depends on the
-call:
+image with a cell per device pixel: the points themselves as ragg draws
+them when you set or map their size, alpha, shape, stroke or fill, and
+otherwise a different, stated picture (counts or a summary per pixel).
+What a cell shows depends on the call:
 }
 \details{
 \itemize{
@@ -144,7 +146,7 @@ same legends as \code{geom_point()}.
 }
 
 Whatever cannot be drawn this way is drawn by \code{geom_point()} itself, with
-a message (see "Drawn with geom_point() instead").
+a message (see "When geom_point() draws it instead").
 
 The layer evaluates x, y, colour and facet variables on the raw data in
 Rust and hands ggplot2 a tiny layer (the rows holding the x and y
@@ -337,7 +339,7 @@ positions are drawn on the panel edge, missing positions are dropped
 (without ggplot2's "Removed rows" warning).
 }
 
-\section{Drawn with geom_point() instead}{
+\section{When geom_point() draws it instead}{
 
 These cases are drawn by \code{geom_point()} itself (the full data, the same
 picture and speed), with a message saying why:

@@ -152,9 +152,13 @@ geom_density_fast <- function(mapping = NULL, data = NULL, stat = "density",
 #'     text = ggplot2::element_text(colour = "#2b1f12"),
 #'     axis.text = ggplot2::element_text(colour = "#6b5a45"),
 #'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
-#'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
+#'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec",
+#'                                  accent = "#bf5a36"),
 #'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))
+#' .old_opts <- options(ggplot2.ordinal.fill = function(...)
+#'   ggplot2::scale_fill_discrete(palette = grDevices::colorRampPalette(
+#'     c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")), ...))}
 #' library(ggplot2)
 #' set.seed(1)
 #' n <- 1e5
@@ -165,7 +169,7 @@ geom_density_fast <- function(mapping = NULL, data = NULL, stat = "density",
 #'
 #' ggplot(d, aes(x, y)) +
 #'   geom_density_2d_filled_fast(bins = 6)
-#' \dontshow{ggplot2::theme_set(.old_theme)}
+#' \dontshow{ggplot2::theme_set(.old_theme); options(.old_opts)}
 #' @export
 geom_density_2d_fast <- function(mapping = NULL, data = NULL, stat = "density_2d",
                                  position = "identity", ..., contour_var = "density",

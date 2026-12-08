@@ -36,6 +36,12 @@
 #' `ggplot(tbl(con, "table"))` without `ggfast_source()` is ggplot2's own
 #' behaviour: it reads the whole table into a data frame first.
 #'
+#' A plot of a source reads it when the plot is built, and the count image
+#' of [geom_point_fast()] reads it again when the panel is drawn, to bin it
+#' at its drawn size. So the connection, or the file, must still be open
+#' when the plot is printed or saved: a plot printed after
+#' `DBI::dbDisconnect()` fails.
+#'
 #' @section What is read in batches:
 #' Only the columns that the layer's aesthetics and the facets refer to are
 #' read. These layers read the source in batches of `batch_size` rows and
@@ -91,6 +97,17 @@
 #' @return An object of class `ggfast_source`, to be used as plot or layer
 #'   data.
 #' @examplesIf requireNamespace("duckdb", quietly = TRUE) && requireNamespace("dbplyr", quietly = TRUE)
+#' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
+#'   ggplot2::theme(
+#'     plot.background = ggplot2::element_rect(fill = "#fbf6ec", colour = NA),
+#'     panel.background = ggplot2::element_rect(fill = "#f4ecdc", colour = NA),
+#'     panel.grid.major = ggplot2::element_line(colour = "#e8dcc4"),
+#'     panel.grid.minor = ggplot2::element_blank(),
+#'     text = ggplot2::element_text(colour = "#2b1f12"),
+#'     axis.text = ggplot2::element_text(colour = "#6b5a45"),
+#'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
+#'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 #' library(ggplot2)
 #' con <- DBI::dbConnect(duckdb::duckdb())
 #' set.seed(1)
@@ -114,7 +131,7 @@
 #' path <- tempfile(fileext = ".parquet")
 #' DBI::dbExecute(con, paste0("COPY pts TO '", path, "' (FORMAT parquet)"))
 #' ggplot(ggfast_source(path), aes(x, y)) + geom_bin_2d_fast()
-#' DBI::dbDisconnect(con)
+#' \dontshow{ggplot2::theme_set(.old_theme)}
 #' @export
 ggfast_source <- function(x, engine = c("auto", "duckdb", "arrow"), batch_size = 1e6) {
   if (is_ggfast_source(x)) return(x)

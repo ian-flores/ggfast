@@ -220,8 +220,7 @@ StatYdensityFast <- ggplot2::ggproto(NULL, ggplot2::StatYdensity,
 
 bins_stats <- c(bins_stats, list(ydensity = StatYdensityFast))
 
-#' Violins whose densities are computed from all rows, without ggplot2
-#' processing every row
+#' Violins whose densities are computed in Rust
 #'
 #' A drop-in for `geom_violin()`: the same violins and quantile lines,
 #' computed faster on large data. Before ggplot2 processes the data, the

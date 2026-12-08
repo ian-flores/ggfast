@@ -2,7 +2,7 @@
 % Please edit documentation in R/line_family.R
 \name{geom_step_fast}
 \alias{geom_step_fast}
-\title{Step layer that keeps each pixel column's extremes}
+\title{Step layer drawn as an exact image, or from each pixel column's extremes}
 \usage{
 geom_step_fast(
   mapping = NULL,
@@ -133,15 +133,15 @@ that define both data and aesthetics and shouldn't inherit behaviour from
 the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{annotation_borders()}}.}
 }
 \description{
-A drop-in for \code{geom_step()} that draws a step function from a few rows
-per pixel: it keeps the same rows as \code{\link[=geom_line_fast]{geom_line_fast()}} (per group and x
-bucket, the first and last row and the rows with the lowest and highest
-y) and draws them with \code{geom_step()}. Every bucket spans exactly the same
-values as the full step; the picture differs only in anti-aliased pixels
-(see "Not pixel-identical to geom_step()"). A noisy step, one that goes
-up and down many times within a pixel column, is drawn as an image of
-the full step instead, which on ragg has the same pixels as
-\code{geom_step()} (see "Raster mode").
+A drop-in for \code{geom_step()} that draws the same step function faster on
+large data: a noisy step, one that goes up and down many times within a
+pixel column, as an image of the full step, which on ragg has the same
+pixels as \code{geom_step()} (see "Raster mode"); a smooth step from a few
+rows per pixel, which differs only in anti-aliased pixels (see "Not
+pixel-identical to geom_step()"). Those are the rows \code{\link[=geom_line_fast]{geom_line_fast()}}
+keeps (per group and x bucket, the first and last row and the rows with
+the lowest and highest y), drawn with \code{geom_step()}; every bucket spans
+exactly the same values as the full step.
 }
 \details{
 Why the M4 rows are the right rows for a step: in a pixel column, a step

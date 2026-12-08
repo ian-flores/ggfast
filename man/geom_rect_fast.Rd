@@ -151,14 +151,15 @@ unintended behaviour when used with alternative positions, e.g.
 A ggplot2 layer.
 }
 \description{
-Drop-ins for \code{geom_rect()}, \code{geom_tile()} and \code{geom_col()} for large
-data. ggplot2 builds the layer as usual; only the drawing changes: each
+Drop-ins for \code{geom_rect()}, \code{geom_tile()} and \code{geom_col()} that draw the
+same rects faster on large data: on ragg the same pixels for opaque
+fills. ggplot2 builds the layer as usual; only the drawing changes: each
 panel is one image in which every rect is filled the way ragg fills a
 rect without a border, in data order. \code{geom_col_fast()} also stacks the
 bars (\code{position_stack()}, \code{position_fill()}) with a vectorised version
 of ggplot2's stack, which otherwise makes one R call per x position.
 }
-\section{Same pixels as the stock layer}{
+\section{Same pixels as geom_rect()}{
 
 ragg rounds the corners of a rect without a border to whole device
 pixels (its \code{snap_rect} option, on by default), so such a rect covers
@@ -183,7 +184,7 @@ precision, so there the heights can differ in the last bits. Dodged
 bars use the stock position.
 }
 
-\section{Drawn by the stock layer}{
+\section{When the ggplot2 layer draws it instead}{
 
 A panel is drawn by the stock geom, with one message, when a rect has a
 visible border (\code{colour} set or mapped, with a line width above 0), the

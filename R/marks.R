@@ -264,16 +264,18 @@ GeomColMark <- mark_rect_geom(ggplot2::GeomCol, "geom_col_fast", "geom_col")
 
 #' Segments, spokes and rugs drawn as one image per panel
 #'
-#' Drop-ins for `geom_segment()`, `geom_spoke()` and `geom_rug()` for large
-#' data. ggplot2 builds the layer as usual (stat, position, scales,
-#' legend); only the drawing changes. Instead of one grid segment per row,
+#' Drop-ins for `geom_segment()`, `geom_spoke()` and `geom_rug()` that draw
+#' the same strokes faster on large data: on ragg the same pixels, except
+#' where strokes overlap, which differ by a few levels of 255. ggplot2
+#' builds the layer as usual (stat, position, scales, legend); only the
+#' drawing changes. Instead of one grid segment per row,
 #' each panel is one image in which every segment is stroked the way ragg
 #' strokes a line (the same outline, line ends and coverage arithmetic,
 #' clipped to the panel as ragg clips it) and composited in data order.
 #' The cost of a row is then a few hundred nanoseconds in Rust instead of a
 #' call into the graphics device.
 #'
-#' @section Same picture, and where it differs:
+#' @section Same pixels as geom_segment(), except where strokes overlap:
 #' On ragg every segment covers the same pixels with the same coverage as
 #' with the stock layer. Where segments do not overlap the pixels are the
 #' same; where several overlap, ragg composites each segment in 8 bits and
@@ -299,7 +301,7 @@ GeomColMark <- mark_rect_geom(ggplot2::GeomCol, "geom_col_fast", "geom_col")
 #' rows have it, which gives the image of drawing every row up to
 #' floating-point rounding (within one level).
 #'
-#' @section Drawn by the stock layer:
+#' @section When the ggplot2 layer draws it instead:
 #' A panel is drawn by the stock geom, with one message, when the coord is
 #' not linear or does not clip to the panel (`clip = "off"`), with arrows,
 #' a linetype other than solid, or a rug with `outside = TRUE`.
@@ -375,14 +377,15 @@ geom_rug_fast <- function(mapping = NULL, data = NULL, stat = "identity",
 
 #' Rects, tiles and bars drawn as one image per panel
 #'
-#' Drop-ins for `geom_rect()`, `geom_tile()` and `geom_col()` for large
-#' data. ggplot2 builds the layer as usual; only the drawing changes: each
+#' Drop-ins for `geom_rect()`, `geom_tile()` and `geom_col()` that draw the
+#' same rects faster on large data: on ragg the same pixels for opaque
+#' fills. ggplot2 builds the layer as usual; only the drawing changes: each
 #' panel is one image in which every rect is filled the way ragg fills a
 #' rect without a border, in data order. `geom_col_fast()` also stacks the
 #' bars (`position_stack()`, `position_fill()`) with a vectorised version
 #' of ggplot2's stack, which otherwise makes one R call per x position.
 #'
-#' @section Same pixels as the stock layer:
+#' @section Same pixels as geom_rect():
 #' ragg rounds the corners of a rect without a border to whole device
 #' pixels (its `snap_rect` option, on by default), so such a rect covers
 #' whole pixels, except where the panel edge cuts it. The image applies the
@@ -405,7 +408,7 @@ geom_rug_fast <- function(mapping = NULL, data = NULL, stat = "identity",
 #' precision, so there the heights can differ in the last bits. Dodged
 #' bars use the stock position.
 #'
-#' @section Drawn by the stock layer:
+#' @section When the ggplot2 layer draws it instead:
 #' A panel is drawn by the stock geom, with one message, when a rect has a
 #' visible border (`colour` set or mapped, with a line width above 0), the
 #' fill is a pattern or gradient, or the coord is not linear or does not

@@ -125,10 +125,12 @@ that define both data and aesthetics and shouldn't inherit behaviour from
 the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{annotation_borders()}}.}
 }
 \description{
-A drop-in for \code{geom_path()} that keeps a row each time the path has moved
-a quarter of a pixel, so the drawn path stays within 0.35 px of the full
-one. A dense path, such as a random walk, is drawn as one image per panel
-instead, stroked the way ragg strokes a polyline. Rows are drawn in data
+A drop-in for \code{geom_path()} that draws the same path faster on large
+data: a dense path, such as a random walk, as one image per panel,
+stroked the way ragg strokes a polyline, which on ragg has the same
+pixels as \code{geom_path()}; any other path from a row each time it has
+moved a quarter of a pixel, which stays within 0.35 px of the full path.
+Rows are drawn in data
 order and x need not be monotone, so the reduction works in the plane,
 not on x buckets.
 }

@@ -2,8 +2,7 @@
 % Please edit documentation in R/violin.R
 \name{geom_violin_fast}
 \alias{geom_violin_fast}
-\title{Violins whose densities are computed from all rows, without ggplot2
-processing every row}
+\title{Violins whose densities are computed in Rust}
 \usage{
 geom_violin_fast(
   mapping = NULL,
