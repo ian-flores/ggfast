@@ -4,9 +4,10 @@
 #' `geom_area()`, `geom_ribbon()`, `geom_path()` and `geom_point()` layers
 #' draw through [geom_line_fast()], [geom_step_fast()], [geom_area_fast()],
 #' [geom_ribbon_fast()], [geom_path_fast()] and [geom_point_fast()], and
-#' plain `geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()` and
-#' `geom_hex()` layers bin through [geom_histogram_fast()],
-#' [geom_freqpoly_fast()], [geom_bin_2d_fast()] and [geom_hex_fast()], and
+#' plain `geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()`,
+#' `geom_hex()`, `geom_bar()` and `geom_count()` layers bin or count through
+#' [geom_histogram_fast()], [geom_freqpoly_fast()], [geom_bin_2d_fast()],
+#' [geom_hex_fast()], [geom_bar_fast()] and [geom_count_fast()], and
 #' plain `geom_density()`, `geom_density_2d()` and `geom_density_2d_filled()`
 #' layers compute through [geom_density_fast()], [geom_density_2d_fast()]
 #' and [geom_density_2d_filled_fast()], when their data is big, for the rest
@@ -35,9 +36,11 @@
 #' * for binned layers, the geom and stat are those of `geom_histogram()`,
 #'   `geom_freqpoly()`, `geom_bin_2d()` or `geom_hex()`, or of `stat_bin()`,
 #'   `stat_bin_2d()` or `stat_bin_hex()` with their default geoms, or of
-#'   `stat_bin()` with `geom = "line"`, `"step"`, `"area"` or `"point"`
-#'   (any position, coord and arguments). A layer with `stat = "bin"` is
-#'   only ever switched as a binned layer, never as a line or point layer;
+#'   `stat_bin()` with `geom = "line"`, `"step"`, `"area"` or `"point"`,
+#'   and for count layers those of `geom_bar()` / `stat_count()` and
+#'   `geom_count()` / `stat_sum()` (any position, coord and arguments). A
+#'   layer with `stat = "bin"` or `stat = "sum"` is only ever switched as a
+#'   binned or count layer, never as a line or point layer;
 #'   `geom_hex()` is switched only if the hexbin package is installed, so
 #'   that a plot that fails without it still fails;
 #' * for density layers, the stat is that of `geom_density()` (drawn as a
@@ -51,8 +54,8 @@
 #' Whether a switched layer then uses the fast path is decided each time
 #' the plot is built: only if the switch is still on and the layer has
 #' more than `line_rows` (lines, steps, areas, ribbons and paths),
-#' `point_rows` (points), `bin_rows` (binned layers) or `density_rows`
-#' (density layers) rows. Otherwise it is
+#' `point_rows` (points), `bin_rows` (binned and count layers) or
+#' `density_rows` (density layers) rows. Otherwise it is
 #' drawn exactly as ggplot2 draws it, without a message; compare
 #' `nrow(layer_data(p))` with the rows of your data to see whether a layer
 #' was reduced. A stacked `geom_area()` that cannot be reduced exactly (see
@@ -70,8 +73,8 @@
 #' size, alpha, shape or stroke set or size or alpha mapped, the points
 #' themselves as ragg draws them, each in its own colour (within a few
 #' levels of 255 per pixel, see [geom_point_fast()]).
-#' The binned swaps
-#' draw the same bars, tiles and hexagons as ggplot2 (see the "Same output"
+#' The binned and count swaps
+#' draw the same bars, tiles, hexagons and points as ggplot2 (see the "Same output"
 #' sections of each layer); the density swaps the same curves and contours
 #' up to rounding (within 1e-9 of each column's largest value, see
 #' [geom_density_fast()]). Turn any family off with its argument, e.g.
@@ -106,15 +109,15 @@
 #'   with `geom_ribbon()`, and `geom_path()` layers. They follow `lines`
 #'   unless given, so `ggfast_enable(lines = FALSE)` leaves the whole line
 #'   family alone.
-#' @param bins Switch `geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()`
-#'   and `geom_hex()` layers, and `stat_bin()` layers drawn as lines, steps,
-#'   areas or points.
+#' @param bins Switch `geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()`,
+#'   `geom_hex()`, `geom_bar()` and `geom_count()` layers, and `stat_bin()`
+#'   layers drawn as lines, steps, areas or points.
 #' @param line_rows Use the fast path only for line, step, area, ribbon and
 #'   path layers with more rows than this.
 #' @param point_rows Use the fast path only for point layers with more rows
 #'   than this.
-#' @param bin_rows Use the fast path only for binned layers with more rows
-#'   than this.
+#' @param bin_rows Use the fast path only for binned and count layers with
+#'   more rows than this.
 #' @param density Switch `geom_density()`, `geom_density_2d()` and
 #'   `geom_density_2d_filled()` layers, and other layers with their stats.
 #' @param density_rows Use the fast path only for density layers with more
@@ -233,7 +236,8 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
   on <- auto_switched()
   if (!quiet) {
     rows <- function(x) format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
-    binned <- c("geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex")
+    binned <- c("geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex", "geom_bar",
+                "geom_count")
     dens <- auto_density_layers
     fam <- setdiff(on, c("geom_point", binned, dens))
     what <- c(if (length(fam)) paste0(paste0(fam, "()", collapse = ", "), " above ",
@@ -254,7 +258,8 @@ auto_switched <- function() {
   c(if (isTRUE(.auto$lines)) "geom_line", if (isTRUE(.auto$steps)) "geom_step",
     if (isTRUE(.auto$areas)) c("geom_area", "geom_ribbon"),
     if (isTRUE(.auto$paths)) "geom_path", if (isTRUE(.auto$points)) "geom_point",
-    if (isTRUE(.auto$bins)) c("geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex"),
+    if (isTRUE(.auto$bins)) c("geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex",
+                              "geom_bar", "geom_count"),
     if (isTRUE(.auto$density)) auto_density_layers)
 }
 
@@ -522,8 +527,11 @@ GeomPointAutoFast <- auto_point_geom(TRUE)
 # "hist", "bin2d" or "hex" for a plain geom_histogram(), geom_freqpoly(),
 # geom_bin_2d() or geom_hex() layer, or stat_bin(), stat_bin_2d() or
 # stat_bin_hex() with its default geom (the geom and stat those functions
-# make), else NULL. stat_bin() with geom "line", "step", "area" or "point"
-# is also "hist": the stat is the same and the geom only sees its output.
+# make); "count" for geom_bar() / stat_count() (GeomBar + StatCount) and
+# "sum" for geom_count() / stat_sum() (GeomPoint + StatSum); else NULL.
+# stat_bin() with geom "line", "step", "area" or "point" is also "hist": the
+# stat is the same and the geom only sees its output. Checked before the
+# point switch, which only takes GeomPoint with StatIdentity.
 auto_bins_kind <- function(l) {
   g <- l$geom
   st <- l$stat
@@ -533,6 +541,8 @@ auto_bins_kind <- function(l) {
       identical(st, ggplot2::StatBin2d)) return("bin2d")
   if (identical(g, ggplot2::GeomHex) && identical(st, ggplot2::StatBinhex) &&
       requireNamespace("hexbin", quietly = TRUE)) return("hex")
+  if (identical(g, ggplot2::GeomBar) && identical(st, ggplot2::StatCount)) return("count")
+  if (identical(g, ggplot2::GeomPoint) && identical(st, ggplot2::StatSum)) return("sum")
   NULL
 }
 

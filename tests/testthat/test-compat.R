@@ -213,6 +213,36 @@ test_that("canary C10/C11: the fast binned stats give ggplot2's layer data", {
   ggfast:::compat_reset()
 })
 
+test_that("canary C14: the fast count stats give ggplot2's layer data", {
+  ggfast:::compat_reset()
+  for (k in c("count", "sum")) {
+    canary(ggfast:::bins_ok(k), paste("C14 probe:", ggfast:::.ggfast_state$bins_why %||% ""))
+  }
+  canary(identical(geom_bar()$stat, StatCount) && identical(geom_count()$stat, StatSum) &&
+           identical(class(StatCount), class(ggfast:::StatCountFast)) &&
+           identical(class(StatSum), class(ggfast:::StatSumFast)),
+         "C14 (stock stats StatCount, StatSum)")
+  canary(identical(names(formals(environment(StatCount$compute_group)$f)),
+                   c("self", "data", "scales", "width", "flipped_aes")) &&
+           identical(names(formals(environment(StatSum$compute_panel)$f)),
+                     c("data", "scales")),
+         "C14 (StatCount$compute_group / StatSum$compute_panel arguments)")
+  canary(isTRUE(scale_x_discrete()$na.translate) &&
+           isFALSE(scale_x_discrete(na.translate = FALSE)$na.translate),
+         "C14 (discrete scale field na.translate)")
+  ggfast:::compat_reset()
+})
+
+test_that("count layers: stock layers when the probe fails", {
+  ggfast:::compat_reset()
+  local_mocked_bindings(bins_ok = function(kind) FALSE)
+  expect_warning(l <- geom_bar_fast(), "slower fallback")
+  expect_identical(l$stat, StatCount)
+  expect_no_warning(l2 <- geom_count_fast())
+  expect_identical(l2$stat, StatSum)
+  ggfast:::compat_reset()
+})
+
 test_that("binned layers: stock layers when the probe fails, full data when an accessor breaks", {
   d <- data.frame(x = rnorm(500), y = rnorm(500))
   ggfast:::compat_reset()
@@ -255,23 +285,23 @@ test_that("binned layers: breaks that differ from ggplot2's send the group to gg
   expect_identical(ggfast:::bins_last_build(l)$stock, 1L)
 })
 
-# ---- C14: the density layers --------------------------------------------------
+# ---- C15: the density layers --------------------------------------------------
 
-test_that("canary C14: the fast density stats give ggplot2's layer data", {
+test_that("canary C15: the fast density stats give ggplot2's layer data", {
   ggfast:::compat_reset()
   for (k in c("density", "density2d", "density2d_filled")) {
-    canary(ggfast:::dens_ok(k), paste("C14 probe:", ggfast:::.ggfast_state$dens_why %||% ""))
+    canary(ggfast:::dens_ok(k), paste("C15 probe:", ggfast:::.ggfast_state$dens_why %||% ""))
   }
   canary(identical(names(formals(environment(StatDensity$compute_group)$f)),
                    c("data", "scales", "bw", "adjust", "kernel", "n", "trim", "na.rm",
                      "bounds", "flipped_aes")),
-         "C14 (StatDensity$compute_group arguments)")
+         "C15 (StatDensity$compute_group arguments)")
   canary(identical(names(formals(environment(StatDensity2d$compute_group)$f)),
                    c("data", "scales", "na.rm", "h", "adjust", "n", "...")),
-         "C14 (StatDensity2d$compute_group arguments)")
+         "C15 (StatDensity2d$compute_group arguments)")
   canary(identical(names(formals(getS3method("density", "default")))[1:6],
                    c("x", "bw", "adjust", "kernel", "weights", "window")),
-         "C14 (stats::density.default arguments)")
+         "C15 (stats::density.default arguments)")
   ggfast:::compat_reset()
 })
 

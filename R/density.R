@@ -24,7 +24,7 @@
 #    row with a missing or infinite value, so the same rows are removed and
 #    reported. The stat reads the values of all rows from the stash.
 #
-# The parts of ggplot2 (and stats, MASS) this mirrors are contract C14 in
+# The parts of ggplot2 (and stats, MASS) this mirrors are contract C15 in
 # compat-ggplot2.R; dens_ok() checks them once per session.
 
 # ---------------------------------------------------------------------------

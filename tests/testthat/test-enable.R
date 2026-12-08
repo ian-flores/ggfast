@@ -58,14 +58,14 @@ test_that("enable, disable and enabled report and restore the state", {
   before <- ggplot2_state()
   expect_false(ggfast_enabled())
   all_on <- c("geom_line", "geom_step", "geom_area", "geom_ribbon", "geom_path", "geom_point",
-              "geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex",
-              "geom_density", "geom_density_2d", "geom_density_2d_filled")
+              "geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex", "geom_bar",
+              "geom_count", "geom_density", "geom_density_2d", "geom_density_2d_filled")
   expect_message(on <- ggfast_enable(), paste0(
     "ggfast is on for: geom_line\\(\\), geom_step\\(\\), geom_area\\(\\), geom_ribbon\\(\\), ",
     "geom_path\\(\\) above 100,000 rows, geom_point\\(\\) above 100,000 rows, ",
-    "geom_histogram\\(\\), geom_freqpoly\\(\\), geom_bin_2d\\(\\), geom_hex\\(\\) above ",
-    "100,000 rows, geom_density\\(\\), geom_density_2d\\(\\), geom_density_2d_filled\\(\\) ",
-    "above 100,000 rows\\."))
+    "geom_histogram\\(\\), geom_freqpoly\\(\\), geom_bin_2d\\(\\), geom_hex\\(\\), ",
+    "geom_bar\\(\\), geom_count\\(\\) above 100,000 rows, geom_density\\(\\), ",
+    "geom_density_2d\\(\\), geom_density_2d_filled\\(\\) above 100,000 rows\\."))
   on.exit(ggfast_disable())
   expect_identical(on, all_on)
   expect_true(ggfast_enabled())
@@ -206,10 +206,12 @@ test_that("decision table: points", {
     l <- do.call(geom_point, a)
     expect_identical((base + l)@layers[[1]], l, label = paste("set", names(a), collapse = " "))
   }
-  for (l in list(geom_jitter(), geom_point(position = "jitter"), geom_count(),
+  for (l in list(geom_jitter(), geom_point(position = "jitter"),
                  geom_point(stat = "unique"), geom_point_fast(), geom_point_raster())) {
     expect_identical((base + l)@layers[[1]], l)
   }
+  # geom_count() is a count layer (bins switch), never a point layer
+  expect_identical((base + geom_count())@layers[[1]]$ggfast_auto, "bins")
 })
 
 test_that("lines and points switch separately", {
@@ -494,11 +496,13 @@ test_that("decision table: binned layers", {
   # not wrapped: other geoms or stats, and the fast layers themselves
   expect_true(swapped(ggplot(d, aes(x)) + geom_bar(stat = "bin", bins = 20)))
   expect_true(swapped(ggplot(d, aes(x, y)) + geom_tile(stat = "bin2d", bins = 20)))
-  hist_count <- suppressWarnings(geom_histogram(stat = "count"))  # bins unknown to it
-  for (l in list(geom_freqpoly(stat = "count"), hist_count,
-                 geom_point(stat = "bin2d"), geom_col(),
+  # geom_histogram(stat = "count") is GeomBar + StatCount: a count layer
+  expect_true(swapped(ggplot(d, aes(g)) + suppressWarnings(geom_histogram(stat = "count"))))
+  for (l in list(geom_freqpoly(stat = "count"), geom_point(stat = "count"),
+                 geom_point(stat = "bin2d"), geom_col(), geom_bar(stat = "identity"),
                  geom_point(stat = "binhex"), geom_histogram_fast(), geom_bin_2d_fast(),
-                 geom_hex_fast(), geom_freqpoly_fast(), geom_ribbon(stat = "bin"))) {
+                 geom_hex_fast(), geom_freqpoly_fast(), geom_ribbon(stat = "bin"),
+                 geom_bar_fast(), geom_count_fast(), geom_line(stat = "sum"))) {
     expect_identical((ggplot(d, aes(x, y)) + l)@layers[[1]], l)
   }
 })
@@ -605,6 +609,57 @@ test_that("a failing binned fast path falls back to the stock layer", {
   expect_false(p@layers[[1]]$ggfast_swapped)
   expect_identical(p@layers[[1]]$stat, ggplot2::StatBin)
   ggfast:::compat_reset()
+})
+
+# ---- count layers -------------------------------------------------------------
+
+test_that("count layers: switched on, left alone off and below the threshold", {
+  d <- bins_data()
+  d$xr <- round(d$x)
+  d$yr <- round(d$y)
+  cases <- list(
+    list(ggplot(d, aes(g, fill = f)), function() geom_bar(position = "dodge")),
+    list(ggplot(d, aes(xr, weight = w)) + facet_wrap(~f, scales = "free"),
+         function() geom_bar()),
+    list(ggplot(d, aes(y = g)), function() stat_count()),
+    list(ggplot(d, aes(g, y = after_stat(prop), group = 1)), function() geom_bar()),
+    list(ggplot(d, aes(xr, yr, colour = g)), function() geom_count()),
+    list(ggplot(d, aes(xr, yr)), function() stat_sum()),
+    list(ggplot(d, aes(g, f)), function() geom_point(stat = "sum")))
+  stock <- lapply(cases, function(cs) ld_quiet(cs[[1]] + cs[[2]]()))
+  # on (with every other switch on too): counted in Rust, never wrapped as a
+  # point layer
+  local_enabled(bin_rows = 1e4, line_rows = 1e4, point_rows = 1e4)
+  for (i in seq_along(cases)) {
+    p <- cases[[i]][[1]] + cases[[i]][[2]]()
+    expect_identical(p@layers[[1]]$ggfast_auto, "bins")
+    expect_identical(ld_quiet(p), stock[[i]])
+    st <- ggfast:::bins_last_build(p@layers[[1]])
+    expect_identical(st$mode, "reduced")
+    expect_gt(st$rust, 0L)
+    expect_true(p@layers[[1]]$ggfast_swapped)
+  }
+  # below the threshold: the stock stat counts, same data
+  small <- d[1:5000, ]
+  p <- ggplot(small, aes(g)) + geom_bar()
+  expect_false(swapped(p))
+  expect_identical(p@layers[[1]]$stat, ggplot2::StatCount)
+  expect_identical(ld_quiet(p), ld_quiet(ggplot(small, aes(g)) + geom_bar()))
+  expect_false(swapped(ggplot(small, aes(xr, yr)) + geom_count()))
+  # bins off, every other switch on: left alone
+  ggfast_enable(bins = FALSE, bin_rows = 1e4, line_rows = 1e4, point_rows = 1e4, quiet = TRUE)
+  for (i in seq_along(cases)) {
+    l <- cases[[i]][[2]]()
+    p <- cases[[i]][[1]] + l
+    expect_identical(p@layers[[1]], l)
+    expect_identical(ld_quiet(p), stock[[i]])
+  }
+  # off: left alone
+  ggfast_disable()
+  l <- geom_bar()
+  expect_identical((ggplot(d, aes(g)) + l)@layers[[1]], l)
+  l <- geom_count()
+  expect_identical((ggplot(d, aes(xr, yr)) + l)@layers[[1]], l)
 })
 
 # ---- density layers -----------------------------------------------------------

@@ -3241,6 +3241,176 @@ fn bins_prep_raw(x: &[f64], y: &[f64], w: &[f64], cell: &[i32], n_cells: i32) ->
     list!(standin = si, perm = perm, ranges = ranges).into_robj()
 }
 
+/// FxHash-style hasher for the count keys (std's default SipHash is several
+/// times slower and the keys are not attacker-controlled).
+#[derive(Default)]
+struct CountHasher(u64);
+
+impl std::hash::Hasher for CountHasher {
+    #[inline(always)]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    #[inline(always)]
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u64(b as u64);
+        }
+    }
+    #[inline(always)]
+    fn write_u32(&mut self, x: u32) {
+        self.write_u64(x as u64);
+    }
+    #[inline(always)]
+    fn write_u64(&mut self, x: u64) {
+        self.0 = (self.0.rotate_left(5) ^ x).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+}
+
+type CountMap =
+    std::collections::HashMap<(u32, u64, u64), usize, std::hash::BuildHasherDefault<CountHasher>>;
+
+/// Bits of a finite double as a key: values that compare equal (0 and -0)
+/// get the same key, as for R's unique().
+#[inline(always)]
+fn count_key_bits(v: f64) -> u64 {
+    if v == 0.0 {
+        0
+    } else {
+        v.to_bits()
+    }
+}
+
+/// Per key (cell, a, b) of the rows of one chunk, in order of first
+/// appearance: first row, sum of the weights (number of rows when `w` is
+/// empty) and first row whose weight differs from the first row's.
+type CountAcc = Vec<(usize, f64, usize)>;
+
+fn count_chunk(
+    a: &[f64],
+    b: &[f64],
+    cell: &[i32],
+    w: &[f64],
+    lo: usize,
+    hi: usize,
+) -> (CountMap, CountAcc) {
+    let mut map = CountMap::default();
+    let mut acc: CountAcc = Vec::new();
+    for i in lo..hi {
+        let bi = if b.is_empty() { 0.0 } else { b[i] };
+        if !a[i].is_finite() || !bi.is_finite() {
+            continue;
+        }
+        let c = if cell.is_empty() { 0 } else { cell[i] as u32 };
+        let key = (c, count_key_bits(a[i]), count_key_bits(bi));
+        let wi = if w.is_empty() { 1.0 } else { w[i] };
+        match map.get(&key) {
+            Some(&k) => {
+                let e = &mut acc[k];
+                e.1 += wi;
+                if e.2 == NONE && !w.is_empty() && wi != w[e.0] {
+                    e.2 = i;
+                }
+            }
+            None => {
+                map.insert(key, acc.len());
+                acc.push((i, wi, NONE));
+            }
+        }
+    }
+    (map, acc)
+}
+
+/// Stand-in reduction of the count layers (stat_count(), stat_sum()). Rows
+/// are keyed by (cell, a, b): `cell` as for bins_prep_raw(), `a` the
+/// counted position (or a code of a discrete one), `b` the second position
+/// of stat_sum() (empty for stat_count()). Returns list(standin, sum):
+/// * standin: sorted 1-based rows that stand in for the data in ggplot2's
+///   pipeline: every row whose a (or b) is not finite, per key the first
+///   row and the first row whose weight differs from the first row's (if
+///   `w` is given; so the same columns are constant within each group).
+/// * sum: per stand-in row the sum of the weights of the rows of its key
+///   (the number of rows when `w` is empty) on the key's first row, 0 on
+///   every other stand-in row.
+///
+/// Weights must be finite (the caller checks). Sums are added in row order
+/// within chunks of rows and the chunk sums in chunk order.
+/// @noRd
+#[extendr]
+fn count_prep_raw(
+    a: &[f64],
+    b: &[f64],
+    cell: &[i32],
+    n_cells: i32,
+    w: &[f64],
+    parallel: bool,
+) -> Robj {
+    let n = a.len();
+    if (!b.is_empty() && b.len() != n) || (!w.is_empty() && w.len() != n) {
+        throw_r_error("length mismatch");
+    }
+    if !cell.is_empty() && cell.len() != n {
+        throw_r_error("cell must have one value per row");
+    }
+    let nc = if cell.is_empty() {
+        1
+    } else {
+        n_cells.max(1) as usize
+    };
+    if cell.iter().any(|&c| c < 1 || c as usize > nc) {
+        throw_r_error("cell id out of range");
+    }
+    // rows that are not finite
+    let extra: Vec<usize> = (0..n)
+        .filter(|&i| !(a[i].is_finite() && (b.is_empty() || b[i].is_finite())))
+        .collect();
+    // per key: first row, sum and first differing weight, chunk by chunk
+    let chunk = 1usize << 20;
+    let nchunks = n.div_ceil(chunk).max(1);
+    let one = |k: usize| count_chunk(a, b, cell, w, k * chunk, ((k + 1) * chunk).min(n));
+    let parts: Vec<(CountMap, CountAcc)> = if parallel && nchunks > 1 {
+        with_pool(|| (0..nchunks).into_par_iter().map(one).collect())
+    } else {
+        (0..nchunks).map(one).collect()
+    };
+    let mut parts = parts.into_iter();
+    let (mut map, mut acc) = parts.next().unwrap_or_default();
+    for (m, part) in parts {
+        // in order of first appearance within the chunk
+        let mut keys: Vec<((u32, u64, u64), usize)> = m.into_iter().collect();
+        keys.sort_unstable_by_key(|kv| kv.1);
+        for (key, k) in keys {
+            let (i, s, d) = part[k];
+            match map.get(&key) {
+                Some(&j) => {
+                    let e = &mut acc[j];
+                    e.1 += s;
+                    if e.2 == NONE && !w.is_empty() {
+                        e.2 = if w[i] != w[e.0] { i } else { d };
+                    }
+                }
+                None => {
+                    map.insert(key, acc.len());
+                    acc.push((i, s, d));
+                }
+            }
+        }
+    }
+    // first rows carry the sums; the other stand-in rows add 0
+    let mut rows: Vec<(usize, f64)> = Vec::with_capacity(acc.len() + extra.len());
+    for &(i, s, d) in &acc {
+        rows.push((i, s));
+        if d != NONE {
+            rows.push((d, 0.0));
+        }
+    }
+    rows.extend(extra.into_iter().map(|i| (i, 0.0)));
+    rows.sort_unstable_by_key(|r| r.0);
+    let si: Vec<i32> = rows.iter().map(|r| (r.0 + 1) as i32).collect();
+    let sums: Vec<f64> = rows.iter().map(|r| r.1).collect();
+    list!(standin = si, sum = sums).into_robj()
+}
+
 /// Histogram counts: per bin of `breaks` (ggplot2's fuzzy breaks, closed on
 /// the right if `right`), the number of rows (w empty) or the sum of their
 /// weights (NaN weights add 0). Returns doubles, one per bin.
@@ -5003,6 +5173,7 @@ extendr_module! {
     fn path_reduce_raw;
     fn path_ink_raw;
     fn bins_prep_raw;
+    fn count_prep_raw;
     fn bin1d_raw;
     fn bin2d_cells_raw;
     fn hexbin_raw;

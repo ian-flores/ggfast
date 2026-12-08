@@ -30,7 +30,8 @@ files <- list(
     col_cond = "char_colour_20261207_conditions.txt",
     family   = "line_family_20261207-165554.csv",
     pathd    = "path_dense_20261207-235944.csv",
-    binned   = c("bins_20261207-181216.csv", "bins_20261207-232653.csv"),
+    binned   = c("bins_20261207-181216.csv", "bins_20261207-232653.csv",
+                 "bins_20261208-065642.csv"),
     density  = "density_20261208-070903.csv",
     scatter  = "scatter_features_20261207-194631.csv")
 
@@ -260,18 +261,23 @@ knitr::kable(pd_tab, align = c("l", "l", "r", "r", "r", "r", "l", "r"), row.name
 differences are pixels covered exactly half by black ink, which differ
 by one level in red (see [How it works](how-it-works.html#dense-paths-as-images)).
 
-## Histograms, 2D bins and hexagons
+## Histograms, 2D bins, hexagons and counts
 
 `geom_histogram(bins = 100)` with one group and with three stacked
 groups, `geom_freqpoly(bins = 100)` with three groups,
 `geom_bin_2d(bins = 100)` and `geom_hex(bins = 60)`, against the fast
-layers, on the scatter data. The layer data was checked to be identical
+layers, on the scatter data. The count layers: `geom_bar()` of a
+character x with 5 levels, alone and dodged by a fill with 3 levels, and
+of x rounded to 3 decimals (about 8,000 distinct values), and
+`geom_count()` of x and y rounded to 1 decimal. The layer data was checked to be identical
 before each timing. "Rows to ggplot2" is how many rows the fast layer
 passed on; every row is counted:
 
 ```{r binned-table}
 bin_lab <- c(histogram = "histogram", histogram_fill = "histogram, 3 stacked groups",
-             freqpoly = "frequency polygon, 3 groups", bin_2d = "2D bins", hex = "hexagons")
+             freqpoly = "frequency polygon, 3 groups", bin_2d = "2D bins", hex = "hexagons",
+             bar = "bars, 5 levels", bar_fill = "bars, 5 levels dodged by 3 groups",
+             bar_continuous = "bars, rounded numeric x", count = "geom_count()")
 bin_row <- function(cl, n) {
     f <- binned[binned$cell == cl & binned$n == n, ]
     st <- f$median_s[f$layer == "stock"]; fa <- f$median_s[f$layer == "fast"]
@@ -290,7 +296,9 @@ knitr::kable(bin_tab, align = c("l", "l", "r", "r", "r", "r"), row.names = FALSE
 The gain grows with the data: the fast layers' time is mostly ggplot2
 building and drawing a plot of 100 bars or a few thousand tiles, which
 does not depend on the number of rows, while ggplot2's own time is mostly
-per-row work before its stat runs.
+per-row work before its stat runs. `stat_count()` and `stat_sum()` are
+already vectorised, so for the count layers the gain comes almost
+entirely from handing ggplot2 one row per bar or location.
 
 ## Densities
 
@@ -452,7 +460,7 @@ cond <- data.frame(
                 "numeric colour, alpha and size",
                 "steps, ribbons, areas and paths",
                 "dense paths",
-                "histograms, 2D bins and hexagons",
+                "histograms, 2D bins, hexagons and counts",
                 "densities",
                 "100 million rows",
                 "character or factor colour"),

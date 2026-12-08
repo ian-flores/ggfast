@@ -113,7 +113,7 @@ measured.
   shows whichever point was drawn last. With `size` or `alpha`, dense
   translucent regions differ slightly from ragg, which rounds to 8 bits
   after every point.
-* **Histograms, 2D bins, hexagons.** Nothing changes; only sums of
+* **Histograms, 2D bins, hexagons, bars, counts.** Nothing changes; only sums of
   non-integer weights can differ in the last digits.
 * **Densities.** Nothing visible changes; the values differ from
   ggplot2's by rounding only (about 1e-14 of the largest value).

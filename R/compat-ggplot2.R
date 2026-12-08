@@ -81,7 +81,21 @@
 #     sets clip; argument of coord_cartesian(), field undocumented).
 #     Checked once per session by compat_path_ink_ok(); if it fails, the
 #     layer draws its reduced rows (one message).
-#  C14 (density layers only) The fast density stats mirror ggplot2 4.0's
+#  C14 (count layers only: geom_bar_fast(), geom_count_fast()) The count
+#     stats rely on C11 and on ggplot2 4.0's StatCount and StatSum:
+#     StatCount$compute_group() sums data$weight per distinct x (rowsum())
+#     and StatSum$compute_panel() sums it per combination of the aesthetic
+#     columns, so stand-in rows whose weights are replaced by the sums of
+#     the rows they stand for give the same counts; StatCount$setup_params()
+#     takes the bar width from resolution() of the layer's positions, which
+#     depends only on their distinct values; Stat$compute_layer() removes
+#     rows whose position is not finite (and reports how many) before the
+#     stat; a discrete position scale maps every value, NA included unless
+#     its $na.translate field (undocumented) is FALSE, to a position. Checked
+#     once per session by bins_ok("count") and bins_ok("sum") (layer_data()
+#     of the fast and stock layers on probe plots); if a probe fails, that
+#     layer is the stock layer.
+#  C15 (density layers only) The fast density stats mirror ggplot2 4.0's
 #     StatDensity$compute_group(), compute_density(), fit_data_to_bounds(),
 #     precompute_bw() and reflect_density(), stats::density.default()
 #     (R >= 4.2: BinDist, the 2n FFT grid, approx()), bw.nrd0(), bw.nrd(),
@@ -207,6 +221,14 @@ compat_scale_na_value_is_na <- function(sc) {
   if (is.null(sc)) return(TRUE)
   v <- compat_guard("Scale$na.value", sc$na.value)
   length(v) == 1L && is.na(v)
+}
+
+# A discrete scale's $na.translate (C14): FALSE when NA values become
+# missing (and their rows are removed) instead of a position of their own.
+compat_scale_na_translate <- function(sc) {
+  if (is.null(sc)) return(TRUE)
+  v <- compat_guard("Scale$na.translate", sc$na.translate)
+  !isFALSE(v)
 }
 
 # The stock compute_aesthetics of a layer extended with compat_extend_layer()

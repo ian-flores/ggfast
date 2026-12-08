@@ -356,7 +356,7 @@ all.equal(layer_data(p), layer_data(q), tolerance = 1e-9)
 `ggfast_enable()` switches plain `geom_line()`, `geom_step()`,
 `geom_area()`, `geom_ribbon()`, `geom_path()`, `geom_point()`,
 `geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()`, `geom_hex()`,
-`geom_density()`, `geom_density_2d()` and `geom_density_2d_filled()`
+`geom_bar()`, `geom_count()`, `geom_density()`, `geom_density_2d()` and `geom_density_2d_filled()`
 layers with more than 100,000 rows to the fast layers, for the rest of
 the session. Code that calls them, yours or a package's, needs no
 changes:
