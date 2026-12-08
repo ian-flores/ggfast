@@ -1,4 +1,4 @@
-# Violins whose densities are computed from all rows, without ggplot2 processing every row
+# Violins whose densities are computed in Rust
 
 A drop-in for
 [`geom_violin()`](https://ggplot2.tidyverse.org/reference/geom_violin.html):

@@ -1,20 +1,19 @@
-# Step layer that keeps each pixel column's extremes
+# Step layer drawn as an exact image, or from each pixel column's extremes
 
 A drop-in for
 [`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-that draws a step function from a few rows per pixel: it keeps the same
-rows as
-[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
-(per group and x bucket, the first and last row and the rows with the
-lowest and highest y) and draws them with
-[`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html).
-Every bucket spans exactly the same values as the full step; the picture
-differs only in anti-aliased pixels (see "Not pixel-identical to
-geom_step()"). A noisy step, one that goes up and down many times within
-a pixel column, is drawn as an image of the full step instead, which on
-ragg has the same pixels as
+that draws the same step function faster on large data: a noisy step,
+one that goes up and down many times within a pixel column, as an image
+of the full step, which on ragg has the same pixels as
 [`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-(see "Raster mode").
+(see "Raster mode"); a smooth step from a few rows per pixel, which
+differs only in anti-aliased pixels (see "Not pixel-identical to
+geom_step()"). Those are the rows
+[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
+keeps (per group and x bucket, the first and last row and the rows with
+the lowest and highest y), drawn with
+[`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html);
+every bucket spans exactly the same values as the full step.
 
 ## Usage
 

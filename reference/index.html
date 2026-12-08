@@ -38,25 +38,9 @@
     </div>
 
     <div class="section level2">
-      <h2 id="use-it-everywhere">Use it everywhere<a class="anchor" aria-label="anchor" href="#use-it-everywhere"></a></h2>
+      <h2 id="lines-and-paths">Lines and paths<a class="anchor" aria-label="anchor" href="#lines-and-paths"></a></h2>
 
-      <div class="section-desc"><p>Switch plain ggplot2 layers on large data to the fast layers for the session, without editing code.</p></div>
-
-      <dl></dl></div><div class="section level2">
-
-
-
-
-      <dl><dt>
-
-          <code><a href="ggfast_enable.html">ggfast_enable()</a></code> <code><a href="ggfast_enable.html">ggfast_disable()</a></code> <code><a href="ggfast_enable.html">ggfast_enabled()</a></code>
-
-        </dt>
-        <dd>Use the fast layers for every large plot, without changing any code</dd>
-      </dl></div><div class="section level2">
-      <h2 id="lines-areas-and-paths">Lines, areas and paths<a class="anchor" aria-label="anchor" href="#lines-areas-and-paths"></a></h2>
-
-      <div class="section-desc"><p>Drop-ins for the ggplot2 layer of the same name without <code>_fast</code>. They keep the rows that give every pixel column its extremes; a dense path is drawn as an image.</p></div>
+      <div class="section-desc"><p>Drop-ins for the ggplot2 layers of the same name without <code>_fast</code>. A noisy line or dense path is drawn as an exact image; otherwise the layer keeps the rows that give every pixel column its extremes.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -68,14 +52,21 @@
           <code><a href="geom_line_fast.html">geom_line_fast()</a></code>
 
         </dt>
-        <dd>Line layer that keeps each pixel column's extremes</dd>
+        <dd>Line layer drawn as an exact image, or from each pixel column's extremes</dd>
 
         <dt>
 
           <code><a href="geom_step_fast.html">geom_step_fast()</a></code>
 
         </dt>
-        <dd>Step layer that keeps each pixel column's extremes</dd>
+        <dd>Step layer drawn as an exact image, or from each pixel column's extremes</dd>
+
+        <dt>
+
+          <code><a href="geom_path_fast.html">geom_path_fast()</a></code>
+
+        </dt>
+        <dd>Path layer reduced to a quarter pixel, or drawn as an image</dd>
 
         <dt>
 
@@ -90,17 +81,10 @@
 
         </dt>
         <dd>Area layer that keeps each pixel column's extremes</dd>
-
-        <dt>
-
-          <code><a href="geom_path_fast.html">geom_path_fast()</a></code>
-
-        </dt>
-        <dd>Path layer reduced to a quarter pixel, or drawn as an image</dd>
       </dl></div><div class="section level2">
-      <h2 id="scatter-plots">Scatter plots<a class="anchor" aria-label="anchor" href="#scatter-plots"></a></h2>
+      <h2 id="points">Points<a class="anchor" aria-label="anchor" href="#points"></a></h2>
 
-      <div class="section-desc"><p>A drop-in for <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> that draws one image per panel: counts, a summary of a numeric colour, or the points themselves.</p></div>
+      <div class="section-desc"><p>A drop-in for <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> that draws one image per panel: counts per pixel, a summary of a numeric colour, or the points themselves.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -113,17 +97,10 @@
 
         </dt>
         <dd>Scatter layer for big data, drawn as one image per panel</dd>
-
-        <dt>
-
-          <code><a href="last_draw_geometry.html">last_draw_geometry()</a></code>
-
-        </dt>
-        <dd>Pixel geometry of the last images a geom_point_fast() layer drew</dd>
       </dl></div><div class="section level2">
-      <h2 id="histograms-d-bins-hexagons-and-counts">Histograms, 2D bins, hexagons and counts<a class="anchor" aria-label="anchor" href="#histograms-d-bins-hexagons-and-counts"></a></h2>
+      <h2 id="bins-and-counts">Bins and counts<a class="anchor" aria-label="anchor" href="#bins-and-counts"></a></h2>
 
-      <div class="section-desc"><p>Drop-ins that give the same layer data as the ggplot2 layers and count every row in Rust.</p></div>
+      <div class="section-desc"><p>The same layer data as the ggplot2 layers; every row is counted in Rust.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -174,7 +151,7 @@
       </dl></div><div class="section level2">
       <h2 id="densities">Densities<a class="anchor" aria-label="anchor" href="#densities"></a></h2>
 
-      <div class="section-desc"><p>Drop-ins that give the layer data of the ggplot2 layers up to rounding, with the passes over every row in Rust.</p></div>
+      <div class="section-desc"><p>The same layer data as the ggplot2 layers, to rounding; the passes over every row run in Rust.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -197,7 +174,7 @@
       </dl></div><div class="section level2">
       <h2 id="boxplots-violins-and-summaries">Boxplots, violins and summaries<a class="anchor" aria-label="anchor" href="#boxplots-violins-and-summaries"></a></h2>
 
-      <div class="section-desc"><p>Drop-ins that give the same layer data as the ggplot2 layers and compute each group’s statistics from every row in Rust.</p></div>
+      <div class="section-desc"><p>The same layer data as the ggplot2 layers; each group is summarised from every row in Rust.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -216,7 +193,7 @@
           <code><a href="geom_violin_fast.html">geom_violin_fast()</a></code>
 
         </dt>
-        <dd>Violins whose densities are computed from all rows, without ggplot2 processing every row</dd>
+        <dd>Violins whose densities are computed in Rust</dd>
 
         <dt>
 
@@ -224,6 +201,61 @@
 
         </dt>
         <dd>Summaries of y at each x, computed in Rust</dd>
+      </dl></div><div class="section level2">
+      <h2 id="small-marks-and-bars">Small marks and bars<a class="anchor" aria-label="anchor" href="#small-marks-and-bars"></a></h2>
+
+      <div class="section-desc"><p>ggplot2 builds the layer as usual; each panel is drawn as one image, every mark as ragg draws it.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="geom_segment_fast.html">geom_segment_fast()</a></code> <code><a href="geom_segment_fast.html">geom_spoke_fast()</a></code> <code><a href="geom_segment_fast.html">geom_rug_fast()</a></code>
+
+        </dt>
+        <dd>Segments, spokes and rugs drawn as one image per panel</dd>
+
+        <dt>
+
+          <code><a href="geom_rect_fast.html">geom_rect_fast()</a></code> <code><a href="geom_rect_fast.html">geom_tile_fast()</a></code> <code><a href="geom_rect_fast.html">geom_col_fast()</a></code>
+
+        </dt>
+        <dd>Rects, tiles and bars drawn as one image per panel</dd>
+      </dl></div><div class="section level2">
+      <h2 id="everywhere-at-once">Everywhere at once<a class="anchor" aria-label="anchor" href="#everywhere-at-once"></a></h2>
+
+      <div class="section-desc"><p>Switch plain ggplot2 layers on large data to the fast layers for the session, without editing code.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="ggfast_enable.html">ggfast_enable()</a></code> <code><a href="ggfast_enable.html">ggfast_disable()</a></code> <code><a href="ggfast_enable.html">ggfast_enabled()</a></code>
+
+        </dt>
+        <dd>Use the fast layers for every large plot, without changing any code</dd>
+      </dl></div><div class="section level2">
+      <h2 id="data-that-does-not-fit-in-memory">Data that does not fit in memory<a class="anchor" aria-label="anchor" href="#data-that-does-not-fit-in-memory"></a></h2>
+
+      <div class="section-desc"><p>Read DuckDB, database, Arrow and Parquet data in batches instead of as a data frame.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="ggfast_source.html">ggfast_source()</a></code>
+
+        </dt>
+        <dd>Read plot data from DuckDB, a database or Arrow in batches</dd>
       </dl></div><div class="section level2">
       <h2 id="lower-level-layers">Lower-level layers<a class="anchor" aria-label="anchor" href="#lower-level-layers"></a></h2>
 
@@ -247,6 +279,13 @@
 
         </dt>
         <dd>Scatter binned at draw time into one count image</dd>
+
+        <dt>
+
+          <code><a href="last_draw_geometry.html">last_draw_geometry()</a></code>
+
+        </dt>
+        <dd>Pixel geometry of the last images a geom_point_fast() layer drew</dd>
       </dl></div><div class="section level2">
       <h2 id="kernels">Kernels<a class="anchor" aria-label="anchor" href="#kernels"></a></h2>
 

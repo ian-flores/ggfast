@@ -1,48 +1,37 @@
 # Package index
 
-## Use it everywhere
+## Lines and paths
 
-Switch plain ggplot2 layers on large data to the fast layers for the
-session, without editing code.
-
-- [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-  [`ggfast_disable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-  [`ggfast_enabled()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-  : Use the fast layers for every large plot, without changing any code
-
-## Lines, areas and paths
-
-Drop-ins for the ggplot2 layer of the same name without `_fast`. They
-keep the rows that give every pixel column its extremes; a dense path is
-drawn as an image.
+Drop-ins for the ggplot2 layers of the same name without `_fast`. A
+noisy line or dense path is drawn as an exact image; otherwise the layer
+keeps the rows that give every pixel column its extremes.
 
 - [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
-  : Line layer that keeps each pixel column's extremes
+  : Line layer drawn as an exact image, or from each pixel column's
+  extremes
 - [`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md)
-  : Step layer that keeps each pixel column's extremes
+  : Step layer drawn as an exact image, or from each pixel column's
+  extremes
+- [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)
+  : Path layer reduced to a quarter pixel, or drawn as an image
 - [`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md)
   : Ribbon layer that keeps each pixel column's extremes
 - [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md)
   : Area layer that keeps each pixel column's extremes
-- [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)
-  : Path layer reduced to a quarter pixel, or drawn as an image
 
-## Scatter plots
+## Points
 
 A drop-in for
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
-that draws one image per panel: counts, a summary of a numeric colour,
-or the points themselves.
+that draws one image per panel: counts per pixel, a summary of a numeric
+colour, or the points themselves.
 
 - [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
   : Scatter layer for big data, drawn as one image per panel
-- [`last_draw_geometry()`](https://ian-flores.github.io/ggfast/reference/last_draw_geometry.md)
-  : Pixel geometry of the last images a geom_point_fast() layer drew
 
-## Histograms, 2D bins, hexagons and counts
+## Bins and counts
 
-Drop-ins that give the same layer data as the ggplot2 layers and count
-every row in Rust.
+The same layer data as the ggplot2 layers; every row is counted in Rust.
 
 - [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md)
   : Histogram layer that bins in Rust
@@ -59,8 +48,8 @@ every row in Rust.
 
 ## Densities
 
-Drop-ins that give the layer data of the ggplot2 layers up to rounding,
-with the passes over every row in Rust.
+The same layer data as the ggplot2 layers, to rounding; the passes over
+every row run in Rust.
 
 - [`geom_density_fast()`](https://ian-flores.github.io/ggfast/reference/geom_density_fast.md)
   : Smoothed density layer that bins in Rust
@@ -70,16 +59,47 @@ with the passes over every row in Rust.
 
 ## Boxplots, violins and summaries
 
-Drop-ins that give the same layer data as the ggplot2 layers and compute
-each group’s statistics from every row in Rust.
+The same layer data as the ggplot2 layers; each group is summarised from
+every row in Rust.
 
 - [`geom_boxplot_fast()`](https://ian-flores.github.io/ggfast/reference/geom_boxplot_fast.md)
   : Boxplots whose statistics are computed in Rust
 - [`geom_violin_fast()`](https://ian-flores.github.io/ggfast/reference/geom_violin_fast.md)
-  : Violins whose densities are computed from all rows, without ggplot2
-  processing every row
+  : Violins whose densities are computed in Rust
 - [`stat_summary_fast()`](https://ian-flores.github.io/ggfast/reference/stat_summary_fast.md)
   : Summaries of y at each x, computed in Rust
+
+## Small marks and bars
+
+ggplot2 builds the layer as usual; each panel is drawn as one image,
+every mark as ragg draws it.
+
+- [`geom_segment_fast()`](https://ian-flores.github.io/ggfast/reference/geom_segment_fast.md)
+  [`geom_spoke_fast()`](https://ian-flores.github.io/ggfast/reference/geom_segment_fast.md)
+  [`geom_rug_fast()`](https://ian-flores.github.io/ggfast/reference/geom_segment_fast.md)
+  : Segments, spokes and rugs drawn as one image per panel
+- [`geom_rect_fast()`](https://ian-flores.github.io/ggfast/reference/geom_rect_fast.md)
+  [`geom_tile_fast()`](https://ian-flores.github.io/ggfast/reference/geom_rect_fast.md)
+  [`geom_col_fast()`](https://ian-flores.github.io/ggfast/reference/geom_rect_fast.md)
+  : Rects, tiles and bars drawn as one image per panel
+
+## Everywhere at once
+
+Switch plain ggplot2 layers on large data to the fast layers for the
+session, without editing code.
+
+- [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  [`ggfast_disable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  [`ggfast_enabled()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  : Use the fast layers for every large plot, without changing any code
+
+## Data that does not fit in memory
+
+Read DuckDB, database, Arrow and Parquet data in batches instead of as a
+data frame.
+
+- [`ggfast_source()`](https://ian-flores.github.io/ggfast/reference/ggfast_source.md)
+  : Read plot data from DuckDB, a database or Arrow in batches
 
 ## Lower-level layers
 
@@ -90,6 +110,8 @@ are slower, and are the fallbacks of the fast layers.
   : M4 reduction as a stat, after ggplot2 has trained its scales
 - [`geom_point_raster()`](https://ian-flores.github.io/ggfast/reference/geom_point_raster.md)
   : Scatter binned at draw time into one count image
+- [`last_draw_geometry()`](https://ian-flores.github.io/ggfast/reference/last_draw_geometry.md)
+  : Pixel geometry of the last images a geom_point_fast() layer drew
 
 ## Kernels
 

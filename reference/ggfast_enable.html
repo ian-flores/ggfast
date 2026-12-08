@@ -9,9 +9,13 @@ geom_histogram_fast(), geom_freqpoly_fast(), geom_bin_2d_fast(),
 geom_hex_fast(), geom_bar_fast() and geom_count_fast(), and
 plain geom_density(), geom_density_2d() and geom_density_2d_filled()
 layers compute through geom_density_fast(), geom_density_2d_fast()
-and geom_density_2d_filled_fast(), and plain geom_boxplot(),
+and geom_density_2d_filled_fast(), plain geom_boxplot(),
 geom_violin() and stat_summary() layers compute through
 geom_boxplot_fast(), geom_violin_fast() and stat_summary_fast(),
+and plain geom_segment(), geom_spoke(), geom_rug(), geom_rect(),
+geom_tile() and geom_col() layers draw as geom_segment_fast(),
+geom_spoke_fast(), geom_rug_fast(), geom_rect_fast(),
+geom_tile_fast() and geom_col_fast(),
 when their data is big, for the rest of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. ggfast_disable() turns it off."><meta property="og:description" content="ggfast_enable() makes plain geom_line(), geom_step(),
@@ -24,9 +28,13 @@ geom_histogram_fast(), geom_freqpoly_fast(), geom_bin_2d_fast(),
 geom_hex_fast(), geom_bar_fast() and geom_count_fast(), and
 plain geom_density(), geom_density_2d() and geom_density_2d_filled()
 layers compute through geom_density_fast(), geom_density_2d_fast()
-and geom_density_2d_filled_fast(), and plain geom_boxplot(),
+and geom_density_2d_filled_fast(), plain geom_boxplot(),
 geom_violin() and stat_summary() layers compute through
 geom_boxplot_fast(), geom_violin_fast() and stat_summary_fast(),
+and plain geom_segment(), geom_spoke(), geom_rug(), geom_rect(),
+geom_tile() and geom_col() layers draw as geom_segment_fast(),
+geom_spoke_fast(), geom_rug_fast(), geom_rect_fast(),
+geom_tile_fast() and geom_col_fast(),
 when their data is big, for the rest of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. ggfast_disable() turns it off."></head><body>
@@ -80,9 +88,13 @@ plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html
 <code><a href="geom_hex_fast.html">geom_hex_fast()</a></code>, <code><a href="geom_bar_fast.html">geom_bar_fast()</a></code> and <code><a href="geom_count_fast.html">geom_count_fast()</a></code>, and
 plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_density.html" class="external-link">geom_density()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_density_2d.html" class="external-link">geom_density_2d()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_density_2d.html" class="external-link">geom_density_2d_filled()</a></code>
 layers compute through <code><a href="geom_density_fast.html">geom_density_fast()</a></code>, <code><a href="geom_density_2d_fast.html">geom_density_2d_fast()</a></code>
-and <code><a href="geom_density_2d_fast.html">geom_density_2d_filled_fast()</a></code>, and plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_boxplot.html" class="external-link">geom_boxplot()</a></code>,
+and <code><a href="geom_density_2d_fast.html">geom_density_2d_filled_fast()</a></code>, plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_boxplot.html" class="external-link">geom_boxplot()</a></code>,
 <code><a href="https://ggplot2.tidyverse.org/reference/geom_violin.html" class="external-link">geom_violin()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/stat_summary.html" class="external-link">stat_summary()</a></code> layers compute through
 <code><a href="geom_boxplot_fast.html">geom_boxplot_fast()</a></code>, <code><a href="geom_violin_fast.html">geom_violin_fast()</a></code> and <code><a href="stat_summary_fast.html">stat_summary_fast()</a></code>,
+and plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_segment.html" class="external-link">geom_segment()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_spoke.html" class="external-link">geom_spoke()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_rug.html" class="external-link">geom_rug()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_tile.html" class="external-link">geom_rect()</a></code>,
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_tile.html" class="external-link">geom_tile()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_col()</a></code> layers draw as <code><a href="geom_segment_fast.html">geom_segment_fast()</a></code>,
+<code><a href="geom_segment_fast.html">geom_spoke_fast()</a></code>, <code><a href="geom_segment_fast.html">geom_rug_fast()</a></code>, <code><a href="geom_rect_fast.html">geom_rect_fast()</a></code>,
+<code><a href="geom_rect_fast.html">geom_tile_fast()</a></code> and <code><a href="geom_rect_fast.html">geom_col_fast()</a></code>,
 when their data is big, for the rest of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. <code>ggfast_disable()</code> turns it off.</p>
@@ -105,14 +117,16 @@ edited. <code>ggfast_disable()</code> turns it off.</p>
 <span>  density_rows <span class="op">=</span> <span class="fl">1e+05</span>,</span>
 <span>  summaries <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  summary_rows <span class="op">=</span> <span class="fl">1e+05</span>,</span>
-<span>  raster <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"ggfast.raster"</span>, <span class="fu">raster_default</span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
+<span>  raster <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"ggfast.raster"</span>, <span class="fu">raster_default</span><span class="op">(</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  marks <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  mark_rows <span class="op">=</span> <span class="fl">1e+05</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu">ggfast_disable</span><span class="op">(</span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu">ggfast_enabled</span><span class="op">(</span></span>
 <span>  layer <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"any"</span>, <span class="st">"lines"</span>, <span class="st">"points"</span>, <span class="st">"steps"</span>, <span class="st">"areas"</span>, <span class="st">"paths"</span>, <span class="st">"bins"</span>, <span class="st">"density"</span>,</span>
-<span>    <span class="st">"summaries"</span><span class="op">)</span></span>
+<span>    <span class="st">"summaries"</span>, <span class="st">"marks"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -186,9 +200,20 @@ option <code>ggfast.raster</code> (<code>NA</code> when it is not set), read whe
 <code>ggfast_enable()</code> is called.</p></dd>
 
 
+<dt id="arg-marks">marks<a class="anchor" aria-label="anchor" href="#arg-marks"></a></dt>
+<dd><p>Switch <code><a href="https://ggplot2.tidyverse.org/reference/geom_segment.html" class="external-link">geom_segment()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_spoke.html" class="external-link">geom_spoke()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_rug.html" class="external-link">geom_rug()</a></code>,
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_tile.html" class="external-link">geom_rect()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_tile.html" class="external-link">geom_tile()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_col()</a></code> and <code>geom_bar(stat = "identity")</code> layers.</p></dd>
+
+
+<dt id="arg-mark-rows">mark_rows<a class="anchor" aria-label="anchor" href="#arg-mark-rows"></a></dt>
+<dd><p>Use the fast path only for small-mark layers with more
+rows than this.</p></dd>
+
+
 <dt id="arg-layer">layer<a class="anchor" aria-label="anchor" href="#arg-layer"></a></dt>
 <dd><p>Which switch to report: <code>"any"</code>, <code>"lines"</code>, <code>"points"</code>,
-<code>"steps"</code>, <code>"areas"</code>, <code>"paths"</code>, <code>"bins"</code>, <code>"density"</code> or <code>"summaries"</code>.</p></dd>
+<code>"steps"</code>, <code>"areas"</code>, <code>"paths"</code>, <code>"bins"</code>, <code>"density"</code>, <code>"summaries"</code> or
+<code>"marks"</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -240,13 +265,17 @@ layer; the 2D layers are switched only if MASS is installed;</p></li>
 <code><a href="https://ggplot2.tidyverse.org/reference/stat_summary.html" class="external-link">stat_summary()</a></code> (any geom) with a summary <code><a href="stat_summary_fast.html">stat_summary_fast()</a></code>
 computes in Rust (e.g. the default <code><a href="https://ggplot2.tidyverse.org/reference/mean_se.html" class="external-link">mean_se()</a></code>, or <code>fun = median</code>);
 <code><a href="https://ggplot2.tidyverse.org/reference/stat_summary.html" class="external-link">stat_summary()</a></code> with your own function is left alone. These are never
-switched as line or point layers.</p></li>
+switched as line or point layers;</p></li>
+<li><p>for small marks, the geom is exactly <code>GeomSegment</code>, <code>GeomSpoke</code>,
+<code>GeomRug</code>, <code>GeomRect</code>, <code>GeomTile</code>, <code>GeomCol</code> or <code>GeomBar</code> and the stat
+is identity (any position, coord and arguments; stacked bars are also
+stacked by <code><a href="geom_rect_fast.html">geom_col_fast()</a></code>'s vectorised stack).</p></li>
 </ul><p>Whether a switched layer then uses the fast path is decided each time
 the plot is built: only if the switch is still on and the layer has
 more than <code>line_rows</code> (lines, steps, areas, ribbons and paths),
 <code>point_rows</code> (points), <code>bin_rows</code> (binned and count layers),
-<code>density_rows</code> (density layers) or <code>summary_rows</code> (boxplots, violins and
-summaries) rows. Otherwise it is
+<code>density_rows</code> (density layers), <code>summary_rows</code> (boxplots, violins and
+summaries) or <code>mark_rows</code> (small marks) rows. Otherwise it is
 drawn exactly as ggplot2 draws it, without a message; compare
 <code>nrow(layer_data(p))</code> with the rows of your data to see whether a layer
 was reduced. A stacked <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code> that cannot be reduced exactly (see
@@ -273,7 +302,11 @@ sections of each layer); the density swaps the same curves and contours
 up to rounding (within 1e-9 of each column's largest value, see
 <code><a href="geom_density_fast.html">geom_density_fast()</a></code>); the summary swaps the same boxes, violins and
 summaries (means and sums to about 1e-12; violins as the density
-layers). Turn any family off with its argument, e.g.
+layers); the small-mark swaps draw each segment, rug and rect as ragg
+draws it, into one image per panel (the same pixels where marks do not
+overlap, see <code><a href="geom_segment_fast.html">geom_segment_fast()</a></code> and <code><a href="geom_rect_fast.html">geom_rect_fast()</a></code>); a panel the
+image cannot draw is drawn by the stock geom.
+Turn any family off with its argument, e.g.
 <code>points = FALSE</code>.</p>
 <p>The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
 at 1e5 rows <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> takes 0.22 s against 0.11 s for
@@ -309,7 +342,7 @@ your <code>.Rprofile</code>.</p>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Lower thresholds than the defaults, to keep the example small</span></span></span>
 <span class="r-in"><span><span class="fu">ggfast_enable</span><span class="op">(</span>line_rows <span class="op">=</span> <span class="fl">1e4</span>, point_rows <span class="op">=</span> <span class="fl">1e4</span>, bin_rows <span class="op">=</span> <span class="fl">1e4</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 10,000 rows, geom_point() above 10,000 rows, geom_histogram(), geom_freqpoly(), geom_bin_2d(), geom_hex(), geom_bar(), geom_count() above 10,000 rows, geom_density(), geom_density_2d(), geom_density_2d_filled() above 100,000 rows, geom_boxplot(), geom_violin(), stat_summary() above 100,000 rows. Turn it off with ggfast_disable().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 10,000 rows, geom_point() above 10,000 rows, geom_histogram(), geom_freqpoly(), geom_bin_2d(), geom_hex(), geom_bar(), geom_count() above 10,000 rows, geom_density(), geom_density_2d(), geom_density_2d_filled() above 100,000 rows, geom_boxplot(), geom_violin(), stat_summary() above 100,000 rows, geom_segment(), geom_spoke(), geom_rug(), geom_rect(), geom_tile(), geom_col() above 100,000 rows. Turn it off with ggfast_disable().</span>
 <span class="r-in"><span><span class="fu">ggfast_enabled</span><span class="op">(</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] TRUE</span>
 <span class="r-in"><span></span></span>

@@ -1,17 +1,17 @@
-# Line layer that keeps each pixel column's extremes
+# Line layer drawn as an exact image, or from each pixel column's extremes
 
 A drop-in for
 [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-that draws a line from a few rows per pixel: per group, panel and x
-bucket (4 per pixel by default) it keeps the first, last, lowest and
-highest row (M4 decimation), so the picture is close to
-[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)'s
-but not identical (see "Not pixel-identical to geom_line()"). A noisy
-line, one whose rows go up and down many times within a pixel column, is
-drawn as one image per panel instead, stroked from every row the way
-ragg strokes a polyline; on ragg that image has the same pixels as
+that draws the same line faster on large data: a noisy line as one image
+per panel, stroked from every row the way ragg strokes a polyline, which
+on ragg has the same pixels as
 [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-(see "Raster mode").
+(see "Raster mode"); a smooth line from a few rows per pixel, which
+differs only in anti-aliased pixels (see "Not pixel-identical to
+geom_line()"). Those rows are, per group, panel and x bucket (4 per
+pixel by default), the first, last, lowest and highest row (M4
+decimation). A line is noisy when its rows go up and down many times
+within a pixel column.
 
 ## Usage
 

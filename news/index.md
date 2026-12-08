@@ -2,10 +2,12 @@
 
 ## ggfast 0.1.0
 
-First version. Fast ggplot2 layers that reduce large data, in Rust, to
-what the device can show before ggplot2 processes it.
+First version. Fast ggplot2 layers for large data: the per-row work is
+done in Rust, by reducing the rows, counting or summarising them, or
+drawing them into one image per panel, before ggplot2 processes the
+layer. The benchmarks article gives the timings.
 
-### Lines
+### Lines and paths
 
 - [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
   keeps, per group, panel and x bucket (4 per pixel by default), the
@@ -20,36 +22,29 @@ what the device can show before ggplot2 processes it.
   are kept.
 - [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md)
   reduces one area like a ribbon, and a stacked area when every group in
-  a panel has the same x values, finite y and one sign. It then keeps
-  the same x positions for every group, chosen from the extremes of
-  every band boundary, and stacks them with a vectorised equivalent of
+  a panel has the same x values, finite y and one sign, keeping the same
+  x positions for every group and stacking them with a vectorised
   [`position_stack()`](https://ggplot2.tidyverse.org/reference/position_stack.html)
-  that is checked against it once per session. Other stacks, and
+  checked against ggplot2’s once per session. Other stacks, and
   [`position_fill()`](https://ggplot2.tidyverse.org/reference/position_stack.html),
   are drawn in full with a message.
 - [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)
   keeps a row whenever the path has moved more than a quarter of a pixel
   from the last row it kept, so the drawn path stays within 0.35 px of
-  the full one. A dense path, such as a random walk, is drawn as one
-  image per panel instead, stroked the way ragg strokes a polyline (code
-  ported from Anti-Grain Geometry; see `LICENSE.note`). With ragg the
-  image is within one level of
-  [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-  for a path of one opaque colour; new argument `raster`.
-- [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
-  and
-  [`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md)
-  draw a noisy line or step (one whose rows travel up and down within a
-  pixel column far more than its M4 rows do) as an image of all its rows
-  with the same stroking code, rows sorted as
-  [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-  sorts them and stair corners made as `stairstep()` makes them. With
-  ragg the image is within one level of
-  [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-  /
+  the full one.
+- A noisy line or step, and a dense path such as a random walk, are
+  drawn as one image per panel instead, stroked from every row as ragg
+  strokes a polyline (code ported from Anti-Grain Geometry; see
+  `LICENSE.note`). With ragg the image is within one level of
+  [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
   [`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-  for one opaque colour, where the M4 rows differ by up to 255 levels;
-  smooth lines keep their M4 rows. New argument `raster`.
+  or
+  [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+  for one opaque colour, where the reduced rows of a noisy line differ
+  by up to 255 levels; it is slower than the reduced rows. The argument
+  `raster` chooses (`NA`: noisy lines and dense paths as images; `TRUE`:
+  always; `FALSE`: never), with its default from the option
+  `ggfast.raster`. Ribbons and areas are always reduced rows.
 - All five handle groups, facets with free scales, NA breaks,
   transformed scales, coord and scale limits,
   [`coord_flip()`](https://ggplot2.tidyverse.org/reference/coord_flip.html)
@@ -76,14 +71,13 @@ what the device can show before ggplot2 processes it.
     each in its own shape, colour, fill, size and alpha, with
     [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)’s
     legends. Shapes other than 16, 19, 20 and `"."` are filled and
-    stroked primitive by primitive with the Anti-Grain Geometry port of
-    [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md),
+    stroked primitive by primitive with the Anti-Grain Geometry port,
     within 2 levels of ragg inside the panel.
 - For counts, `bins = "panel"` (the default) measures each panel on an
   off-screen device of the same kind as the real one, so that cells and
-  device pixels line up and the image is drawn without scaling; a panel
-  drawn at other pixels than measured is binned again.
-  `bins = "estimate"` and `bins = c(w, h)` set the grid otherwise.
+  device pixels line up; a panel drawn at other pixels than measured is
+  binned again. `bins = "estimate"` and `bins = c(w, h)` set the grid
+  otherwise.
 - On
   [`coord_flip()`](https://ggplot2.tidyverse.org/reference/coord_flip.html)
   the count cells are the device pixels too. On non-linear coords
@@ -91,17 +85,13 @@ what the device can show before ggplot2 processes it.
   [`coord_polar()`](https://ggplot2.tidyverse.org/reference/coord_radial.html),
   [`coord_radial()`](https://ggplot2.tidyverse.org/reference/coord_radial.html))
   every mode works on the positions after the coord’s
-  [`transform()`](https://rdrr.io/r/base/transform.html): counts land in
-  the device pixel each point is drawn in (with `bins = "panel"`),
-  points are drawn where
-  [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
-  draws them.
-- Shapes drawn as text, a discrete `stroke`, and aesthetics that are
-  neither numeric nor discrete are drawn by
+  [`transform()`](https://rdrr.io/r/base/transform.html).
+- Shapes drawn as text, a mapped `stroke` that is not numeric, and
+  aesthetics that are neither numeric nor discrete are drawn by
   [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
   itself, with a message.
 
-### Bins
+### Bins and counts
 
 - [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
   [`geom_freqpoly_fast()`](https://ian-flores.github.io/ggfast/reference/geom_freqpoly_fast.md),
@@ -112,8 +102,7 @@ what the device can show before ggplot2 processes it.
   row in Rust. They compute the bins with ggplot2 4.0’s arithmetic (and
   hexbin 1.28’s for hexagons, without needing hexbin), checked against
   ggplot2’s own breaks at every build, and pass ggplot2 a few stand-in
-  rows per group and panel. Sums of non-integer weights can differ in
-  the last digits.
+  rows per group and panel.
 - [`geom_bar_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bar_fast.md)
   and
   [`geom_count_fast()`](https://ian-flores.github.io/ggfast/reference/geom_count_fast.md)
@@ -122,14 +111,9 @@ what the device can show before ggplot2 processes it.
   and
   [`geom_count()`](https://ggplot2.tidyverse.org/reference/geom_count.html):
   they count the rows per position, group and panel in Rust and pass
-  ggplot2 one row per bar or location, whose counts
-  [`stat_count()`](https://ggplot2.tidyverse.org/reference/geom_bar.html)
-  /
-  [`stat_sum()`](https://ggplot2.tidyverse.org/reference/geom_count.html)
-  then sum. About 12 to 16 times faster at 10 million rows in the
-  benchmarks.
-- Binned layers with a constant mapped aesthetic such as
-  `aes(group = 1)` no longer fail while setting up the layer.
+  ggplot2 one row per bar or location.
+- Sums of non-integer weights can differ from ggplot2’s in the last
+  digits; counts and integer weights are exact.
 
 ### Densities
 
@@ -148,11 +132,6 @@ what the device can show before ggplot2 processes it.
   compute [`MASS::kde2d()`](https://rdrr.io/pkg/MASS/man/kde2d.html)’s
   exact kernel sums in Rust without its n x 100 matrices, and leave the
   contours to ggplot2’s own code.
-- [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-  switches these layers, and
-  [`stat_density()`](https://ggplot2.tidyverse.org/reference/geom_density.html)
-  layers drawn as areas, lines or points, with new arguments `density`
-  and `density_rows`.
 
 ### Summaries
 
@@ -170,56 +149,85 @@ what the device can show before ggplot2 processes it.
   [`stat_summary()`](https://ggplot2.tidyverse.org/reference/stat_summary.html).
 - Boxplots, quantiles, medians, minima and maxima are identical to
   ggplot2’s. Means, sums and variances use compensated summation and
-  agree with R to about 1e-12 relative (1 unit in the last place in the
-  benchmarks); violins use the density layers’ code and match to within
-  1e-9 of each column’s largest value. Weighted boxplots and violins,
+  agree with R to about 1e-12 relative; violins match to within 1e-9 of
+  each column’s largest value. Weighted boxplots and violins,
   `quantile.type` other than 7 and summaries with your own functions are
   computed by ggplot2’s own code.
-- 3.6 to 6.8 times faster at 10 million rows in the benchmarks; at 1
-  million rows 1.3 to 3.3 times.
-  [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-  switches
-  [`geom_boxplot()`](https://ggplot2.tidyverse.org/reference/geom_boxplot.html),
-  [`geom_violin()`](https://ggplot2.tidyverse.org/reference/geom_violin.html)
+
+### Small marks and bars
+
+- [`geom_segment_fast()`](https://ian-flores.github.io/ggfast/reference/geom_segment_fast.md),
+  [`geom_spoke_fast()`](https://ian-flores.github.io/ggfast/reference/geom_segment_fast.md),
+  [`geom_rug_fast()`](https://ian-flores.github.io/ggfast/reference/geom_segment_fast.md),
+  [`geom_rect_fast()`](https://ian-flores.github.io/ggfast/reference/geom_rect_fast.md),
+  [`geom_tile_fast()`](https://ian-flores.github.io/ggfast/reference/geom_rect_fast.md)
   and
-  [`stat_summary()`](https://ggplot2.tidyverse.org/reference/stat_summary.html)
-  layers with a supported summary (new arguments `summaries` and
-  `summary_rows`).
+  [`geom_col_fast()`](https://ian-flores.github.io/ggfast/reference/geom_rect_fast.md)
+  keep ggplot2’s build and draw each panel as one image, every mark
+  stroked or filled as ragg does it. On ragg, opaque rects, tiles and
+  bars give the same PNG; overlapping strokes and translucent rects
+  differ by a few levels. Arrows, dashed lines, rect borders, `outside`
+  rugs, non-linear coords and `clip = "off"` are drawn by the stock
+  geom, with a message.
+- [`geom_col_fast()`](https://ian-flores.github.io/ggfast/reference/geom_rect_fast.md)
+  stacks with a vectorised
+  [`position_stack()`](https://ggplot2.tidyverse.org/reference/position_stack.html)
+  /
+  [`position_fill()`](https://ggplot2.tidyverse.org/reference/position_stack.html),
+  checked against ggplot2’s once per session.
 
 ### Everywhere at once
 
 - [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-  switches plain
-  [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
-  [`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
-  [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
-  [`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
-  [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
-  [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
-  [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
-  [`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
-  [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html),
-  [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html),
-  [`geom_bar()`](https://ggplot2.tidyverse.org/reference/geom_bar.html)
-  and
-  [`geom_count()`](https://ggplot2.tidyverse.org/reference/geom_count.html)
-  layers (and
+  switches plain ggplot2 layers of every family above to the fast layers
+  when they have more than a threshold of rows, for the session: lines,
+  steps, areas, ribbons and paths; points; histograms, frequency
+  polygons, 2D bins, hexagons, bars and counts (and the
   [`stat_bin()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
-  [`stat_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
+  [`stat_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html),
+  [`stat_bin_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html),
+  [`stat_count()`](https://ggplot2.tidyverse.org/reference/geom_bar.html)
   and
-  [`stat_bin_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
-  layers they cover) to the fast layers above a row threshold, for the
-  session. Families switch separately (`lines`, `steps`, `areas`,
-  `paths`, `points`, `bins`) with thresholds `line_rows`, `point_rows`
-  and `bin_rows`.
+  [`stat_sum()`](https://ggplot2.tidyverse.org/reference/geom_count.html)
+  layers they cover); densities; boxplots, violins and
+  [`stat_summary()`](https://ggplot2.tidyverse.org/reference/stat_summary.html)
+  layers with a supported summary; segments, spokes, rugs, rects, tiles,
+  columns and `geom_bar(stat = "identity")`.
+- Families switch separately (`lines`, `steps`, `areas`, `paths`,
+  `points`, `bins`, `density`, `summaries`, `marks`) with thresholds
+  `line_rows`, `point_rows`, `bin_rows`, `density_rows`, `summary_rows`
+  and `mark_rows`; `raster` sets how switched lines and paths are drawn.
   [`ggfast_disable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
   turns it off and
   [`ggfast_enabled()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-  reports it. No ggplot2 function is replaced: the switch registers a
-  method of ggplot2’s
+  reports it.
+- No ggplot2 function is replaced: the switch registers a method of
+  ggplot2’s
   [`update_ggplot()`](https://ggplot2.tidyverse.org/reference/update_ggplot.html).
-  Switched lines, steps and paths are drawn as images under the same
-  conditions as the fast layers.
+
+### Data sources
+
+- [`ggfast_source()`](https://ian-flores.github.io/ggfast/reference/ggfast_source.md)
+  wraps a lazy dbplyr table (DuckDB or another DBI backend), an Arrow
+  Table, Dataset, RecordBatchReader or query, or the path of a Parquet
+  or CSV file, as plot or layer data. The fast layers also take a lazy
+  table or Arrow object as `data` directly. Only the columns the
+  aesthetics and facets use are read.
+- The count image of
+  [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
+  (no colour or a discrete one), the binned and count layers and
+  [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
+  and
+  [`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md)
+  with `raster = FALSE` read the source in batches and merge the
+  batches’ results, so their memory use does not grow with the number of
+  rows; the layer data, legends and pictures equal those of the plot of
+  the collected data. Other layers and modes read the columns they need
+  into a data frame, with a message. Reading in batches takes longer
+  than `collect()`.
+- ggplot2’s own layers cannot read a
+  [`ggfast_source()`](https://ian-flores.github.io/ggfast/reference/ggfast_source.md)
+  and say so.
 
 ### Lower level and setup
 

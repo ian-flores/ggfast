@@ -42,7 +42,7 @@ layers compute through
 [`geom_density_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_density_2d_fast.md)
 and
 [`geom_density_2d_filled_fast()`](https://ian-flores.github.io/ggfast/reference/geom_density_2d_fast.md),
-and plain
+plain
 [`geom_boxplot()`](https://ggplot2.tidyverse.org/reference/geom_boxplot.html),
 [`geom_violin()`](https://ggplot2.tidyverse.org/reference/geom_violin.html)
 and
@@ -52,6 +52,22 @@ layers compute through
 [`geom_violin_fast()`](https://ian-flores.github.io/ggfast/reference/geom_violin_fast.md)
 and
 [`stat_summary_fast()`](https://ian-flores.github.io/ggfast/reference/stat_summary_fast.md),
+and plain
+[`geom_segment()`](https://ggplot2.tidyverse.org/reference/geom_segment.html),
+[`geom_spoke()`](https://ggplot2.tidyverse.org/reference/geom_spoke.html),
+[`geom_rug()`](https://ggplot2.tidyverse.org/reference/geom_rug.html),
+[`geom_rect()`](https://ggplot2.tidyverse.org/reference/geom_tile.html),
+[`geom_tile()`](https://ggplot2.tidyverse.org/reference/geom_tile.html)
+and
+[`geom_col()`](https://ggplot2.tidyverse.org/reference/geom_bar.html)
+layers draw as
+[`geom_segment_fast()`](https://ian-flores.github.io/ggfast/reference/geom_segment_fast.md),
+[`geom_spoke_fast()`](https://ian-flores.github.io/ggfast/reference/geom_segment_fast.md),
+[`geom_rug_fast()`](https://ian-flores.github.io/ggfast/reference/geom_segment_fast.md),
+[`geom_rect_fast()`](https://ian-flores.github.io/ggfast/reference/geom_rect_fast.md),
+[`geom_tile_fast()`](https://ian-flores.github.io/ggfast/reference/geom_rect_fast.md)
+and
+[`geom_col_fast()`](https://ian-flores.github.io/ggfast/reference/geom_rect_fast.md),
 when their data is big, for the rest of the session. Your own code and
 every package that builds plots with ggplot2 get the fast layers without
 being edited. `ggfast_disable()` turns it off.
@@ -74,14 +90,16 @@ ggfast_enable(
   density_rows = 1e+05,
   summaries = TRUE,
   summary_rows = 1e+05,
-  raster = getOption("ggfast.raster", raster_default())
+  raster = getOption("ggfast.raster", raster_default()),
+  marks = TRUE,
+  mark_rows = 1e+05
 )
 
 ggfast_disable()
 
 ggfast_enabled(
   layer = c("any", "lines", "points", "steps", "areas", "paths", "bins", "density",
-    "summaries")
+    "summaries", "marks")
 )
 ```
 
@@ -184,10 +202,26 @@ ggfast_enabled(
   to the option `ggfast.raster` (`NA` when it is not set), read when
   `ggfast_enable()` is called.
 
+- marks:
+
+  Switch
+  [`geom_segment()`](https://ggplot2.tidyverse.org/reference/geom_segment.html),
+  [`geom_spoke()`](https://ggplot2.tidyverse.org/reference/geom_spoke.html),
+  [`geom_rug()`](https://ggplot2.tidyverse.org/reference/geom_rug.html),
+  [`geom_rect()`](https://ggplot2.tidyverse.org/reference/geom_tile.html),
+  [`geom_tile()`](https://ggplot2.tidyverse.org/reference/geom_tile.html),
+  [`geom_col()`](https://ggplot2.tidyverse.org/reference/geom_bar.html)
+  and `geom_bar(stat = "identity")` layers.
+
+- mark_rows:
+
+  Use the fast path only for small-mark layers with more rows than this.
+
 - layer:
 
   Which switch to report: `"any"`, `"lines"`, `"points"`, `"steps"`,
-  `"areas"`, `"paths"`, `"bins"`, `"density"` or `"summaries"`.
+  `"areas"`, `"paths"`, `"bins"`, `"density"`, `"summaries"` or
+  `"marks"`.
 
 ## Value
 
@@ -295,16 +329,23 @@ is on, and only if it is plain:
   or `fun = median`);
   [`stat_summary()`](https://ggplot2.tidyverse.org/reference/stat_summary.html)
   with your own function is left alone. These are never switched as line
-  or point layers.
+  or point layers;
+
+- for small marks, the geom is exactly `GeomSegment`, `GeomSpoke`,
+  `GeomRug`, `GeomRect`, `GeomTile`, `GeomCol` or `GeomBar` and the stat
+  is identity (any position, coord and arguments; stacked bars are also
+  stacked by
+  [`geom_col_fast()`](https://ian-flores.github.io/ggfast/reference/geom_rect_fast.md)'s
+  vectorised stack).
 
 Whether a switched layer then uses the fast path is decided each time
 the plot is built: only if the switch is still on and the layer has more
 than `line_rows` (lines, steps, areas, ribbons and paths), `point_rows`
 (points), `bin_rows` (binned and count layers), `density_rows` (density
-layers) or `summary_rows` (boxplots, violins and summaries) rows.
-Otherwise it is drawn exactly as ggplot2 draws it, without a message;
-compare `nrow(layer_data(p))` with the rows of your data to see whether
-a layer was reduced. A stacked
+layers), `summary_rows` (boxplots, violins and summaries) or `mark_rows`
+(small marks) rows. Otherwise it is drawn exactly as ggplot2 draws it,
+without a message; compare `nrow(layer_data(p))` with the rows of your
+data to see whether a layer was reduced. A stacked
 [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
 that cannot be reduced exactly (see
 [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md))
@@ -336,8 +377,14 @@ density swaps the same curves and contours up to rounding (within 1e-9
 of each column's largest value, see
 [`geom_density_fast()`](https://ian-flores.github.io/ggfast/reference/geom_density_fast.md));
 the summary swaps the same boxes, violins and summaries (means and sums
-to about 1e-12; violins as the density layers). Turn any family off with
-its argument, e.g. `points = FALSE`.
+to about 1e-12; violins as the density layers); the small-mark swaps
+draw each segment, rug and rect as ragg draws it, into one image per
+panel (the same pixels where marks do not overlap, see
+[`geom_segment_fast()`](https://ian-flores.github.io/ggfast/reference/geom_segment_fast.md)
+and
+[`geom_rect_fast()`](https://ian-flores.github.io/ggfast/reference/geom_rect_fast.md));
+a panel the image cannot draw is drawn by the stock geom. Turn any
+family off with its argument, e.g. `points = FALSE`.
 
 The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
 at 1e5 rows
@@ -381,7 +428,7 @@ walk <- data.frame(x = seq_len(n), y = cumsum(rnorm(n)))
 
 # Lower thresholds than the defaults, to keep the example small
 ggfast_enable(line_rows = 1e4, point_rows = 1e4, bin_rows = 1e4)
-#> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 10,000 rows, geom_point() above 10,000 rows, geom_histogram(), geom_freqpoly(), geom_bin_2d(), geom_hex(), geom_bar(), geom_count() above 10,000 rows, geom_density(), geom_density_2d(), geom_density_2d_filled() above 100,000 rows, geom_boxplot(), geom_violin(), stat_summary() above 100,000 rows. Turn it off with ggfast_disable().
+#> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 10,000 rows, geom_point() above 10,000 rows, geom_histogram(), geom_freqpoly(), geom_bin_2d(), geom_hex(), geom_bar(), geom_count() above 10,000 rows, geom_density(), geom_density_2d(), geom_density_2d_filled() above 100,000 rows, geom_boxplot(), geom_violin(), stat_summary() above 100,000 rows, geom_segment(), geom_spoke(), geom_rug(), geom_rect(), geom_tile(), geom_col() above 100,000 rows. Turn it off with ggfast_disable().
 ggfast_enabled()
 #> [1] TRUE
 

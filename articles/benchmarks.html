@@ -75,15 +75,18 @@ ggplot object, opening a 1600 x 1000 pixel PNG device
 (<code><a href="https://ragg.r-lib.org/reference/agg_png.html" class="external-link">ragg::agg_png()</a></code>), printing the plot and closing the
 device. Generating the data is not included. Each time is the median of
 three renders; a star marks a single render, used where ggplot2 takes
-tens of seconds. The machine, versions and load are under <a href="#conditions">Conditions</a>.</p>
+tens of seconds. The sections follow the layer families of the <a href="../reference/index.html">reference</a>; the machine, versions and
+load are under <a href="#conditions">Conditions</a>, and the laptop was
+not idle.</p>
 <p>The line data is a random walk, one row per x value. The scatter data
 is three overlapping normal clusters, with a 3-level factor for the
-coloured version.</p>
+coloured version. Other data is described in each section.</p>
 <div class="section level2">
 <h2 id="lines">Lines<a class="anchor" aria-label="anchor" href="#lines"></a>
 </h2>
-<p><code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> against <code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code>:</p>
 <table class="table">
+<caption>A random walk, drawn from its M4 rows (measured before lines
+could be drawn as images).</caption>
 <thead><tr class="header">
 <th align="left">rows</th>
 <th align="right">geom_line()</th>
@@ -111,162 +114,141 @@ coloured version.</p>
 </tr>
 </tbody>
 </table>
-</div>
-<div class="section level2">
-<h2 id="scatter-plots">Scatter plots<a class="anchor" aria-label="anchor" href="#scatter-plots"></a>
-</h2>
-<p><code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> against <code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code>
-counting per pixel, alone and with <code>colour</code> mapped to the
-3-level factor. <code>geom_scattermore()</code>, from the <a href="https://CRAN.R-project.org/package=scattermore" class="external-link">scattermore</a>
-package, also rasterizes points, here at the device’s pixel size:</p>
-<table style="width:100%;" class="table">
-<colgroup>
-<col width="15%">
-<col width="17%">
-<col width="26%">
-<col width="24%">
-<col width="16%">
-</colgroup>
-<thead><tr class="header">
-<th align="left">rows</th>
-<th align="right">geom_point()</th>
-<th align="right">geom_scattermore()</th>
-<th align="right">geom_point_fast()</th>
-<th align="right">with colour</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">100,000</td>
-<td align="right">0.51 s</td>
-<td align="right">0.48 s</td>
-<td align="right">0.24 s</td>
-<td align="right">0.34 s</td>
-</tr>
-<tr class="even">
-<td align="left">1 million</td>
-<td align="right">4.18 s</td>
-<td align="right">0.87 s</td>
-<td align="right">0.24 s</td>
-<td align="right">0.35 s</td>
-</tr>
-<tr class="odd">
-<td align="left">10 million</td>
-<td align="right">40.3 s *</td>
-<td align="right">5.20 s</td>
-<td align="right">0.33 s</td>
-<td align="right">0.44 s</td>
-</tr>
-</tbody>
-</table>
-<p>The same layers on log scales:</p>
-<p><img src="benchmarks_files/figure-html/scaling-1.png" class="r-plt" alt="Log-log chart of seconds against rows for five layers. geom_line() and geom_point() grow roughly in proportion to the rows; geom_scattermore() grows more slowly; geom_line_fast() and geom_point_fast() stay nearly flat." width="1152"></p>
 <div class="section level3">
-<h3 id="numeric-colour-alpha-and-size">Numeric colour, alpha and size<a class="anchor" aria-label="anchor" href="#numeric-colour-alpha-and-size"></a>
+<h3 id="noisy-lines-image-or-m4-rows">Noisy lines: image or M4 rows<a class="anchor" aria-label="anchor" href="#noisy-lines-image-or-m4-rows"></a>
 </h3>
-<p><code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code> with a numeric colour (the mean per
-pixel), with <code>alpha = 0.1</code>, and with
-<code>size = 3, alpha = 0.2</code>, against the same
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> calls, on normal x and y with colour
-<code>x * y</code> plus noise. The last three columns compare the two
-images over the panel: the largest difference of any colour channel (0
-to 255), the mean, and the share of pixels within 3 levels. With a
-numeric colour the two layers draw different pictures, so only the
-colourbars are compared; they were identical.</p>
+<p><code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code> and <code><a href="../reference/geom_step_fast.html">geom_step_fast()</a></code> draw
+a noisy line, such as a random walk with hundreds of rows per pixel
+column, as an image of every row, and a smooth line (a sine wave here)
+from its M4 rows. “M4 rows” is <code>raster = FALSE</code>; “ggfast” is
+<code>raster = NA</code>, with what it drew in brackets. The differences
+are the largest difference from the ggplot2 PNG at 72 dpi (0 to 255,
+over all pixels and channels); 144 dpi and a shifted panel gave the same
+picture in <code>line_dense_*.csv</code>. The shuffled walk has its rows
+in random order, which both layers sort.</p>
 <table class="table">
+<caption>Noisy and smooth lines: time, and the largest difference from
+the ggplot2 PNG.</caption>
 <colgroup>
-<col width="26%">
-<col width="13%">
+<col width="21%">
 <col width="10%">
 <col width="8%">
-<col width="15%">
-<col width="9%">
-<col width="5%">
+<col width="7%">
+<col width="14%">
+<col width="12%">
 <col width="10%">
+<col width="14%">
 </colgroup>
 <thead><tr class="header">
-<th align="left">layer</th>
+<th align="left">data</th>
 <th align="left">rows</th>
 <th align="right">ggplot2</th>
+<th align="right">M4 rows</th>
 <th align="right">ggfast</th>
 <th align="right">times faster</th>
-<th align="right">largest</th>
-<th align="right">mean</th>
-<th align="right">within 3</th>
+<th align="right">M4 differs</th>
+<th align="right">ggfast differs</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
-<td align="left">numeric colour</td>
+<td align="left">random walk</td>
 <td align="left">1 million</td>
-<td align="right">4.39 s</td>
-<td align="right">0.29 s</td>
+<td align="right">1.43 s</td>
+<td align="right">0.15 s</td>
+<td align="right">0.25 s (image)</td>
+<td align="right">5.8x</td>
+<td align="right">235</td>
+<td align="right">1</td>
+</tr>
+<tr class="even">
+<td align="left">random walk</td>
+<td align="left">10 million</td>
+<td align="right">14.6 s</td>
+<td align="right">0.26 s</td>
+<td align="right">0.96 s (image)</td>
 <td align="right">15x</td>
+<td align="right">237</td>
+<td align="right">1</td>
+</tr>
+<tr class="odd">
+<td align="left">sine wave</td>
+<td align="left">1 million</td>
+<td align="right">1.15 s</td>
+<td align="right">0.11 s</td>
+<td align="right">0.12 s (M4)</td>
+<td align="right">10x</td>
+<td align="right">2</td>
+<td align="right">2</td>
+</tr>
+<tr class="even">
+<td align="left">sine wave</td>
+<td align="left">10 million</td>
+<td align="right">12.2 s</td>
+<td align="right">0.22 s</td>
+<td align="right">0.23 s (M4)</td>
+<td align="right">52x</td>
+<td align="right">2</td>
+<td align="right">2</td>
+</tr>
+<tr class="odd">
+<td align="left">random walk, shuffled</td>
+<td align="left">1 million</td>
+<td align="right"></td>
+<td align="right">0.19 s</td>
+<td align="right">0.33 s (image)</td>
 <td align="right"></td>
 <td align="right"></td>
 <td align="right"></td>
 </tr>
 <tr class="even">
-<td align="left">numeric colour</td>
+<td align="left">random walk, shuffled</td>
 <td align="left">10 million</td>
-<td align="right">43.8 s *</td>
-<td align="right">0.43 s</td>
-<td align="right">102x</td>
+<td align="right"></td>
+<td align="right">0.94 s</td>
+<td align="right">2.61 s (image)</td>
 <td align="right"></td>
 <td align="right"></td>
 <td align="right"></td>
 </tr>
 <tr class="odd">
-<td align="left">alpha = 0.1</td>
+<td align="left">random walk, step</td>
 <td align="left">1 million</td>
-<td align="right">4.13 s</td>
-<td align="right">0.18 s</td>
-<td align="right">23x</td>
-<td align="right">6</td>
-<td align="right">0.60</td>
-<td align="right">92.1%</td>
+<td align="right">3.44 s</td>
+<td align="right">0.17 s</td>
+<td align="right">0.22 s (image)</td>
+<td align="right">16x</td>
+<td align="right">240</td>
+<td align="right">1</td>
 </tr>
 <tr class="even">
-<td align="left">alpha = 0.1</td>
+<td align="left">random walk, step</td>
 <td align="left">10 million</td>
-<td align="right">40.4 s *</td>
-<td align="right">0.48 s</td>
-<td align="right">85x</td>
-<td align="right">6</td>
-<td align="right">0.99</td>
-<td align="right">81.6%</td>
-</tr>
-<tr class="odd">
-<td align="left">size = 3, alpha = 0.2</td>
-<td align="left">1 million</td>
-<td align="right">6.57 s</td>
-<td align="right">0.18 s</td>
-<td align="right">36x</td>
-<td align="right">4</td>
-<td align="right">0.50</td>
-<td align="right">99.9%</td>
-</tr>
-<tr class="even">
-<td align="left">size = 3, alpha = 0.2</td>
-<td align="left">10 million</td>
-<td align="right">62.0 s *</td>
-<td align="right">0.55 s</td>
-<td align="right">112x</td>
-<td align="right">5</td>
-<td align="right">0.68</td>
-<td align="right">99.9%</td>
+<td align="right">44.2 s *</td>
+<td align="right">0.29 s</td>
+<td align="right">1.30 s (image)</td>
+<td align="right">34x</td>
+<td align="right">252</td>
+<td align="right">1</td>
 </tr>
 </tbody>
 </table>
+<p>The image strokes every row, so a noisy line costs more than its M4
+rows but is drawn as <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> draws it; deciding that a
+line is smooth costs one pass over its rows.</p>
 </div>
 </div>
 <div class="section level2">
 <h2 id="steps-ribbons-areas-and-paths">Steps, ribbons, areas and paths<a class="anchor" aria-label="anchor" href="#steps-ribbons-areas-and-paths"></a>
 </h2>
-<p>The other line-family layers against their ggplot2 counterparts. The
-step is the random walk, the ribbon a band around it, the area its
-absolute value, the stack four such series sharing their x values, and
-the spiral a smooth path with a little noise on every row. “Rows drawn”
-is how many rows the fast layer passed to ggplot2:</p>
+<p>The step is the random walk, the ribbon a band around it, the area
+its absolute value, the stack four such series sharing their x values,
+and the spiral a smooth path with a little noise on every row. “Rows
+drawn” is how many rows the fast layer passed to ggplot2. These were
+measured before lines and steps could be drawn as images, so the step
+here is its M4 rows.</p>
 <table class="table">
+<caption>The other line-family layers against their ggplot2
+layers.</caption>
 <colgroup>
 <col width="31%">
 <col width="14%">
@@ -377,23 +359,22 @@ equivalent after reducing the stack.</p>
 <p>A random walk in two dimensions is where reducing rows gains little:
 to stay within 0.35 px of the full path, the reduction keeps 85 percent
 of the rows at 1 million rows and 45 percent at 10 million.
-<code><a href="../reference/geom_path_fast.html">geom_path_fast()</a></code> draws such a path as an image instead. The
-table compares the image with <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> and with the
-reduced rows alone (“rows only”, <code>raster = FALSE</code>); the
-smooth spiral stays with the reduced rows. “Largest difference” is the
-largest difference from the <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> PNG over all pixels
-and channels (0 to 255), where <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> was run in this
-benchmark:</p>
-<table style="width:100%;" class="table">
+<code><a href="../reference/geom_path_fast.html">geom_path_fast()</a></code> draws such a path as an image instead; the
+smooth spiral stays with the reduced rows. “Rows only” is
+<code>raster = FALSE</code>. “Differs by” is the largest difference from
+the <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> PNG over all pixels and channels (0 to
+255), where <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> was run in this benchmark.</p>
+<table class="table">
+<caption>Dense and smooth paths: time, and the largest difference from
+the ggplot2 PNG.</caption>
 <colgroup>
+<col width="17%">
+<col width="12%">
+<col width="12%">
+<col width="11%">
+<col width="17%">
 <col width="15%">
-<col width="11%">
-<col width="11%">
-<col width="10%">
-<col width="7%">
-<col width="13%">
-<col width="13%">
-<col width="19%">
+<col width="12%">
 </colgroup>
 <thead><tr class="header">
 <th align="left">path</th>
@@ -402,8 +383,7 @@ benchmark:</p>
 <th align="right">rows only</th>
 <th align="right">ggfast</th>
 <th align="right">times faster</th>
-<th align="left">drawn</th>
-<th align="right">largest difference</th>
+<th align="right">differs by</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
@@ -411,9 +391,8 @@ benchmark:</p>
 <td align="left">1 million</td>
 <td align="right">1.30 s</td>
 <td align="right">1.16 s</td>
-<td align="right">0.26 s</td>
+<td align="right">0.26 s (image)</td>
 <td align="right">5.1x</td>
-<td align="left">image</td>
 <td align="right">1</td>
 </tr>
 <tr class="even">
@@ -421,9 +400,8 @@ benchmark:</p>
 <td align="left">10 million</td>
 <td align="right">14.3 s † *</td>
 <td align="right">6.21 s</td>
-<td align="right">1.20 s</td>
+<td align="right">1.20 s (image)</td>
 <td align="right">12x</td>
-<td align="left">image</td>
 <td align="right"></td>
 </tr>
 <tr class="odd">
@@ -431,9 +409,8 @@ benchmark:</p>
 <td align="left">1 million</td>
 <td align="right">1.29 s</td>
 <td align="right">0.15 s</td>
-<td align="right">0.14 s</td>
+<td align="right">0.14 s (rows)</td>
 <td align="right">9.4x</td>
-<td align="left">reduced rows</td>
 <td align="right">252</td>
 </tr>
 <tr class="even">
@@ -441,162 +418,411 @@ benchmark:</p>
 <td align="left">10 million</td>
 <td align="right">14.0 s † *</td>
 <td align="right">0.18 s</td>
-<td align="right">0.19 s</td>
+<td align="right">0.19 s (rows)</td>
 <td align="right">75x</td>
-<td align="left">reduced rows</td>
 <td align="right"></td>
 </tr>
 </tbody>
 </table>
 <p>† From the line-family run above, on the same data. The image’s
 differences are pixels covered exactly half by black ink, which differ
-by one level in red (see <a href="how-it-works.html#dense-paths-as-images">How it works</a>).</p>
-</div>
-<div class="section level3">
-<h3 id="dense-lines-and-steps">Dense lines and steps<a class="anchor" aria-label="anchor" href="#dense-lines-and-steps"></a>
-</h3>
-<p><code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code> and <code><a href="../reference/geom_step_fast.html">geom_step_fast()</a></code> draw
-a noisy line, such as a random walk with hundreds of rows per pixel
-column, as an image of every row, and a smooth line (a sine wave here)
-from its M4 rows. “M4 rows” is <code>raster = FALSE</code> (the line
-timings in <a href="#lines">Lines</a> were measured that way); “ggfast”
-is the default. The differences are from the ggplot2 PNG at 72 dpi (0 to
-255, over all pixels and channels); 144 dpi and a shifted panel gave the
-same picture in <code>line_dense_*.csv</code>. The shuffled walk has its
-rows in random order, which both layers sort.</p>
-<table class="table">
-<colgroup>
-<col width="16%">
-<col width="8%">
-<col width="6%">
-<col width="6%">
-<col width="5%">
-<col width="9%">
-<col width="6%">
-<col width="21%">
-<col width="20%">
-</colgroup>
-<thead><tr class="header">
-<th align="left">data</th>
-<th align="left">rows</th>
-<th align="right">ggplot2</th>
-<th align="right">M4 rows</th>
-<th align="right">ggfast</th>
-<th align="right">times faster</th>
-<th align="left">drawn</th>
-<th align="right">largest difference, M4 rows</th>
-<th align="right">largest difference, ggfast</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">random walk</td>
-<td align="left">1 million</td>
-<td align="right">1.43 s</td>
-<td align="right">0.15 s</td>
-<td align="right">0.25 s</td>
-<td align="right">5.8x</td>
-<td align="left">image</td>
-<td align="right">235</td>
-<td align="right">1</td>
-</tr>
-<tr class="even">
-<td align="left">random walk</td>
-<td align="left">10 million</td>
-<td align="right">14.6 s</td>
-<td align="right">0.26 s</td>
-<td align="right">0.96 s</td>
-<td align="right">15x</td>
-<td align="left">image</td>
-<td align="right">237</td>
-<td align="right">1</td>
-</tr>
-<tr class="odd">
-<td align="left">sine wave</td>
-<td align="left">1 million</td>
-<td align="right">1.15 s</td>
-<td align="right">0.11 s</td>
-<td align="right">0.12 s</td>
-<td align="right">10x</td>
-<td align="left">M4 rows</td>
-<td align="right">2</td>
-<td align="right">2</td>
-</tr>
-<tr class="even">
-<td align="left">sine wave</td>
-<td align="left">10 million</td>
-<td align="right">12.2 s</td>
-<td align="right">0.22 s</td>
-<td align="right">0.23 s</td>
-<td align="right">52x</td>
-<td align="left">M4 rows</td>
-<td align="right">2</td>
-<td align="right">2</td>
-</tr>
-<tr class="odd">
-<td align="left">random walk, shuffled</td>
-<td align="left">1 million</td>
-<td align="right"></td>
-<td align="right">0.19 s</td>
-<td align="right">0.33 s</td>
-<td align="right"></td>
-<td align="left">image</td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="even">
-<td align="left">random walk, shuffled</td>
-<td align="left">10 million</td>
-<td align="right"></td>
-<td align="right">0.94 s</td>
-<td align="right">2.61 s</td>
-<td align="right"></td>
-<td align="left">image</td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="odd">
-<td align="left">random walk, step</td>
-<td align="left">1 million</td>
-<td align="right">3.44 s</td>
-<td align="right">0.17 s</td>
-<td align="right">0.22 s</td>
-<td align="right">16x</td>
-<td align="left">image</td>
-<td align="right">240</td>
-<td align="right">1</td>
-</tr>
-<tr class="even">
-<td align="left">random walk, step</td>
-<td align="left">10 million</td>
-<td align="right">44.2 s *</td>
-<td align="right">0.29 s</td>
-<td align="right">1.30 s</td>
-<td align="right">34x</td>
-<td align="left">image</td>
-<td align="right">252</td>
-<td align="right">1</td>
-</tr>
-</tbody>
-</table>
-<p>The image strokes every row, so a noisy line costs more than its M4
-rows but is drawn as <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> draws it; deciding that a
-line is smooth costs one pass over its rows.</p>
+by one level in red (see <a href="how-it-works.html#noisy-lines-and-dense-paths">How it
+works</a>).</p>
 </div>
 </div>
 <div class="section level2">
-<h2 id="histograms-2d-bins-hexagons-and-counts">Histograms, 2D bins, hexagons and counts<a class="anchor" aria-label="anchor" href="#histograms-2d-bins-hexagons-and-counts"></a>
+<h2 id="scatter-plots">Scatter plots<a class="anchor" aria-label="anchor" href="#scatter-plots"></a>
+</h2>
+<p><code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> against <code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code>
+counting per pixel, alone and with <code>colour</code> mapped to the
+3-level factor. <code>geom_scattermore()</code>, from the <a href="https://CRAN.R-project.org/package=scattermore" class="external-link">scattermore</a>
+package, also rasterizes points, here at the device’s pixel size.</p>
+<table style="width:100%;" class="table">
+<caption>Counts per pixel against drawing every point.</caption>
+<colgroup>
+<col width="15%">
+<col width="17%">
+<col width="26%">
+<col width="24%">
+<col width="16%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">rows</th>
+<th align="right">geom_point()</th>
+<th align="right">geom_scattermore()</th>
+<th align="right">geom_point_fast()</th>
+<th align="right">with colour</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">100,000</td>
+<td align="right">0.51 s</td>
+<td align="right">0.48 s</td>
+<td align="right">0.24 s</td>
+<td align="right">0.34 s</td>
+</tr>
+<tr class="even">
+<td align="left">1 million</td>
+<td align="right">4.18 s</td>
+<td align="right">0.87 s</td>
+<td align="right">0.24 s</td>
+<td align="right">0.35 s</td>
+</tr>
+<tr class="odd">
+<td align="left">10 million</td>
+<td align="right">40.3 s *</td>
+<td align="right">5.20 s</td>
+<td align="right">0.33 s</td>
+<td align="right">0.44 s</td>
+</tr>
+</tbody>
+</table>
+<p>The lines and scatter plots above, on log scales:</p>
+<p><img src="benchmarks_files/figure-html/scaling-1.png" class="r-plt" alt="Log-log chart of seconds against rows for five layers. geom_line() and geom_point() grow roughly in proportion to the rows; geom_scattermore() grows more slowly; geom_line_fast() and geom_point_fast() stay nearly flat." width="1152"></p>
+<div class="section level3">
+<h3 id="numeric-colour-alpha-and-size">Numeric colour, alpha and size<a class="anchor" aria-label="anchor" href="#numeric-colour-alpha-and-size"></a>
+</h3>
+<p><code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code> with a numeric colour (the mean per
+pixel), with <code>alpha = 0.1</code>, and with
+<code>size = 3, alpha = 0.2</code>, against the same
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> calls, on normal x and y with colour
+<code>x * y</code> plus noise. The last three columns compare the two
+images over the panel: the largest difference of any colour channel (0
+to 255), the mean, and the share of pixels within 3 levels. With a
+numeric colour the two layers draw different pictures, so only the
+colourbars are compared; they were identical.</p>
+<table class="table">
+<caption>Points drawn by the layer: time, and the difference from the
+ggplot2 PNG.</caption>
+<colgroup>
+<col width="26%">
+<col width="13%">
+<col width="10%">
+<col width="8%">
+<col width="15%">
+<col width="9%">
+<col width="5%">
+<col width="10%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">layer</th>
+<th align="left">rows</th>
+<th align="right">ggplot2</th>
+<th align="right">ggfast</th>
+<th align="right">times faster</th>
+<th align="right">largest</th>
+<th align="right">mean</th>
+<th align="right">within 3</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">numeric colour</td>
+<td align="left">1 million</td>
+<td align="right">4.39 s</td>
+<td align="right">0.29 s</td>
+<td align="right">15x</td>
+<td align="right"></td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="even">
+<td align="left">numeric colour</td>
+<td align="left">10 million</td>
+<td align="right">43.8 s *</td>
+<td align="right">0.43 s</td>
+<td align="right">102x</td>
+<td align="right"></td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="odd">
+<td align="left">alpha = 0.1</td>
+<td align="left">1 million</td>
+<td align="right">4.13 s</td>
+<td align="right">0.18 s</td>
+<td align="right">23x</td>
+<td align="right">6</td>
+<td align="right">0.60</td>
+<td align="right">92.1%</td>
+</tr>
+<tr class="even">
+<td align="left">alpha = 0.1</td>
+<td align="left">10 million</td>
+<td align="right">40.4 s *</td>
+<td align="right">0.48 s</td>
+<td align="right">85x</td>
+<td align="right">6</td>
+<td align="right">0.99</td>
+<td align="right">81.6%</td>
+</tr>
+<tr class="odd">
+<td align="left">size = 3, alpha = 0.2</td>
+<td align="left">1 million</td>
+<td align="right">6.57 s</td>
+<td align="right">0.18 s</td>
+<td align="right">36x</td>
+<td align="right">4</td>
+<td align="right">0.50</td>
+<td align="right">99.9%</td>
+</tr>
+<tr class="even">
+<td align="left">size = 3, alpha = 0.2</td>
+<td align="left">10 million</td>
+<td align="right">62.0 s *</td>
+<td align="right">0.55 s</td>
+<td align="right">112x</td>
+<td align="right">5</td>
+<td align="right">0.68</td>
+<td align="right">99.9%</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level3">
+<h3 id="shapes-and-coords">Shapes and coords<a class="anchor" aria-label="anchor" href="#shapes-and-coords"></a>
+</h3>
+<p>Shapes other than the default disc are drawn primitive by primitive,
+and non-linear coords send every point through the coord first. Count
+images on flipped and non-linear coords, and points of shape 4 (a
+cross), 21 (a filled circle with a border), a mapped shape, fill or
+stroke, against the same <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> calls.
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> was run at 1 million rows only. The
+differences compare the two PNGs as above, where both draw points.</p>
+<table class="table">
+<caption>Point shapes and coords: mapped fills and strokes are the
+slowest case.</caption>
+<colgroup>
+<col width="31%">
+<col width="13%">
+<col width="9%">
+<col width="8%">
+<col width="15%">
+<col width="9%">
+<col width="10%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">layer</th>
+<th align="left">rows</th>
+<th align="right">ggplot2</th>
+<th align="right">ggfast</th>
+<th align="right">times faster</th>
+<th align="right">largest</th>
+<th align="right">within 3</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">counts, coord_flip()</td>
+<td align="left">1 million</td>
+<td align="right">5.63 s</td>
+<td align="right">0.51 s</td>
+<td align="right">11x</td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="even">
+<td align="left">counts, coord_flip()</td>
+<td align="left">10 million</td>
+<td align="right"></td>
+<td align="right">0.73 s</td>
+<td align="right"></td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="odd">
+<td align="left">counts, coord_polar()</td>
+<td align="left">1 million</td>
+<td align="right">4.63 s</td>
+<td align="right">0.43 s</td>
+<td align="right">11x</td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="even">
+<td align="left">counts, coord_polar()</td>
+<td align="left">10 million</td>
+<td align="right"></td>
+<td align="right">1.38 s</td>
+<td align="right"></td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="odd">
+<td align="left">counts, coord_transform()</td>
+<td align="left">1 million</td>
+<td align="right">5.26 s</td>
+<td align="right">0.59 s</td>
+<td align="right">8.8x</td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="even">
+<td align="left">counts, coord_transform()</td>
+<td align="left">10 million</td>
+<td align="right"></td>
+<td align="right">2.97 s</td>
+<td align="right"></td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="odd">
+<td align="left">shape 4</td>
+<td align="left">1 million</td>
+<td align="right">5.59 s</td>
+<td align="right">0.64 s</td>
+<td align="right">8.7x</td>
+<td align="right">7</td>
+<td align="right">93.9%</td>
+</tr>
+<tr class="even">
+<td align="left">shape 4</td>
+<td align="left">10 million</td>
+<td align="right"></td>
+<td align="right">3.29 s</td>
+<td align="right"></td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="odd">
+<td align="left">shape 21</td>
+<td align="left">1 million</td>
+<td align="right">6.72 s</td>
+<td align="right">0.91 s</td>
+<td align="right">7.4x</td>
+<td align="right">5</td>
+<td align="right">99.9%</td>
+</tr>
+<tr class="even">
+<td align="left">shape 21</td>
+<td align="left">10 million</td>
+<td align="right"></td>
+<td align="right">4.50 s</td>
+<td align="right"></td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="odd">
+<td align="left">shape 21, coord_polar()</td>
+<td align="left">1 million</td>
+<td align="right">5.20 s</td>
+<td align="right">0.77 s</td>
+<td align="right">6.8x</td>
+<td align="right">4</td>
+<td align="right">99.9%</td>
+</tr>
+<tr class="even">
+<td align="left">shape 21, coord_polar()</td>
+<td align="left">10 million</td>
+<td align="right"></td>
+<td align="right">9.37 s</td>
+<td align="right"></td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="odd">
+<td align="left">mapped shape</td>
+<td align="left">1 million</td>
+<td align="right">4.78 s</td>
+<td align="right">0.49 s</td>
+<td align="right">9.7x</td>
+<td align="right">4</td>
+<td align="right">100.0%</td>
+</tr>
+<tr class="even">
+<td align="left">mapped shape</td>
+<td align="left">10 million</td>
+<td align="right"></td>
+<td align="right">2.08 s</td>
+<td align="right"></td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="odd">
+<td align="left">mapped fill</td>
+<td align="left">1 million</td>
+<td align="right">6.51 s</td>
+<td align="right">1.28 s</td>
+<td align="right">5.1x</td>
+<td align="right">5</td>
+<td align="right">99.9%</td>
+</tr>
+<tr class="even">
+<td align="left">mapped fill</td>
+<td align="left">10 million</td>
+<td align="right"></td>
+<td align="right">9.13 s</td>
+<td align="right"></td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="odd">
+<td align="left">mapped stroke</td>
+<td align="left">1 million</td>
+<td align="right">5.74 s</td>
+<td align="right">1.27 s</td>
+<td align="right">4.5x</td>
+<td align="right">6</td>
+<td align="right">90.4%</td>
+</tr>
+<tr class="even">
+<td align="left">mapped stroke</td>
+<td align="left">10 million</td>
+<td align="right"></td>
+<td align="right">9.27 s</td>
+<td align="right"></td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level3">
+<h3 id="character-or-factor-colour">Character or factor colour<a class="anchor" aria-label="anchor" href="#character-or-factor-colour"></a>
+</h3>
+<p><code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code> with <code>colour</code> mapped to a
+5-level column, 10 million rows, as a character and as a factor column.
+Both are turned into level numbers in one pass in Rust.</p>
+<table class="table">
+<caption>A discrete colour from a character or a factor column, five
+renders.</caption>
+<thead><tr class="header">
+<th align="left">column</th>
+<th align="right">median</th>
+<th align="right">fastest</th>
+<th align="right">slowest</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">character</td>
+<td align="right">0.56 s</td>
+<td align="right">0.55 s</td>
+<td align="right">0.82 s</td>
+</tr>
+<tr class="even">
+<td align="left">factor</td>
+<td align="right">0.54 s</td>
+<td align="right">0.53 s</td>
+<td align="right">0.58 s</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="section level2">
+<h2 id="bins-and-counts">Bins and counts<a class="anchor" aria-label="anchor" href="#bins-and-counts"></a>
 </h2>
 <p><code>geom_histogram(bins = 100)</code> with one group and with three
 stacked groups, <code>geom_freqpoly(bins = 100)</code> with three
 groups, <code>geom_bin_2d(bins = 100)</code> and
-<code>geom_hex(bins = 60)</code>, against the fast layers, on the
-scatter data. The count layers: <code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_bar()</a></code> of a character x
-with 5 levels, alone and dodged by a fill with 3 levels, and of x
-rounded to 3 decimals (about 8,000 distinct values), and
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_count.html" class="external-link">geom_count()</a></code> of x and y rounded to 1 decimal. The layer
-data was checked to be identical before each timing. “Rows to ggplot2”
-is how many rows the fast layer passed on; every row is counted:</p>
+<code>geom_hex(bins = 60)</code>, on the scatter data. The count layers:
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_bar()</a></code> of a character x with 5 levels, alone and dodged
+by a fill with 3 levels, and of x rounded to 3 decimals (about 8,000
+distinct values), and <code><a href="https://ggplot2.tidyverse.org/reference/geom_count.html" class="external-link">geom_count()</a></code> of x and y rounded to 1
+decimal. The layer data was checked to be identical before each timing.
+“Rows to ggplot2” is how many rows the fast layer passed on; every row
+is counted.</p>
 <table class="table">
+<caption>Binned and count layers: the same layer data, every row counted
+in Rust.</caption>
 <colgroup>
 <col width="38%">
 <col width="12%">
@@ -774,12 +1000,13 @@ location.</p>
 <p><code><a href="https://ggplot2.tidyverse.org/reference/geom_density.html" class="external-link">geom_density()</a></code> with one group and with three stacked
 groups, and <code><a href="https://ggplot2.tidyverse.org/reference/geom_density_2d.html" class="external-link">geom_density_2d()</a></code> and
 <code><a href="https://ggplot2.tidyverse.org/reference/geom_density_2d.html" class="external-link">geom_density_2d_filled()</a></code> with their defaults (a 100 x 100
-grid), against the fast layers, on the scatter data. “Largest
-difference” compares the layer data of the two, per numeric column,
-relative to the column’s largest value. The stock 2D layers were run at
-1 million rows only: <code><a href="https://rdrr.io/pkg/MASS/man/kde2d.html" class="external-link">MASS::kde2d()</a></code> holds two matrices of
-100 values per row, 16 GB at 10 million rows.</p>
+grid), on the scatter data. “Largest difference” compares the layer data
+of the two, per numeric column, relative to the column’s largest value.
+The stock 2D layers were run at 1 million rows only:
+<code><a href="https://rdrr.io/pkg/MASS/man/kde2d.html" class="external-link">MASS::kde2d()</a></code> holds two matrices of 100 values per row, 16
+GB at 10 million rows.</p>
 <table class="table">
+<caption>Density layers: the same layer data to rounding.</caption>
 <colgroup>
 <col width="30%">
 <col width="13%">
@@ -875,12 +1102,14 @@ matrices.</p>
 <p><code><a href="https://ggplot2.tidyverse.org/reference/geom_boxplot.html" class="external-link">geom_boxplot()</a></code> of a value by a character column with 5
 and with 200 levels, <code><a href="https://ggplot2.tidyverse.org/reference/geom_violin.html" class="external-link">geom_violin()</a></code> with 5 levels, and
 <code><a href="https://ggplot2.tidyverse.org/reference/stat_summary.html" class="external-link">stat_summary()</a></code> (the default <code><a href="https://ggplot2.tidyverse.org/reference/mean_se.html" class="external-link">mean_se()</a></code>) at 50
-integer x values, against the fast layers. The values are normal plus
-exponential, so every box has outliers; at 10 million rows about 200,000
-of them, which both layers draw. “Largest difference” is the largest
-difference in any numeric column of the layer data, relative to that
-column’s largest value (0: identical):</p>
+integer x values. The values are normal plus exponential, so every box
+has outliers; at 10 million rows about 200,000 of them, which both
+layers draw. “Largest difference” is the largest difference in any
+numeric column of the layer data, relative to that column’s largest
+value (0: identical).</p>
 <table class="table">
+<caption>Summary layers: the same layer data, each group summarised in
+Rust.</caption>
 <colgroup>
 <col width="32%">
 <col width="12%">
@@ -969,14 +1198,337 @@ there ggplot2’s drawing of the boxes and outliers, which the fast layers
 do not change, takes most of the time.</p>
 </div>
 <div class="section level2">
+<h2 id="segments-rugs-rects-tiles-and-bars">Segments, rugs, rects, tiles and bars<a class="anchor" aria-label="anchor" href="#segments-rugs-rects-tiles-and-bars"></a>
+</h2>
+<p><code><a href="https://ggplot2.tidyverse.org/reference/geom_segment.html" class="external-link">geom_segment()</a></code> (one colour; three mapped colours with
+<code>alpha = 0.5</code>), <code><a href="https://ggplot2.tidyverse.org/reference/geom_rug.html" class="external-link">geom_rug()</a></code>,
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_tile.html" class="external-link">geom_rect()</a></code> (small random rects, three fills),
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_tile.html" class="external-link">geom_tile()</a></code> (a square grid, continuous fill) and stacked
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_col()</a></code> (four groups). The data are uniform points with
+short random segments; the grid has as many cells as rows. “Largest
+difference” compares the two PNGs: the largest difference of any channel
+(0 to 255), and the share of pixels that differ at all.
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_col()</a></code> was run at 1 million rows only: it stacks with
+one R call per x position, and one render at 10 million rows was stopped
+after 9 minutes.</p>
+<table style="width:100%;" class="table">
+<caption>Small marks: ggplot2’s build, drawn as one image per
+panel.</caption>
+<colgroup>
+<col width="31%">
+<col width="11%">
+<col width="8%">
+<col width="7%">
+<col width="13%">
+<col width="27%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">layer</th>
+<th align="left">rows</th>
+<th align="right">ggplot2</th>
+<th align="right">ggfast</th>
+<th align="right">times faster</th>
+<th align="right">largest difference</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">segments</td>
+<td align="left">1 million</td>
+<td align="right">3.47 s</td>
+<td align="right">0.94 s</td>
+<td align="right">3.7x</td>
+<td align="right">2 levels, 0.60% of pixels</td>
+</tr>
+<tr class="even">
+<td align="left">segments</td>
+<td align="left">10 million</td>
+<td align="right">35.8 s</td>
+<td align="right">8.09 s</td>
+<td align="right">4.4x</td>
+<td align="right">2 levels, 0.26% of pixels</td>
+</tr>
+<tr class="odd">
+<td align="left">segments, 3 colours, alpha 0.5</td>
+<td align="left">1 million</td>
+<td align="right">3.57 s</td>
+<td align="right">1.12 s</td>
+<td align="right">3.2x</td>
+<td align="right">7 levels, 66.75% of pixels</td>
+</tr>
+<tr class="even">
+<td align="left">segments, 3 colours, alpha 0.5</td>
+<td align="left">10 million</td>
+<td align="right">35.3 s</td>
+<td align="right">8.75 s</td>
+<td align="right">4.0x</td>
+<td align="right">8 levels, 67.91% of pixels</td>
+</tr>
+<tr class="odd">
+<td align="left">rug</td>
+<td align="left">1 million</td>
+<td align="right">4.70 s</td>
+<td align="right">1.08 s</td>
+<td align="right">4.3x</td>
+<td align="right">16 levels, 0.09% of pixels</td>
+</tr>
+<tr class="even">
+<td align="left">rug</td>
+<td align="left">10 million</td>
+<td align="right">42.3 s</td>
+<td align="right">9.70 s</td>
+<td align="right">4.4x</td>
+<td align="right">21 levels, 0.09% of pixels</td>
+</tr>
+<tr class="odd">
+<td align="left">rects</td>
+<td align="left">1 million</td>
+<td align="right">1.44 s</td>
+<td align="right">0.63 s</td>
+<td align="right">2.3x</td>
+<td align="right">none</td>
+</tr>
+<tr class="even">
+<td align="left">rects</td>
+<td align="left">10 million</td>
+<td align="right">13.0 s</td>
+<td align="right">4.64 s</td>
+<td align="right">2.8x</td>
+<td align="right">none</td>
+</tr>
+<tr class="odd">
+<td align="left">tiles</td>
+<td align="left">1 million</td>
+<td align="right">2.62 s</td>
+<td align="right">1.72 s</td>
+<td align="right">1.5x</td>
+<td align="right">none</td>
+</tr>
+<tr class="even">
+<td align="left">tiles</td>
+<td align="left">10 million</td>
+<td align="right">20.7 s</td>
+<td align="right">14.2 s</td>
+<td align="right">1.5x</td>
+<td align="right">none</td>
+</tr>
+<tr class="odd">
+<td align="left">stacked bars</td>
+<td align="left">1 million</td>
+<td align="right">17.4 s</td>
+<td align="right">1.27 s</td>
+<td align="right">14x</td>
+<td align="right">none</td>
+</tr>
+<tr class="even">
+<td align="left">stacked bars</td>
+<td align="left">10 million</td>
+<td align="right"></td>
+<td align="right">13.6 s</td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+</tbody>
+</table>
+<p>These layers keep ggplot2’s build and replace the drawing: one image
+per panel instead of one call into the device per row. Where the drawing
+was most of the time (segments, rugs) that is the gain; for tiles
+ggplot2’s own build is most of the time, so the gain is small. Stacked
+bars gain mostly from the vectorised stack. Opaque rects, tiles and bars
+give the same PNG; strokes differ where they overlap, as ragg composites
+each one in 8 bits and the image in floating point (see
+<code><a href="../reference/geom_segment_fast.html">?geom_segment_fast</a></code>).</p>
+</div>
+<div class="section level2">
+<h2 id="data-in-duckdb-and-arrow">Data in DuckDB and Arrow<a class="anchor" aria-label="anchor" href="#data-in-duckdb-and-arrow"></a>
+</h2>
+<p>Plots of a Parquet file of 10 and 100 million rows, read three ways:
+<code>collect()</code> of the needed columns and then the ggplot2 layer,
+<code>collect()</code> and then the fast layer, and the fast layer
+reading <code><a href="../reference/ggfast_source.html">ggfast_source()</a></code> in batches of a million rows. Each
+cell ran in a fresh R process; the time is from opening the file to the
+closed PNG (1000 x 600), and the memory is the peak resident memory of
+that process (<code>/usr/bin/time -l</code>), which includes R, ggplot2
+and the reader (DuckDB or arrow) themselves. ggplot2’s own layers were
+run at 10 million rows only; <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> of 100 million
+rows needs more memory than the 16 GB laptop has, and
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> of this noisy line of 10 million rows was
+stopped after 19 minutes without finishing.</p>
+<table class="table">
+<caption>Seconds and peak memory, reading a Parquet file three
+ways.</caption>
+<colgroup>
+<col width="11%">
+<col width="6%">
+<col width="23%">
+<col width="20%">
+<col width="19%">
+<col width="17%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">rows</th>
+<th align="left">engine</th>
+<th align="left">layer</th>
+<th align="right">
+<code>collect()</code>, ggplot2</th>
+<th align="right">
+<code>collect()</code>, ggfast</th>
+<th align="right"><code><a href="../reference/ggfast_source.html">ggfast_source()</a></code></th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">10 million</td>
+<td align="left">duckdb</td>
+<td align="left">points</td>
+<td align="right">72.7 s, 3.1 GB</td>
+<td align="right">1.55 s, 612 MB</td>
+<td align="right">1.93 s, 475 MB</td>
+</tr>
+<tr class="even">
+<td align="left">10 million</td>
+<td align="left">duckdb</td>
+<td align="left">histogram, 100 bins</td>
+<td align="right">3.04 s, 1.4 GB</td>
+<td align="right">1.39 s, 519 MB</td>
+<td align="right">1.56 s, 384 MB</td>
+</tr>
+<tr class="odd">
+<td align="left">10 million</td>
+<td align="left">duckdb</td>
+<td align="left">bars</td>
+<td align="right">3.07 s, 1.4 GB</td>
+<td align="right">1.23 s, 391 MB</td>
+<td align="right">1.45 s, 334 MB</td>
+</tr>
+<tr class="even">
+<td align="left">10 million</td>
+<td align="left">duckdb</td>
+<td align="left">line (<code>raster = FALSE</code>)</td>
+<td align="right"></td>
+<td align="right">1.32 s, 632 MB</td>
+<td align="right">2.61 s, 555 MB</td>
+</tr>
+<tr class="odd">
+<td align="left">10 million</td>
+<td align="left">arrow</td>
+<td align="left">points</td>
+<td align="right"></td>
+<td align="right">1.51 s, 846 MB</td>
+<td align="right">2.11 s, 754 MB</td>
+</tr>
+<tr class="even">
+<td align="left">10 million</td>
+<td align="left">arrow</td>
+<td align="left">histogram, 100 bins</td>
+<td align="right"></td>
+<td align="right">1.18 s, 629 MB</td>
+<td align="right">1.73 s, 438 MB</td>
+</tr>
+<tr class="odd">
+<td align="left">100 million</td>
+<td align="left">duckdb</td>
+<td align="left">points</td>
+<td align="right"></td>
+<td align="right">2.80 s, 3.2 GB</td>
+<td align="right">8.58 s, 532 MB</td>
+</tr>
+<tr class="even">
+<td align="left">100 million</td>
+<td align="left">duckdb</td>
+<td align="left">histogram, 100 bins</td>
+<td align="right"></td>
+<td align="right">2.95 s, 2.1 GB</td>
+<td align="right">4.28 s, 425 MB</td>
+</tr>
+<tr class="odd">
+<td align="left">100 million</td>
+<td align="left">duckdb</td>
+<td align="left">bars</td>
+<td align="right"></td>
+<td align="right">1.77 s, 1.7 GB</td>
+<td align="right">2.67 s, 368 MB</td>
+</tr>
+<tr class="even">
+<td align="left">100 million</td>
+<td align="left">duckdb</td>
+<td align="left">line (<code>raster = FALSE</code>)</td>
+<td align="right"></td>
+<td align="right">2.71 s, 3.2 GB</td>
+<td align="right">11.2 s, 612 MB</td>
+</tr>
+<tr class="odd">
+<td align="left">100 million</td>
+<td align="left">arrow</td>
+<td align="left">points</td>
+<td align="right"></td>
+<td align="right">3.82 s, 3.4 GB</td>
+<td align="right">10.2 s, 853 MB</td>
+</tr>
+<tr class="even">
+<td align="left">100 million</td>
+<td align="left">arrow</td>
+<td align="left">histogram, 100 bins</td>
+<td align="right"></td>
+<td align="right">2.81 s, 3.3 GB</td>
+<td align="right">6.04 s, 475 MB</td>
+</tr>
+</tbody>
+</table>
+<p>Reading in batches kept the peak memory between 0.3 and 0.8 GB from
+10 to 100 million rows, where <code>collect()</code> and the fast layer
+needed 1.7 to 3.4 GB at 100 million. It costs time: at 100 million rows
+it took 1.4 to 4.1 times as long, because the source is read two to four
+times per plot (ranges and groups first, then the counts; the scatter
+plot again after measuring the panel), where <code>collect()</code>
+reads it once. With the data already in memory, <code>collect()</code>
+and the fast layer is the faster choice.</p>
+</div>
+<div class="section level2">
+<h2 id="million-rows">100 million rows<a class="anchor" aria-label="anchor" href="#million-rows"></a>
+</h2>
+<p>The fast layers at 100 million rows, one render in each of three
+separate R sessions (lines drawn from their M4 rows).</p>
+<table class="table">
+<caption>Three renders of 100 million rows, each in a fresh R
+session.</caption>
+<thead><tr class="header">
+<th align="left">layer</th>
+<th align="right">median</th>
+<th align="right">fastest</th>
+<th align="right">slowest</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left"><code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code></td>
+<td align="right">1.48 s</td>
+<td align="right">0.93 s</td>
+<td align="right">1.56 s</td>
+</tr>
+<tr class="even">
+<td align="left"><code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code></td>
+<td align="right">1.12 s</td>
+<td align="right">0.94 s</td>
+<td align="right">3.53 s</td>
+</tr>
+<tr class="odd">
+<td align="left">
+<code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code>, colour</td>
+<td align="right">2.30 s</td>
+<td align="right">1.70 s</td>
+<td align="right">4.40 s</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level2">
 <h2 id="where-the-time-goes">Where the time goes<a class="anchor" aria-label="anchor" href="#where-the-time-goes"></a>
 </h2>
 <p>At 10 million rows, each render split into
 <code><a href="https://ggplot2.tidyverse.org/reference/ggplot_build.html" class="external-link">ggplot_build()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/ggplot_gtable.html" class="external-link">ggplot_gtable()</a></code> and drawing,
-in seconds. “Rows left” is what ggplot2 processed after the reduction;
-for scatter plots it is the small table the scales train on, and the
-counts are drawn as one image per panel:</p>
+in seconds. “Rows left” is what ggplot2 processed after the reduction
+(the line from its M4 rows); for scatter plots it is the small table the
+scales train on, and the counts are drawn as one image per panel.</p>
 <table class="table">
+<caption>Seconds per stage of a render, 10 million rows.</caption>
 <thead><tr class="header">
 <th align="left">layer</th>
 <th align="right">build</th>
@@ -1021,8 +1573,9 @@ counts are drawn as one image per panel:</p>
 has trained its scales on every row, and
 <code><a href="../reference/geom_point_raster.html">geom_point_raster()</a></code> bins the points only when the plot is
 drawn. Both pass all the rows through ggplot2, so they are slower than
-the fast layers:</p>
+the fast layers.</p>
 <table class="table">
+<caption>The fallbacks against the fast layers.</caption>
 <colgroup>
 <col width="14%">
 <col width="10%">
@@ -1063,76 +1616,13 @@ the fast layers:</p>
 </table>
 </div>
 <div class="section level2">
-<h2 id="million-rows">100 million rows<a class="anchor" aria-label="anchor" href="#million-rows"></a>
-</h2>
-<p>The fast layers at 100 million rows, one render in each of three
-separate R sessions:</p>
-<table class="table">
-<thead><tr class="header">
-<th align="left">layer</th>
-<th align="right">median</th>
-<th align="right">fastest</th>
-<th align="right">slowest</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left"><code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code></td>
-<td align="right">1.48 s</td>
-<td align="right">0.93 s</td>
-<td align="right">1.56 s</td>
-</tr>
-<tr class="even">
-<td align="left"><code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code></td>
-<td align="right">1.12 s</td>
-<td align="right">0.94 s</td>
-<td align="right">3.53 s</td>
-</tr>
-<tr class="odd">
-<td align="left">
-<code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code>, colour</td>
-<td align="right">2.30 s</td>
-<td align="right">1.70 s</td>
-<td align="right">4.40 s</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="section level2">
-<h2 id="character-or-factor-colour">Character or factor colour<a class="anchor" aria-label="anchor" href="#character-or-factor-colour"></a>
-</h2>
-<p><code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code> with <code>colour</code> mapped to a
-5-level column, 10 million rows, as a character and as a factor column.
-Both are turned into level numbers in one pass in Rust:</p>
-<table class="table">
-<thead><tr class="header">
-<th align="left">column</th>
-<th align="right">median</th>
-<th align="right">fastest</th>
-<th align="right">slowest</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">character</td>
-<td align="right">0.56 s</td>
-<td align="right">0.55 s</td>
-<td align="right">0.82 s</td>
-</tr>
-<tr class="even">
-<td align="left">factor</td>
-<td align="right">0.54 s</td>
-<td align="right">0.53 s</td>
-<td align="right">0.58 s</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="section level2">
 <h2 id="the-kernels-alone">The kernels alone<a class="anchor" aria-label="anchor" href="#the-kernels-alone"></a>
 </h2>
 <p>The reduction step without ggplot2: the M4 kernel and the 2D counting
 kernel on a 1600 x 1000 grid, against the same computation written with
-data.table and in base R. Medians from the bench package:</p>
+data.table and in base R. Medians from the bench package.</p>
 <table class="table">
+<caption>The reduction kernels without ggplot2.</caption>
 <thead><tr class="header">
 <th align="left">kernel</th>
 <th align="right">1 million</th>
@@ -1193,12 +1683,14 @@ more than they save.</p>
 </h2>
 <p>Measured on an Apple M1 Pro, 16 GB laptop with R 4.5.2, ggplot2
 4.0.5, ragg 1.5.0, scattermore 1.2, data.table 1.18.6.1, drawing to a
-1600 x 1000 PNG at 72 dpi. The laptop was not idle: other software ran
-during every run, as the one-minute load averages recorded with the
-results show. Absolute times therefore vary from run to run; the gaps
-between layers are much larger than that variation, and they are what to
-read from these tables.</p>
+1600 x 1000 PNG at 72 dpi unless a section says otherwise. The laptop
+was not idle: other software ran during every run, as the one-minute
+load averages recorded with the results show. Absolute times therefore
+vary from run to run; the gaps between layers are much larger than that
+variation, and they are what to read from these tables.</p>
 <table style="width:100%;" class="table">
+<caption>When each set of results was measured, and the load on the
+machine.</caption>
 <colgroup>
 <col width="73%">
 <col width="13%">
@@ -1217,9 +1709,9 @@ layers, kernels</td>
 <td align="right">7.5 to 7.8</td>
 </tr>
 <tr class="even">
-<td align="left">numeric colour, alpha and size</td>
-<td align="left">2026-12-07</td>
-<td align="right">3.4 to 6.1</td>
+<td align="left">noisy lines</td>
+<td align="left">2026-12-08</td>
+<td align="right">12.6 to 55.4</td>
 </tr>
 <tr class="odd">
 <td align="left">steps, ribbons, areas and paths</td>
@@ -1232,12 +1724,22 @@ layers, kernels</td>
 <td align="right">3.9 to 11.5</td>
 </tr>
 <tr class="odd">
-<td align="left">dense lines and steps</td>
-<td align="left">2026-12-08</td>
-<td align="right">12.6 to 55.4</td>
+<td align="left">numeric colour, alpha and size</td>
+<td align="left">2026-12-07</td>
+<td align="right">3.4 to 6.1</td>
 </tr>
 <tr class="even">
-<td align="left">histograms, 2D bins, hexagons and counts</td>
+<td align="left">shapes and coords</td>
+<td align="left">2026-12-08</td>
+<td align="right">21.4 to 56.6</td>
+</tr>
+<tr class="odd">
+<td align="left">character or factor colour</td>
+<td align="left">2026-12-07</td>
+<td align="right">7.7 to 9.1</td>
+</tr>
+<tr class="even">
+<td align="left">bins and counts</td>
 <td align="left">2026-12-07</td>
 <td align="right">4.2 to 20.3</td>
 </tr>
@@ -1252,14 +1754,19 @@ layers, kernels</td>
 <td align="right">10.7 to 13.5</td>
 </tr>
 <tr class="odd">
+<td align="left">segments, rugs, rects, tiles and bars</td>
+<td align="left">2026-12-08</td>
+<td align="right">6.7 to 17.7</td>
+</tr>
+<tr class="even">
+<td align="left">DuckDB and Arrow</td>
+<td align="left">2026-12-08</td>
+<td align="right">7.2 to 11.6</td>
+</tr>
+<tr class="odd">
 <td align="left">100 million rows</td>
 <td align="left">not recorded</td>
 <td align="right">7.7 to 33.3</td>
-</tr>
-<tr class="even">
-<td align="left">character or factor colour</td>
-<td align="left">2026-12-07</td>
-<td align="right">7.7 to 9.1</td>
 </tr>
 </tbody>
 </table>
@@ -1268,13 +1775,19 @@ To run them yourself, from the package source after installing it:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="ex">Rscript</span> bench/bench.R <span class="at">--sizes</span><span class="op">=</span>1e5,1e6,1e7 <span class="at">--big</span><span class="op">=</span> <span class="at">--split</span><span class="op">=</span>1e6,1e7 <span class="dt">\</span></span>
 <span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>  <span class="at">--kernels</span><span class="op">=</span>1e6,1e7</span>
 <span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="fu">sh</span> bench/run_1e8.sh 1e8   <span class="co"># needs about 4 GB of free memory</span></span>
-<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="ex">Rscript</span> bench/line_family.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
-<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a><span class="ex">Rscript</span> bench/path_dense.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
-<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a><span class="ex">Rscript</span> bench/line_dense.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="ex">Rscript</span> bench/line_dense.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
+<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a><span class="ex">Rscript</span> bench/line_family.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
+<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a><span class="ex">Rscript</span> bench/path_dense.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
 <span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a><span class="ex">Rscript</span> bench/scatter_features.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7 <span class="at">--stock_max</span><span class="op">=</span>1e7</span>
-<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a><span class="ex">Rscript</span> bench/bins.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
-<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a><span class="ex">Rscript</span> bench/density.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
-<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a><span class="ex">Rscript</span> bench/summaries.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span></code></pre></div>
+<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a><span class="ex">Rscript</span> bench/scatter_features.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7 <span class="dt">\</span></span>
+<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a>  <span class="at">--cells</span><span class="op">=</span>count_flip,count_polar,count_transform,shape_4,shape_21,<span class="dt">\</span></span>
+<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a>shape_21_polar,shape_mapped,fill_mapped,stroke_mapped</span>
+<span id="cb1-11"><a href="#cb1-11" tabindex="-1"></a><span class="ex">Rscript</span> bench/bins.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
+<span id="cb1-12"><a href="#cb1-12" tabindex="-1"></a><span class="ex">Rscript</span> bench/density.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
+<span id="cb1-13"><a href="#cb1-13" tabindex="-1"></a><span class="ex">Rscript</span> bench/summaries.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
+<span id="cb1-14"><a href="#cb1-14" tabindex="-1"></a><span class="ex">Rscript</span> bench/marks.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
+<span id="cb1-15"><a href="#cb1-15" tabindex="-1"></a><span class="ex">Rscript</span> bench/sources.R make /tmp/ggfast-bench   <span class="co"># 2.6 GB of Parquet files</span></span>
+<span id="cb1-16"><a href="#cb1-16" tabindex="-1"></a><span class="ex">Rscript</span> bench/sources.R run /tmp/ggfast-bench</span></code></pre></div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

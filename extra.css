@@ -38,3 +38,14 @@ table, table th, table td { hyphens: none !important; -webkit-hyphens: none !imp
 @media (max-width: 575.98px) {
   table td[align="right"] { white-space: nowrap; }
 }
+/* Table captions (benchmarks): one line above the table, in the muted ink. */
+table caption { caption-side: top; color: #6b5a45; font-size: 0.95rem;
+                padding: 0 0 0.4rem 0; text-align: left; }
+/* Messages and warnings in example output are prose: wrap them rather
+   than scroll one long line sideways. */
+pre .r-msg, pre .r-wrn, pre .r-err { white-space: pre-wrap; }
+/* Phones: a table wider than the page (the benchmark tables) scrolls
+   sideways inside its own box instead of being cut off at the edge. */
+@media (max-width: 575.98px) {
+  main table { display: block; max-width: 100%; overflow-x: auto; }
+}
