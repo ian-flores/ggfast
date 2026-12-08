@@ -10,8 +10,8 @@
 # timed. Each cell is run 3 times and the median reported; a stock cell
 # whose first run takes over 300 s is not repeated and not run at the next
 # size. Before the runs, the fast and stock layer data are compared:
-# identical() for the boxplots, and the largest relative difference of any
-# numeric column (0 = identical) for the violins and the means. The load
+# the largest difference of any numeric column relative to that column's
+# largest value (0 = identical). The load
 # average is recorded before and after each size, as the machine may not be
 # idle.
 
@@ -54,7 +54,8 @@ make_data <- function(n) {
   d
 }
 
-# Largest relative difference over the numeric columns (0 if identical).
+# Largest difference over the numeric columns, relative to each column's
+# largest absolute value (as dens_close() measures; 0 if identical).
 max_rel_diff <- function(a, b) {
   if (identical(a, b)) return(0)
   if (!identical(names(a), names(b)) || nrow(a) != nrow(b)) return(NA_real_)
@@ -66,9 +67,9 @@ max_rel_diff <- function(a, b) {
     }
     x <- as.double(a[[k]]); y <- as.double(b[[k]])
     if (!identical(is.na(x), is.na(y))) return(NA_real_)
-    ok <- !is.na(x) & x != 0
-    if (any(ok)) m <- max(m, abs(x[ok] - y[ok]) / abs(x[ok]))
-    if (any(!is.na(x) & x == 0 & y != 0)) m <- max(m, max(abs(y[!is.na(x) & x == 0])))
+    ok <- !is.na(x)
+    scale <- max(abs(x[ok]), 0)
+    if (scale > 0) m <- max(m, abs(x[ok] - y[ok]) / scale)
   }
   m
 }

@@ -95,7 +95,18 @@
 #     once per session by bins_ok("count") and bins_ok("sum") (layer_data()
 #     of the fast and stock layers on probe plots); if a probe fails, that
 #     layer is the stock layer.
-#  C15 (summary layers only: geom_boxplot_fast(), stat_summary_fast()) The
+#  C15 (density layers only) The fast density stats mirror ggplot2 4.0's
+#     StatDensity$compute_group(), compute_density(), fit_data_to_bounds(),
+#     precompute_bw() and reflect_density(), stats::density.default()
+#     (R >= 4.2: BinDist, the 2n FFT grid, approx()), bw.nrd0(), bw.nrd(),
+#     quantile(type = 7) and var(), and StatDensity2d$compute_group() with
+#     precompute_2d_bw(), MASS::kde2d() and MASS::bandwidth.nrd(). They use
+#     the stand-in reduction of C11 (bins_reduce()) and leave the contours
+#     to StatDensity2d$compute_layer(). Checked once per session and layer
+#     by dens_ok(), which compares layer_data() of the fast and stock layers
+#     on probe plots within dens_close(); if the probe fails, that fast
+#     density layer is the stock layer.
+#  C16 (summary layers only: geom_boxplot_fast(), stat_summary_fast()) The
 #     summary stats rely on C11 and on ggplot2 4.0's StatBoxplot and
 #     StatSummary. StatBoxplot: without weights, compute_group() takes R's
 #     quantile(type = 7) of y, the outliers beyond coef * IQR and the

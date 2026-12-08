@@ -59,18 +59,19 @@ test_that("enable, disable and enabled report and restore the state", {
   expect_false(ggfast_enabled())
   all_on <- c("geom_line", "geom_step", "geom_area", "geom_ribbon", "geom_path", "geom_point",
               "geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex", "geom_bar",
-              "geom_count", "geom_boxplot", "geom_violin", "stat_summary")
+              "geom_count", "geom_density", "geom_density_2d", "geom_density_2d_filled",
+              "geom_boxplot", "geom_violin", "stat_summary")
   expect_message(on <- ggfast_enable(), paste0(
     "ggfast is on for: geom_line\\(\\), geom_step\\(\\), geom_area\\(\\), geom_ribbon\\(\\), ",
     "geom_path\\(\\) above 100,000 rows, geom_point\\(\\) above 100,000 rows, ",
     "geom_histogram\\(\\), geom_freqpoly\\(\\), geom_bin_2d\\(\\), geom_hex\\(\\), ",
-    "geom_bar\\(\\), geom_count\\(\\) above ",
-    "100,000 rows, geom_boxplot\\(\\), geom_violin\\(\\), stat_summary\\(\\) above ",
-    "100,000 rows\\."))
+    "geom_bar\\(\\), geom_count\\(\\) above 100,000 rows, geom_density\\(\\), ",
+    "geom_density_2d\\(\\), geom_density_2d_filled\\(\\) above 100,000 rows, ",
+    "geom_boxplot\\(\\), geom_violin\\(\\), stat_summary\\(\\) above 100,000 rows\\."))
   on.exit(ggfast_disable())
   expect_identical(on, all_on)
   expect_true(ggfast_enabled())
-  for (k in c("lines", "points", "steps", "areas", "paths", "bins", "summaries")) {
+  for (k in c("lines", "points", "steps", "areas", "paths", "bins", "density", "summaries")) {
     expect_true(ggfast_enabled(k))
   }
   expect_false(identical(ggplot2_state()$methods, before$methods))
@@ -85,8 +86,8 @@ test_that("enabling twice is harmless and updates the settings", {
   before <- ggplot2_state()
   ggfast_enable(quiet = TRUE)
   during <- ggplot2_state()
-  expect_message(on <- ggfast_enable(lines = FALSE, bins = FALSE, summaries = FALSE,
-                                       point_rows = 10),
+  expect_message(on <- ggfast_enable(lines = FALSE, bins = FALSE, density = FALSE,
+                                       summaries = FALSE, point_rows = 10),
                  "geom_point\\(\\) above 10 rows\\.")
   expect_identical(on, "geom_point")
   expect_identical(ggplot2_state(), during)
@@ -96,16 +97,17 @@ test_that("enabling twice is harmless and updates the settings", {
   expect_identical(ggplot2_state(), before)
   # the line family follows `lines` unless given
   expect_identical(ggfast_enable(lines = FALSE, points = FALSE, paths = TRUE, bins = FALSE,
-                                 summaries = FALSE, quiet = TRUE), "geom_path")
+                                 density = FALSE, summaries = FALSE, quiet = TRUE),
+                   "geom_path")
   expect_false(ggfast_enabled("lines"))
   expect_true(ggfast_enabled("paths"))
-  expect_message(ggfast_enable(points = FALSE, areas = FALSE, bins = FALSE, summaries = FALSE,
-                               line_rows = 10),
+  expect_message(ggfast_enable(points = FALSE, areas = FALSE, bins = FALSE, density = FALSE,
+                               summaries = FALSE, line_rows = 10),
                  "geom_line\\(\\), geom_step\\(\\), geom_path\\(\\) above 10 rows\\.")
   ggfast_disable()
   # all off is the same as disable
   ggfast_enable(quiet = TRUE)
-  expect_identical(ggfast_enable(lines = FALSE, points = FALSE, bins = FALSE,
+  expect_identical(ggfast_enable(lines = FALSE, points = FALSE, bins = FALSE, density = FALSE,
                                  summaries = FALSE), character())
   expect_false(ggfast_enabled())
   expect_identical(ggplot2_state(), before)
@@ -129,6 +131,8 @@ test_that("arguments are checked", {
   expect_error(ggfast_enable(areas = 1), "TRUE or FALSE")
   expect_error(ggfast_enable(bins = NA), "TRUE or FALSE")
   expect_error(ggfast_enable(bin_rows = -1), "number of rows")
+  expect_error(ggfast_enable(density = NA), "TRUE or FALSE")
+  expect_error(ggfast_enable(density_rows = -1), "number of rows")
   expect_error(ggfast_enabled("ribbons"))
   expect_false(ggfast_enabled())
 })
@@ -403,10 +407,11 @@ test_that("decision table: steps, areas, ribbons, paths", {
   expect_no_message(s <- swapped(ggplot(uneven, aes(x, y, fill = g)) + geom_area()))
   grDevices::dev.off()
   expect_false(s)
-  # not wrapped: other stats, positions, geoms
+  # not wrapped: other stats, positions, geoms (geom_density() is a density
+  # swap, never a line-family one: see the density tests below)
   for (l in list(geom_step(stat = "ecdf"), geom_path(position = position_jitter()),
                  geom_area(position = "fill"), geom_area(stat = "identity"),
-                 geom_ribbon(position = "stack"), geom_density(), geom_step_fast(),
+                 geom_ribbon(position = "stack"), geom_step_fast(),
                  geom_area_fast(), geom_ribbon_fast(), geom_path_fast())) {
     expect_identical((base + l)@layers[[1]], l)
   }
@@ -660,6 +665,89 @@ test_that("count layers: switched on, left alone off and below the threshold", {
   expect_identical((ggplot(d, aes(xr, yr)) + l)@layers[[1]], l)
 })
 
+# ---- density layers -----------------------------------------------------------
+
+test_that("decision table: density layers", {
+  d <- bins_data()
+  local_enabled(density_rows = 1e4, line_rows = 1e4, point_rows = 1e4)
+  expect_true(swapped(ggplot(d, aes(x)) + geom_density()))
+  expect_true(swapped(ggplot(d, aes(x, fill = g)) + geom_density(position = "stack")))
+  expect_true(swapped(ggplot(d, aes(x)) + stat_density()))
+  expect_true(swapped(ggplot(d, aes(x)) + geom_line(stat = "density")))
+  expect_true(swapped(ggplot(d, aes(x)) + geom_area(stat = "density")))
+  expect_false(swapped(ggplot(d[1:5000, ], aes(x)) + geom_density()))  # below threshold
+  skip_if_not_installed("MASS")
+  expect_true(swapped(ggplot(d, aes(x, y)) + geom_density_2d()))
+  expect_true(swapped(ggplot(d, aes(x, y)) + geom_density_2d_filled() + facet_wrap(~f)))
+  expect_true(swapped(ggplot(d, aes(x, y)) +
+                        stat_density_2d(geom = "raster", aes(fill = after_stat(density)),
+                                        contour = FALSE)))
+  # never wrapped as line / area / point layers, never the fast layers again
+  for (l in list(geom_density_fast(), geom_density_2d_fast(), geom_density_2d_filled_fast(),
+                 geom_ribbon(stat = "density", aes(ymin = 0, ymax = after_stat(density))),
+                 stat_density_2d(geom = "polygon"))) {
+    expect_identical((ggplot(d, aes(x, y)) + l)@layers[[1]], l)
+  }
+})
+
+test_that("enabled density layers give the stock layer data, through the Rust path", {
+  d <- bins_data()
+  cases <- list(
+    list(ggplot(d, aes(x, fill = g)), function() geom_density(position = "stack")),
+    list(ggplot(d, aes(x, weight = w)) + facet_wrap(~f, scales = "free"),
+         function() geom_density(bounds = c(-1, Inf), adjust = 0.5)),
+    list(ggplot(d, aes(x, colour = g)), function() geom_line(stat = "density", n = 100)),
+    list(ggplot(d, aes(y = x)), function() stat_density(geom = "area")))
+  if (requireNamespace("MASS", quietly = TRUE)) {
+    cases <- c(cases, list(
+      list(ggplot(d, aes(x, y)), function() geom_density_2d(n = 40)),
+      list(ggplot(d, aes(x, y)) + facet_wrap(~g), function() geom_density_2d_filled(bins = 5))))
+  }
+  stock <- lapply(cases, function(cs) ld_quiet(cs[[1]] + cs[[2]]()))
+  local_enabled(density_rows = 1e4, line_rows = 1e4, point_rows = 1e4)
+  for (i in seq_along(cases)) {
+    p <- cases[[i]][[1]] + cases[[i]][[2]]()
+    expect_identical(p@layers[[1]]$ggfast_auto, "density")
+    expect_true(ggfast:::dens_close(ld_quiet(p), stock[[i]]))
+    st <- ggfast:::bins_last_build(p@layers[[1]])
+    expect_identical(st$mode, "reduced")
+    expect_gt(st$rust, 0L)
+    expect_identical(st$stock, 0L)
+    expect_true(p@layers[[1]]$ggfast_swapped)
+  }
+  # density off, everything else on: left alone (and never a line or area swap)
+  ggfast_enable(density = FALSE, density_rows = 1e4, line_rows = 1e4, point_rows = 1e4,
+                quiet = TRUE)
+  expect_false(ggfast_enabled("density"))
+  for (i in seq_along(cases)) {
+    l <- cases[[i]][[2]]()
+    p <- cases[[i]][[1]] + l
+    expect_identical(p@layers[[1]], l)
+    expect_identical(ld_quiet(p), stock[[i]])
+  }
+})
+
+test_that("density switch: made while on, built while off; and a failing fast path", {
+  d <- bins_data()
+  stock <- ld_quiet(ggplot(d, aes(x)) + geom_density())
+  local_enabled(density_rows = 1e4)
+  p <- ggplot(d, aes(x)) + geom_density()
+  expect_true(swapped(p))
+  ggfast_disable()
+  expect_false(swapped(p))
+  expect_identical(ld_quiet(p), stock)
+  expect_identical(p@layers[[1]]$stat, ggplot2::StatDensity)
+  ggfast:::compat_reset()
+  invisible(ggfast:::dens_ok("density"))
+  ggfast_enable(density_rows = 1e4, quiet = TRUE)
+  local_mocked_bindings(bins_reduce = function(...) stop("simulated"))
+  p <- ggplot(d, aes(x)) + geom_density()
+  expect_message(ld <- suppressWarnings(layer_data(p)), "fast path failed: simulated")
+  expect_identical(ld, stock)
+  expect_false(p@layers[[1]]$ggfast_swapped)
+  ggfast:::compat_reset()
+})
+
 # ---- summary layers -------------------------------------------------------------
 
 test_that("summary layers: switched on, left alone off, below the threshold, unsupported", {
@@ -673,8 +761,8 @@ test_that("summary layers: switched on, left alone off, below the threshold, uns
     list(ggplot(d, aes(g, y)), function() stat_summary(fun = max, geom = "point")),
     list(ggplot(d, aes(g, y)), function() stat_summary(fun.min = min, fun.max = max,
                                                        geom = "linerange")))
-  # means (sums of doubles) and densities (see density_fast()): compared to
-  # 1e-10
+  # means (sums of doubles) and violin densities (see dens_close()): compared
+  # to 1e-9
   inexact <- list(
     list(ggplot(d, aes(g, y, fill = f)), function() geom_violin(quantiles = 0.5)),
     list(ggplot(d, aes(g, y)), function() stat_ydensity()),
@@ -692,7 +780,7 @@ test_that("summary layers: switched on, left alone off, below the threshold, uns
     if (is_exact[i]) {
       expect_identical(ld_quiet(p), stock[[i]])
     } else {
-      expect_equal(ld_quiet(p), stock[[i]], tolerance = 1e-10)
+      expect_true(ggfast:::dens_close(ld_quiet(p), stock[[i]]))
     }
     st <- ggfast:::bins_last_build(p@layers[[1]])
     expect_identical(st$mode, "reduced")

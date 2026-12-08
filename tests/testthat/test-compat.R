@@ -243,27 +243,27 @@ test_that("count layers: stock layers when the probe fails", {
   ggfast:::compat_reset()
 })
 
-# ---- C15: the summary layers -------------------------------------------------
+# ---- C16: the summary layers -------------------------------------------------
 
-test_that("canary C15: the fast summary stats give ggplot2's layer data", {
+test_that("canary C16: the fast summary stats give ggplot2's layer data", {
   ggfast:::compat_reset()
   for (k in c("boxplot", "summary")) {
-    canary(ggfast:::bins_ok(k), paste("C15 probe:", ggfast:::.ggfast_state$bins_why %||% ""))
+    canary(ggfast:::bins_ok(k), paste("C16 probe:", ggfast:::.ggfast_state$bins_why %||% ""))
   }
   canary(identical(geom_boxplot()$stat, StatBoxplot) && identical(stat_summary()$stat, StatSummary) &&
            identical(class(StatBoxplot), class(ggfast:::StatBoxplotFast)) &&
            identical(class(StatSummary), class(ggfast:::StatSummaryFast)),
-         "C15 (stock stats StatBoxplot, StatSummary)")
+         "C16 (stock stats StatBoxplot, StatSummary)")
   canary(identical(names(formals(environment(StatBoxplot$compute_group)$f)),
                    c("data", "scales", "width", "na.rm", "coef", "flipped_aes",
                      "quantile.type")) &&
            identical(names(formals(environment(StatSummary$compute_panel)$f)),
                      c("data", "scales", "fun", "na.rm", "flipped_aes")),
-         "C15 (StatBoxplot$compute_group / StatSummary$compute_panel arguments)")
+         "C16 (StatBoxplot$compute_group / StatSummary$compute_panel arguments)")
   canary(identical(names(formals(mean_se)), c("x", "mult")) &&
            identical(names(formals(environment(StatSummary$setup_params)$f)),
                      c("data", "params")),
-         "C15 (mean_se() and StatSummary$setup_params arguments)")
+         "C16 (mean_se() and StatSummary$setup_params arguments)")
   ggfast:::compat_reset()
 })
 
@@ -327,4 +327,37 @@ test_that("binned layers: breaks that differ from ggplot2's send the group to gg
   expect_message(ld <- layer_data(ggplot(d, aes(x)) + l), "did not match")
   expect_identical(ld, layer_data(ggplot(d, aes(x)) + geom_histogram(bins = 3)))
   expect_identical(ggfast:::bins_last_build(l)$stock, 1L)
+})
+
+# ---- C15: the density layers --------------------------------------------------
+
+test_that("canary C15: the fast density stats give ggplot2's layer data", {
+  ggfast:::compat_reset()
+  for (k in c("density", "density2d", "density2d_filled")) {
+    canary(ggfast:::dens_ok(k), paste("C15 probe:", ggfast:::.ggfast_state$dens_why %||% ""))
+  }
+  canary(identical(names(formals(environment(StatDensity$compute_group)$f)),
+                   c("data", "scales", "bw", "adjust", "kernel", "n", "trim", "na.rm",
+                     "bounds", "flipped_aes")),
+         "C15 (StatDensity$compute_group arguments)")
+  canary(identical(names(formals(environment(StatDensity2d$compute_group)$f)),
+                   c("data", "scales", "na.rm", "h", "adjust", "n", "...")),
+         "C15 (StatDensity2d$compute_group arguments)")
+  canary(identical(names(formals(getS3method("density", "default")))[1:6],
+                   c("x", "bw", "adjust", "kernel", "weights", "window")),
+         "C15 (stats::density.default arguments)")
+  ggfast:::compat_reset()
+})
+
+test_that("density layers: stock layers when the probe fails", {
+  ggfast:::compat_reset()
+  local({
+    local_mocked_bindings(dens_ok = function(kind) FALSE)
+    expect_warning(l <- geom_density_fast(), "slower fallback")
+    expect_identical(l$stat, StatDensity)
+    expect_no_warning(l2 <- geom_density_2d_fast())
+    expect_identical(l2$stat, StatDensity2d)
+    expect_identical(geom_density_2d_filled_fast()$stat, StatDensity2dFilled)
+  })
+  ggfast:::compat_reset()
 })

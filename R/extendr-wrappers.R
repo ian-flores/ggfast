@@ -226,15 +226,6 @@ summary_stats_raw <- function(v, key, cell, cell_slot, n_slots, probs, flags, pa
 #' @noRd
 slot_values_raw <- function(v, other, cell, cell_slot, n_slots) .Call(wrap__slot_values_raw, v, other, cell, cell_slot, n_slots)
 
-#' R's C_BinDist (src/library/stats/src/massdist.c), used by
-#' stats::density(): linear binning of the finite `x` with weights `w` on n
-#' points from `lo` to `hi`, into a vector of 2n (the second half zero).
-#' Same operations in the same order; compilers on aarch64 fuse the
-#' multiply and add of each update (as for R's own build there) and those
-#' on x86 do not, so this does the same on each.
-#' @noRd
-bin_dist_raw <- function(x, w, lo, hi, n) .Call(wrap__bin_dist_raw, x, w, lo, hi, n)
-
 #' Histogram counts: per bin of `breaks` (ggplot2's fuzzy breaks, closed on
 #' the right if `right`), the number of rows (w empty) or the sum of their
 #' weights (NaN weights add 0). Returns doubles, one per bin.
@@ -253,5 +244,34 @@ bin2d_cells_raw <- function(x, y, w, perm, ranges, xbreaks, xright, ybreaks, yri
 #' sum of the weights (s empty when w is).
 #' @noRd
 hexbin_raw <- function(x, y, w, perm, ranges, size, shape, rx, ry, imax, jmax, parallel) .Call(wrap__hexbin_raw, x, y, w, perm, ranges, size, shape, rx, ry, imax, jmax, parallel)
+
+#' Over the rows whose x is finite and within lo..hi: list(n, s, min, max,
+#' first, wmin, wbad), where s is the sum of (w_i or c) / div, first the x
+#' of the first such row in row order, wmin the smallest weight and wbad the
+#' number of weights that are not finite.
+#' @noRd
+density_sums_raw <- function(x, w, perm, ranges, lo, hi, c, div, parallel) .Call(wrap__density_sums_raw, x, w, perm, ranges, lo, hi, c, div, parallel)
+
+#' Over the rows whose x is finite and within lo..hi: list(n, var, ord),
+#' var as R's var() computes it (mean refined by a second pass, then the
+#' sum of squared deviations over n - 1) and ord the order statistics at
+#' the 1-based positions `pos` (the values of sort(x) there).
+#' @noRd
+density_moments_raw <- function(x, perm, ranges, lo, hi, pos, parallel) .Call(wrap__density_moments_raw, x, perm, ranges, lo, hi, pos, parallel)
+
+#' R's BinDist (stats/src/massdist.c): linear binning of the rows whose x is
+#' finite and within blo..bhi onto n grid points spanning lo..up, in a
+#' vector of 2n (the upper half is zero). A row's weight is c (w empty) or
+#' (w_i / div1) / div2, the arithmetic of compute_density().
+#' @noRd
+density_bindist_raw <- function(x, w, perm, ranges, blo, bhi, c, div1, div2, lo, up, n, parallel) .Call(wrap__density_bindist_raw, x, w, perm, ranges, blo, bhi, c, div1, div2, lo, up, n, parallel)
+
+#' MASS::kde2d()'s sums: for grid point (gx_i, gy_j), at position
+#' i + j * length(gx) of the result, the sum over rows of
+#' dnorm((gx_i - x) / h1) * dnorm((gy_j - y) / h2), the kernel values as
+#' R computes them (outer(gx, x, "-") / h, then dnorm()); kde2d divides by
+#' n * h1 * h2 afterwards. Rows with a non-finite x or y are skipped.
+#' @noRd
+kde2d_raw <- function(x, y, perm, ranges, gx, gy, h1, h2, parallel) .Call(wrap__kde2d_raw, x, y, perm, ranges, gx, gy, h1, h2, parallel)
 
 # nolint end

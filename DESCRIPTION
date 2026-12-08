@@ -14,7 +14,8 @@ Description: Line and scatter plot layers for 'ggplot2' that reduce large
     geom_point_fast() counts the points in each pixel and draws one count
     image per panel, with a count legend and optional blending of discrete
     colours. Histogram, 2D bin and hexagon layers give the same output as
-    'ggplot2' and count in 'Rust'. The reduction runs in 'Rust' code.
+    'ggplot2' and count in 'Rust'; density layers give the same curves and
+    contours up to rounding. The reduction runs in 'Rust' code.
 License: MIT + file LICENSE
 URL: https://github.com/ian-flores/ggfast, https://ian-flores.github.io/ggfast/
 BugReports: https://github.com/ian-flores/ggfast/issues
@@ -24,7 +25,7 @@ Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.3
 Imports: ggplot2 (>= 4.0.0), grid, data.table, rlang, vctrs, cli, S7
 Suggests: testthat (>= 3.0.0), ragg, png, withr, scattermore, bench, hexbin,
-    knitr, rmarkdown
+    knitr, rmarkdown, MASS
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 Config/Needs/website: pkgdown

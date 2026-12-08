@@ -1,6 +1,8 @@
 # geom_violin_fast(): stat_ydensity() on stand-in rows (see summaries.R for
 # the reduction), with each group's values gathered from all rows in Rust and
-# its density estimated by density_fast() (violin_density.R).
+# its density estimated by the density layers' code (density.R): R's
+# BinDist in Rust (density_bindist_raw()), the FFT and approx() in R
+# (dens_finish()).
 
 # Every group's values, in row order, gathered in one Rust pass
 # (summ_compute_layer()).
@@ -19,9 +21,8 @@ violin_precompute <- function(data, params, stash) {
   invisible()
 }
 
-# ggplot2 4.0's fit_data_to_bounds(), reflect_density(), precompute_bw() and
-# calc_bw(), and compute_density() with density_fast() in place of
-# stats::density().
+# ggplot2 4.0's fit_data_to_bounds(), precompute_bw() and calc_bw(), and
+# compute_density() with violin_kde() in place of stats::density().
 violin_fit_bounds <- function(bounds, x, w) {
   is_inside_bounds <- (bounds[1] <= x) & (x <= bounds[2])
   w_sum <- 1
@@ -33,18 +34,6 @@ violin_fit_bounds <- function(bounds, x, w) {
     if (w_sum > 0) w <- w / w_sum
   }
   list(x = x, w = w, w_sum = w_sum)
-}
-
-violin_reflect <- function(dens, bounds, from, to) {
-  if (all(is.infinite(bounds))) return(dens)
-  f_dens <- stats::approxfun(x = dens$x, y = dens$y, method = "linear", yleft = 0, yright = 0)
-  left <- max(from, bounds[1])
-  right <- min(to, bounds[2])
-  out_x <- seq(from = left, to = right, length.out = length(dens$x))
-  left_reflection <- f_dens(bounds[1] + (bounds[1] - out_x))
-  right_reflection <- f_dens(bounds[2] + (bounds[2] - out_x))
-  out_y <- f_dens(out_x) + left_reflection + right_reflection
-  list(x = out_x, y = out_y)
 }
 
 violin_bw_rule <- function(x, bw) {
@@ -78,6 +67,25 @@ violin_precompute_bw <- function(x, bw = "nrd0") {
   bw
 }
 
+# stats::density.default() as compute_density() calls it: finite x, equal
+# weights `w` summing to 1, a numeric bandwidth.
+violin_kde <- function(x, w, bw, adjust, kernel, n, from, to) {
+  kernel <- match.arg(kernel, dens_kernels)
+  n_user <- n
+  n <- max(n, 512)
+  if (n > 512) n <- 2^ceiling(log2(n))
+  if (!is.finite(bw)) stop("non-finite 'bw'")
+  bw <- adjust * bw
+  if (bw <= 0) stop("'bw' is not positive.")
+  if (!is.finite(from)) stop("non-finite 'from'")
+  if (!is.finite(to)) stop("non-finite 'to'")
+  lo <- from - 4 * bw
+  up <- to + 4 * bw
+  y <- density_bindist_raw(x, double(), integer(), c(0L, length(x)), -Inf, Inf, w[1], 1, 1,
+                           lo, up, as.integer(n), TRUE)
+  dens_finish(y, bw, kernel, n, n_user, lo, up, from, to)
+}
+
 violin_density <- function(x, w, from, to, bw = "nrd0", adjust = 1, kernel = "gaussian",
                            n = 512, bounds = c(-Inf, Inf)) {
   nx <- w_sum <- length(x)
@@ -105,12 +113,10 @@ violin_density <- function(x, w, from, to, bw = "nrd0", adjust = 1, kernel = "ga
     range[1] <- range[1] - width * as.numeric(is.finite(bounds[1]))
     range[2] <- range[2] + width * as.numeric(is.finite(bounds[2]))
     n <- n * (sum(is.finite(bounds)) + 1)
-    dens <- density_fast(x, w = w, bw = bw, adjust = adjust, kernel = kernel, n = n,
-                         from = range[1], to = range[2])
-    dens <- violin_reflect(dens = dens, bounds = bounds, from = range[1], to = range[2])
+    dens <- violin_kde(x, w, bw, adjust, kernel, n, range[1], range[2])
+    dens <- dens_reflect(dens, bounds, range[1], range[2])
   } else {
-    dens <- density_fast(x, w = w, bw = bw, adjust = adjust, kernel = kernel, n = n,
-                         from = from, to = to)
+    dens <- violin_kde(x, w, bw, adjust, kernel, n, from, to)
   }
   summ_df(x = dens$x, density = dens$y, scaled = dens$y / max(dens$y, na.rm = TRUE),
           ndensity = dens$y / max(dens$y, na.rm = TRUE), count = dens$y * nx,
@@ -221,8 +227,9 @@ bins_stats <- c(bins_stats, list(ydensity = StatYdensityFast))
 #' computed faster on large data. Before ggplot2 processes the data, the
 #' layer replaces it with a few rows per group and panel that give the scales
 #' the same ranges and levels; each group's values are gathered from all rows
-#' in Rust, in one pass, and `stat_ydensity()`'s own code estimates the
-#' density, with the linear binning of `stats::density()` done in Rust. See
+#' in Rust, in one pass, and `stat_ydensity()`'s code estimates the density
+#' with the density layers' code (the linear binning of `stats::density()`
+#' in Rust). See
 #' `vignette("how-it-works", package = "ggfast")`.
 #'
 #' @section Same output as geom_violin():
@@ -231,12 +238,12 @@ bins_stats <- c(bins_stats, list(ydensity = StatYdensityFast))
 #' group's values), `adjust`, `kernel`, `trim`, `bounds`, `scale` (`"area"`,
 #' `"count"`, `"width"`), `quantiles`, `drop`, orientation, discrete or
 #' continuous positions, dodged fill groups, facets, transformed scales and
-#' the same warnings. The density is `stats::density()`'s: its binning step
-#' is done in Rust with the same floating-point operations in the same
-#' order, so the result is identical where R's build and this one compile
-#' the multiply-add of that step alike (fused on arm64, separate on x86;
-#' this is the case for the builds tested); the tests allow a relative
-#' difference of 1e-10.
+#' the same warnings. The density is `stats::density()`'s, computed by the
+#' same code as [geom_density_fast()]: its binning step adds the same terms
+#' in Rust in another order, so the layer data equals `geom_violin()`'s up
+#' to rounding (within 1e-9 of each numeric column's largest value; 0 to
+#' about 1e-15 measured). Quantile lines, bandwidths and ranges are computed
+#' by R's own functions on each group's values and are exact.
 #'
 #' Weighted violins (`aes(weight = )`) and layers the reduction cannot model
 #' exactly (position scale limits, a scale `na.value`, a binned position

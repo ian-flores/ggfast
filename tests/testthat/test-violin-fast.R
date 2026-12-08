@@ -1,9 +1,9 @@
 library(ggplot2)
 
-# The density is stats::density()'s with the binning done in Rust by the
-# same operations (identical on the builds tested); compared to 1e-10 in
-# case a build compiles the binning's multiply-add differently from R's.
-dens_tol <- 1e-10
+# The density is computed by the density layers' code (BinDist in Rust,
+# adding the same terms in another order): compared with dens_close(),
+# within 1e-9 of each numeric column's largest value.
+dens_tol <- "dens"
 
 expect_violin_same <- function(base, ..., mode = "reduced") {
   expect_summ_same(base, geom_violin(...), geom_violin_fast(...), mode = mode,
@@ -22,28 +22,6 @@ violin_data <- function(n = 600) {
   d$x[10] <- NA
   d
 }
-
-test_that("density_fast() equals stats::density()", {
-  set.seed(5)
-  x <- c(rnorm(3000), rexp(500, 0.2))
-  w <- runif(length(x))
-  w <- w / sum(w)
-  for (k in c("gaussian", "epanechnikov", "rectangular", "triangular", "biweight", "cosine",
-              "optcosine")) {
-    a <- stats::density(x, kernel = k, n = 512, from = -3, to = 20)
-    b <- ggfast:::density_fast(x, kernel = k, n = 512, from = -3, to = 20)
-    expect_equal(b$y, a$y, tolerance = dens_tol)
-    expect_identical(b$x, a$x)
-  }
-  a <- stats::density(x, weights = w, bw = 0.3, adjust = 2, n = 1000, from = 0, to = 5)
-  b <- ggfast:::density_fast(x, w = w, bw = 0.3, adjust = 2, n = 1000, from = 0, to = 5)
-  expect_equal(b[c("x", "y", "bw", "n")], unclass(a)[c("x", "y", "bw", "n")],
-               tolerance = dens_tol)
-  a <- stats::density(c(x, Inf), bw = "nrd", cut = 1)
-  b <- ggfast:::density_fast(c(x, Inf), bw = "nrd", cut = 1)
-  expect_equal(b$y, a$y, tolerance = dens_tol)
-  expect_error(ggfast:::density_fast(c(1, NA)), "missing values")
-})
 
 test_that("same violins as geom_violin()", {
   d <- violin_data()

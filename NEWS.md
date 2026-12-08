@@ -74,22 +74,37 @@ to what the device can show before ggplot2 processes it.
 * Binned layers with a constant mapped aesthetic such as
   `aes(group = 1)` no longer fail while setting up the layer.
 
+## Densities
+
+* `geom_density_fast()` gives `geom_density()`'s layer data up to
+  rounding (within 1e-9 of each column's largest value; about 1e-14
+  measured): it runs `stats::density()`'s steps with the passes over all
+  rows (bandwidth, weight sums, linear binning) in Rust and the FFT,
+  interpolation and `bounds` reflection in R, for every kernel, bandwidth
+  rule, weights, positions and orientation.
+* `geom_density_2d_fast()` and `geom_density_2d_filled_fast()` compute
+  `MASS::kde2d()`'s exact kernel sums in Rust without its n x 100
+  matrices, and leave the contours to ggplot2's own code.
+* `ggfast_enable()` switches these layers, and `stat_density()` layers
+  drawn as areas, lines or points, with new arguments `density` and
+  `density_rows`.
+
 ## Summaries
 
 * `geom_boxplot_fast()`, `geom_violin_fast()` and `stat_summary_fast()`
   pass ggplot2 a few stand-in rows per group and panel and compute what
   the stock stat needs from all rows in Rust, in one pass over all groups:
   the quantiles (by selection), outliers, whisker ends and counts of each
-  box; each violin's values, binned for the density as `stats::density()`
-  bins them; the named summaries of `stat_summary()`.
+  box; each violin's values, whose density is computed by the code of
+  `geom_density_fast()`; the named summaries of `stat_summary()`.
 * Boxplots, quantiles, medians, minima and maxima are identical to
   ggplot2's. Means, sums and variances use compensated summation and
   agree with R to about 1e-12 relative (1 unit in the last place in the
-  benchmarks); violins are identical on the builds tested and checked to
-  1e-10. Weighted boxplots and violins, `quantile.type` other than 7 and
+  benchmarks); violins use the density layers' code and match to within
+  1e-9 of each column's largest value. Weighted boxplots and violins, `quantile.type` other than 7 and
   summaries with your own functions are computed by ggplot2's own code.
-* 3.6 to 7.6 times faster at 10 million rows in the benchmarks; at 1
-  million rows 1.4 to 2.5 times. `ggfast_enable()` switches `geom_boxplot()`,
+* 3.6 to 6.8 times faster at 10 million rows in the benchmarks; at 1
+  million rows 1.3 to 3.3 times. `ggfast_enable()` switches `geom_boxplot()`,
   `geom_violin()` and `stat_summary()` layers with a supported summary
   (new arguments `summaries` and `summary_rows`).
 

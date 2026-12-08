@@ -579,10 +579,15 @@ bins_reduce <- function(self, data, plot, kind) {
   nm <- nm[!calc]
   if (kind %in% c("count", "sum")) return(count_reduce(self, data, plot, kind, nm))
   if (kind %in% summ_kinds) return(summ_reduce(self, data, plot, kind, nm))
-  axes <- if (kind == "hist") intersect(c("x", "y"), nm) else c("x", "y")
-  if (length(axes) != (if (kind == "hist") 1L else 2L) || !all(axes %in% nm)) return(data)
+  # one position (histograms, densities) or two
+  one <- kind %in% c("hist", "density")
+  axes <- if (one) intersect(c("x", "y"), nm) else c("x", "y")
+  if (length(axes) != (if (one) 1L else 2L) || !all(axes %in% nm)) return(data)
   p <- self$stat_params
-  if (any(vapply(p[intersect(names(p), c("breaks", "binwidth", "bins"))], bins_is_fn, TRUE))) {
+  # function-valued binning arguments see the data (the density layers'
+  # bins / binwidth / breaks are contour levels and do not)
+  if (!kind %in% c("density", "density2d") &&
+      any(vapply(p[intersect(names(p), c("breaks", "binwidth", "bins"))], bins_is_fn, TRUE))) {
     return(data)
   }
   vals <- list()

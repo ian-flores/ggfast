@@ -137,8 +137,9 @@ A drop-in for \code{geom_violin()}: the same violins and quantile lines,
 computed faster on large data. Before ggplot2 processes the data, the
 layer replaces it with a few rows per group and panel that give the scales
 the same ranges and levels; each group's values are gathered from all rows
-in Rust, in one pass, and \code{stat_ydensity()}'s own code estimates the
-density, with the linear binning of \code{stats::density()} done in Rust. See
+in Rust, in one pass, and \code{stat_ydensity()}'s code estimates the density
+with the density layers' code (the linear binning of \code{stats::density()}
+in Rust). See
 \code{vignette("how-it-works", package = "ggfast")}.
 }
 \section{Same output as geom_violin()}{
@@ -148,12 +149,12 @@ The layer data equals that of \code{geom_violin()} with the same arguments:
 group's values), \code{adjust}, \code{kernel}, \code{trim}, \code{bounds}, \code{scale} (\code{"area"},
 \code{"count"}, \code{"width"}), \code{quantiles}, \code{drop}, orientation, discrete or
 continuous positions, dodged fill groups, facets, transformed scales and
-the same warnings. The density is \code{stats::density()}'s: its binning step
-is done in Rust with the same floating-point operations in the same
-order, so the result is identical where R's build and this one compile
-the multiply-add of that step alike (fused on arm64, separate on x86;
-this is the case for the builds tested); the tests allow a relative
-difference of 1e-10.
+the same warnings. The density is \code{stats::density()}'s, computed by the
+same code as \code{\link[=geom_density_fast]{geom_density_fast()}}: its binning step adds the same terms
+in Rust in another order, so the layer data equals \code{geom_violin()}'s up
+to rounding (within 1e-9 of each numeric column's largest value; 0 to
+about 1e-15 measured). Quantile lines, bandwidths and ranges are computed
+by R's own functions on each group's values and are exact.
 
 Weighted violins (\code{aes(weight = )}) and layers the reduction cannot model
 exactly (position scale limits, a scale \code{na.value}, a binned position

@@ -235,6 +235,27 @@ same. The stat is ggplot2's `stat_count()` or `stat_sum()`, run on the
 stand-in rows with their weights replaced by the counts they stand for.
 The guarantee is the same as for the binned layers.
 
+## Densities
+
+`geom_density_fast()` reduces the data before ggplot2 sees it exactly as
+the binned layers do, so the scales train on the same range. Its stat
+then runs the steps of `stats::density()` that `stat_density()` calls:
+the bandwidth rule (the variance and quartiles for `"nrd0"` and `"nrd"`
+are computed in Rust; the other rules are R's own functions on a copy of
+the values), the weights, the linear binning of every row onto the 2n
+grid (R's BinDist, in Rust), and then, in R, the same FFT convolution
+with the kernel, interpolation to the `n` output points and reflection
+at `bounds`. `geom_density_2d_fast()` and `geom_density_2d_filled_fast()`
+compute `MASS::kde2d()`'s sums, the Gaussian kernel of every row at every
+grid point, in Rust, skipping grid points where R's `dnorm()` is exactly
+zero, and hand the grid to ggplot2's contour code.
+
+**Guarantee:** the layer data equals ggplot2's up to rounding: within
+1e-9 of each numeric column's largest value, checked by the tests and by
+the probe at the start of each session. The terms are the same; they are
+added in a different order, which changes the last bits (about 1e-14 of
+the largest value, measured at up to 10 million rows).
+
 ## Boxplots, violins and summaries
 
 `geom_boxplot_fast()`, `geom_violin_fast()` and `stat_summary_fast()` use
@@ -250,10 +271,9 @@ When the stat runs, the layer computes every group in one pass in Rust,
 in parallel across groups. For a boxplot: the quantiles that
 `quantile(type = 7)` gives, by selecting the order statistics and
 combining them with the same arithmetic, the outliers in data order, the
-whisker ends and the count. For a violin: the group's values, whose
-density is computed by `stat_ydensity()`'s own code, with the linear
-binning step of `stats::density()` done in Rust with the same operations
-in the same order. For `stat_summary()`: counts, minima, maxima, order
+whisker ends and the count. For a violin: the group's values, whose density is computed by
+`stat_ydensity()`'s steps with the density layers' code (BinDist in Rust).
+For `stat_summary()`: counts, minima, maxima, order
 statistics for medians and quantiles, and sums for means and variances,
 added with compensated summation. ggplot2's own stat code then builds the
 output from these, so the columns are the same.
@@ -261,9 +281,8 @@ output from these, so the columns are the same.
 **Guarantee:** boxplots, medians, quantiles, minima, maxima and counts
 are identical to ggplot2's. Means, sums and variances are sums of doubles,
 added in another way than R adds them (R uses extended precision on x86),
-and agree to about 1e-12 relative. Violins are identical where the
-compiler treats the binning's multiply-add as R's build does (fused on
-arm64, not on x86); they are checked to 1e-10. Weights, `quantile.type`
+and agree to about 1e-12 relative. Violins have the density layers'
+guarantee (within 1e-9 of each column's largest value). Weights, `quantile.type`
 other than 7, and summaries with your own functions are left to ggplot2.
 
 ## Scatter plots

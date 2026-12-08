@@ -69,6 +69,13 @@ reference:
   - geom_hex_fast
   - geom_bar_fast
   - geom_count_fast
+- title: Densities
+  desc: >
+    Drop-ins that give the layer data of the ggplot2 layers up to rounding,
+    with the passes over every row in Rust.
+  contents:
+  - geom_density_fast
+  - geom_density_2d_fast
 - title: Boxplots, violins and summaries
   desc: >
     Drop-ins that give the same layer data as the ggplot2 layers and

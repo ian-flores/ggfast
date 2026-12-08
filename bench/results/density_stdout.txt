@@ -1,0 +1,23 @@
+# density layers benchmark 20261208-070903 
+R R version 4.5.2 (2025-10-31) | ggplot2 4.0.5 | ggfast 0.1.0 | MASS 7.3.65 | ragg 1.5.0 | threads 10 
+n = 1e+06, load average before: 26.30 23.00 19.02
+  density            n=1e+06  fast  median    0.117 s  min    0.111  max    0.127  (3 runs)  rows to ggplot2 3, max rel diff 2.7e-15
+  density            n=1e+06  stock median    0.312 s  min    0.266  max    0.361  (3 runs)
+  density_stack      n=1e+06  fast  median    0.248 s  min    0.202  max    0.301  (3 runs)  rows to ggplot2 9, max rel diff 1.7e-15
+  density_stack      n=1e+06  stock median    0.397 s  min    0.334  max    0.403  (3 runs)
+  density_2d         n=1e+06  fast  median    0.611 s  min    0.608  max    0.630  (3 runs)  rows to ggplot2 5, max rel diff 3e-14
+  density_2d         n=1e+06  stock median   13.757 s  min   12.752  max   13.867  (3 runs)
+  density_2d_filled  n=1e+06  fast  median    0.730 s  min    0.680  max    0.784  (3 runs)  rows to ggplot2 5, max rel diff 1.1e-14
+  density_2d_filled  n=1e+06  stock median   13.659 s  min    8.954  max   20.303  (3 runs)
+n = 1e+06, load average after: 38.88 27.42 21.18
+n = 1e+07, load average before: 38.88 27.42 21.18
+  density            n=1e+07  fast  median    0.253 s  min    0.251  max    0.549  (3 runs)  rows to ggplot2 3, max rel diff 8.7e-15
+  density            n=1e+07  stock median    2.212 s  min    2.007  max    2.312  (3 runs)
+  density_stack      n=1e+07  fast  median    0.441 s  min    0.417  max    0.482  (3 runs)  rows to ggplot2 9, max rel diff 9.2e-15
+  density_stack      n=1e+07  stock median    2.408 s  min    2.285  max    2.431  (3 runs)
+  density_2d         n=1e+07  fast  median    2.215 s  min    2.191  max    2.269  (3 runs)  rows to ggplot2 5, max rel diff NA
+  density_2d         n=1e+07  stock skipped: kde2d's matrices too large at this size
+  density_2d_filled  n=1e+07  fast  median    2.136 s  min    2.112  max    2.177  (3 runs)  rows to ggplot2 5, max rel diff NA
+  density_2d_filled  n=1e+07  stock skipped: kde2d's matrices too large at this size
+n = 1e+07, load average after: 32.09 27.02 21.28
+wrote bench/results/density_20261208-070903.csv 

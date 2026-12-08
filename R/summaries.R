@@ -21,7 +21,7 @@
 #     the first row and the first row whose weight differs
 #     (count_prep_raw()), so stat_summary()'s groups of rows by x are the
 #     same.
-# The parts of ggplot2 this relies on are listed as contract C15 in
+# The parts of ggplot2 this relies on are listed as contract C16 in
 # compat-ggplot2.R.
 
 summ_kinds <- c("boxplot", "summary", "ydensity")
@@ -223,15 +223,15 @@ summ_lookup <- function(stash, key) {
 
 # Checks the fast layer of `kind` against the stock layer once per session
 # (called by bins_ok()): layer_data() must be identical on probe plots whose
-# sums are exact in floating point (violins: equal to 1e-10, see
-# density_fast()), and the reduced Rust path must be used.
+# sums are exact in floating point (violins: within dens_close(), as the
+# density layers), and the reduced Rust path must be used.
 summ_probe <- function(kind) {
   same <- function(stock, base) {
     fast_layer <- bins_fast_layer(stock, kind, NULL, "probe")
     a <- suppressWarnings(suppressMessages(ggplot2::layer_data(base + stock)))
     b <- suppressWarnings(suppressMessages(ggplot2::layer_data(base + fast_layer)))
     st <- bins_last_build(fast_layer)
-    ok <- if (kind == "ydensity") isTRUE(all.equal(a, b, tolerance = 1e-10)) else identical(a, b)
+    ok <- if (kind == "ydensity") isTRUE(dens_close(a, b)) else identical(a, b)
     if (!ok) stop("layer_data() differs from ggplot2's")
     if (!identical(st$mode, "reduced") || st$stock > 0L || st$rust < 1L) {
       stop("the reduced Rust path was not used")
