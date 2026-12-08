@@ -15,3 +15,5 @@ utils::globalVariables(c("count", ".ggfast_x", ".ggfast_y", ".ggfast_count",
 utils::globalVariables(c("f", "g", "w", "z"))
 # columns added by geom_path_fast()'s raster mode and its probe
 utils::globalVariables(c(".probe_id", ".ggfast_gid"))
+# columns of the probe data in summ_probe()
+utils::globalVariables(c("k", "v"))

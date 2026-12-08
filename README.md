@@ -74,6 +74,8 @@ device pixel.
 |---|---|
 | `geom_histogram_fast()`, `geom_freqpoly_fast()` | the same bars and lines |
 | `geom_bin_2d_fast()`, `geom_hex_fast()` | the same tiles and hexagons, without hexbin |
+| `geom_boxplot_fast()`, `geom_violin_fast()` | the same boxes, outliers and violins |
+| `stat_summary_fast()` | the same summaries for `mean_se()`, `median`, `min`, `max` and the like; means to about 1e-12 |
 
 **Densities.** The same layer data as ggplot2, up to rounding; the passes
 over every row run in Rust.
@@ -132,8 +134,8 @@ measured.
   the image composites in floating point and ragg in 8 bits, so those
   pixels differ by a few levels (up to 21 in the densest rug measured).
 
-What a layer cannot draw this way, such as a mapped `shape`, it leaves to
-ggplot2, with a message. [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html)
+What a layer cannot draw this way, such as a point shape drawn as text,
+it leaves to ggplot2, with a message. [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html)
 lists every such case.
 
 ## Learn more

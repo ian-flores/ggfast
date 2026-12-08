@@ -18,7 +18,7 @@ geom_step_fast(
   direction = "hv",
   n_bins = NULL,
   multiplier = 4,
-  raster = NA,
+  raster = getOption("ggfast.raster", raster_default()),
   na.rm = FALSE,
   show.legend = NA,
   inherit.aes = TRUE
@@ -111,9 +111,10 @@ adjacent x-values.}
 
 \item{multiplier}{Buckets per device pixel when \code{n_bins} is \code{NULL}.}
 
-\item{raster}{\code{NA} (default) draws a noisy line as an image (see "Raster
+\item{raster}{\code{NA} (default) draws a noisy step as an image (see "Raster
 mode"), \code{TRUE} always when supported, \code{FALSE} never (the M4 rows are
-drawn).}
+drawn). The default comes from the option \code{ggfast.raster} (\code{NA} when
+it is not set), as for \code{\link[=geom_line_fast]{geom_line_fast()}}.}
 
 \item{na.rm}{If \code{FALSE}, the default, missing values are removed with
 a warning. If \code{TRUE}, missing values are silently removed.}
