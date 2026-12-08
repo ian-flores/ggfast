@@ -197,6 +197,35 @@ path_ink_raw <- function(x, y, group, order, rgba, hw, cap, map, w, h, origin, p
 #' @noRd
 line_ink_raw <- function(x, y, group, order, rgba, hw, cap, map, w, h, origin, parallel, run_y, step, skip) .Call(wrap__line_ink_raw, x, y, group, order, rgba, hw, cap, map, w, h, origin, parallel, run_y, step, skip)
 
+#' geom_rect_fast() and the rect layers: rect_ink_core() packed as
+#' nativeRaster ints. Positions in panel npc; dev: npc -> device map and
+#' the panel edges (x0, xs, y0, ys, left, right, top, bottom, device
+#' pixels); origin: device pixel of the raster's top-left corner.
+#' @noRd
+rect_ink_raw <- function(xmin, xmax, ymin, ymax, col, pal, dev, w, h, origin, parallel) .Call(wrap__rect_ink_raw, xmin, xmax, ymin, ymax, col, pal, dev, w, h, origin, parallel)
+
+#' geom_segment_fast() and geom_rug_fast(): segment_ink_core() packed as
+#' nativeRaster ints. Ends in panel npc; hw: half width in device pixels
+#' (one, or one per row); cap 0 butt / 1 round / 2 square; dev and origin
+#' as for rect_ink_raw().
+#' @noRd
+segment_ink_raw <- function(x0, y0, x1, y1, col, pal, hw, cap, dev, w, h, origin, parallel, dedup) .Call(wrap__segment_ink_raw, x0, y0, x1, y1, col, pal, hw, cap, dev, w, h, origin, parallel, dedup)
+
+#' geom_rug_fast(): the strokes of a rug (MarkSegs::Rug; x, y in npc, empty
+#' when not mapped; sides 0 bottom, 1 top, 2 left, 3 right; hlen / wlen:
+#' the length in npc of the panel's height / width) drawn as
+#' segment_ink_raw() draws segments.
+#' @noRd
+rug_ink_raw <- function(x, y, sides, hlen, wlen, col, pal, hw, cap, dev, w, h, origin, parallel, dedup) .Call(wrap__rug_ink_raw, x, y, sides, hlen, wlen, col, pal, hw, cap, dev, w, h, origin, parallel, dedup)
+
+#' geom_col_fast()'s stack (stack_bars_fast()): running sums of y (rows
+#' already sorted, missing values already 0) within runs starting where
+#' brk is TRUE, from 0, added in order as pos_stack()'s cumsum(); with
+#' fill, divided by the run's absolute total when it exceeds
+#' sqrt(.Machine$double.eps). Returns list(before, after).
+#' @noRd
+stack_runs_raw <- function(y, brk, fill) .Call(wrap__stack_runs_raw, y, brk, fill)
+
 #' Vertical travel of a line: per group, rows sorted by the run coordinate
 #' (stable, NaN last), the sum of |value change| between consecutive rows
 #' whose run and value are both finite. Returns c(travel of all rows,

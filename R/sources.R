@@ -269,7 +269,7 @@ str.ggfast_source <- function(object, ...) {
 
 #' @exportS3Method ggplot2::fortify
 fortify.ggfast_source <- function(model, data, ...) {
-  # contract C19 (compat-ggplot2.R): if ggplot2 cannot carry the source to
+  # contract C20 (compat-ggplot2.R): if ggplot2 cannot carry the source to
   # the layers, read it whole, as ggplot2 does for a lazy table
   if (is.null(source_env(model)) || compat_source_ok()) return(model)
   cli::cli_inform(c(

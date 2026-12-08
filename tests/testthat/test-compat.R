@@ -398,12 +398,12 @@ test_that("density layers: stock layers when the probe fails", {
   ggfast:::compat_reset()
 })
 
-test_that("canary C19: a ggfast_source() reaches setup_layer() as plot data", {
+test_that("canary C20: a ggfast_source() reaches setup_layer() as plot data", {
   ggfast:::compat_reset()
-  canary(ggfast:::compat_source_ok(), paste("C19:", ggfast:::.ggfast_state$source_why %||% ""))
+  canary(ggfast:::compat_source_ok(), paste("C20:", ggfast:::.ggfast_state$source_why %||% ""))
 })
 
-test_that("C19 failing: ggfast_source() data is read whole, with a message", {
+test_that("C20 failing: ggfast_source() data is read whole, with a message", {
   for (p in c("duckdb", "DBI", "dplyr", "dbplyr")) skip_if_not_installed(p)
   con <- DBI::dbConnect(duckdb::duckdb())
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
@@ -415,4 +415,17 @@ test_that("C19 failing: ggfast_source() data is read whole, with a message", {
   expect_message(p <- ggplot(src, aes(x)) + geom_bar_fast(), "reads every row")
   expect_s3_class(p@data, "data.frame")
   expect_equal(layer_data(p)$count, c(1, 2))
+# ---- canaries C18 / C19: the small-mark layers ------------------------------
+
+test_that("canary C18: position_stack() stacks bars as stack_bars_fast() does", {
+  ggfast:::compat_reset()
+  canary(ggfast:::stack_fast_ok("bars"), "C18 (position_stack() for bars; see R/stack_fast.R)")
+  ggfast:::compat_reset()
+})
+
+test_that("canary C19: the stock rect, segment and rug grobs are what the images draw", {
+  ggfast:::compat_reset()
+  canary(ggfast:::compat_marks_ok(), paste0("C19 (", ggfast:::.ggfast_state$marks_why %||% "",
+                                            "; see compat_marks_probe())"))
+  ggfast:::compat_reset()
 })

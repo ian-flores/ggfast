@@ -21,14 +21,16 @@ ggfast_enable(
   density_rows = 1e+05,
   summaries = TRUE,
   summary_rows = 1e+05,
-  raster = getOption("ggfast.raster", raster_default())
+  raster = getOption("ggfast.raster", raster_default()),
+  marks = TRUE,
+  mark_rows = 1e+05
 )
 
 ggfast_disable()
 
 ggfast_enabled(
   layer = c("any", "lines", "points", "steps", "areas", "paths", "bins", "density",
-    "summaries")
+    "summaries", "marks")
 )
 }
 \arguments{
@@ -74,8 +76,15 @@ supported, \code{FALSE} never (the reduced rows are drawn). Defaults to the
 option \code{ggfast.raster} (\code{NA} when it is not set), read when
 \code{ggfast_enable()} is called.}
 
+\item{marks}{Switch \code{geom_segment()}, \code{geom_spoke()}, \code{geom_rug()},
+\code{geom_rect()}, \code{geom_tile()}, \code{geom_col()} and \code{geom_bar(stat = "identity")} layers.}
+
+\item{mark_rows}{Use the fast path only for small-mark layers with more
+rows than this.}
+
 \item{layer}{Which switch to report: \code{"any"}, \code{"lines"}, \code{"points"},
-\code{"steps"}, \code{"areas"}, \code{"paths"}, \code{"bins"}, \code{"density"} or \code{"summaries"}.}
+\code{"steps"}, \code{"areas"}, \code{"paths"}, \code{"bins"}, \code{"density"}, \code{"summaries"} or
+\code{"marks"}.}
 }
 \value{
 \code{ggfast_enable()} and \code{ggfast_disable()} return, invisibly, the
@@ -93,9 +102,13 @@ plain \code{geom_histogram()}, \code{geom_freqpoly()}, \code{geom_bin_2d()},
 \code{\link[=geom_hex_fast]{geom_hex_fast()}}, \code{\link[=geom_bar_fast]{geom_bar_fast()}} and \code{\link[=geom_count_fast]{geom_count_fast()}}, and
 plain \code{geom_density()}, \code{geom_density_2d()} and \code{geom_density_2d_filled()}
 layers compute through \code{\link[=geom_density_fast]{geom_density_fast()}}, \code{\link[=geom_density_2d_fast]{geom_density_2d_fast()}}
-and \code{\link[=geom_density_2d_filled_fast]{geom_density_2d_filled_fast()}}, and plain \code{geom_boxplot()},
+and \code{\link[=geom_density_2d_filled_fast]{geom_density_2d_filled_fast()}}, plain \code{geom_boxplot()},
 \code{geom_violin()} and \code{stat_summary()} layers compute through
 \code{\link[=geom_boxplot_fast]{geom_boxplot_fast()}}, \code{\link[=geom_violin_fast]{geom_violin_fast()}} and \code{\link[=stat_summary_fast]{stat_summary_fast()}},
+and plain \code{geom_segment()}, \code{geom_spoke()}, \code{geom_rug()}, \code{geom_rect()},
+\code{geom_tile()} and \code{geom_col()} layers draw as \code{\link[=geom_segment_fast]{geom_segment_fast()}},
+\code{\link[=geom_spoke_fast]{geom_spoke_fast()}}, \code{\link[=geom_rug_fast]{geom_rug_fast()}}, \code{\link[=geom_rect_fast]{geom_rect_fast()}},
+\code{\link[=geom_tile_fast]{geom_tile_fast()}} and \code{\link[=geom_col_fast]{geom_col_fast()}},
 when their data is big, for the rest of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. \code{ggfast_disable()} turns it off.
@@ -144,15 +157,19 @@ layer; the 2D layers are switched only if MASS is installed;
 \code{stat_summary()} (any geom) with a summary \code{\link[=stat_summary_fast]{stat_summary_fast()}}
 computes in Rust (e.g. the default \code{mean_se()}, or \code{fun = median});
 \code{stat_summary()} with your own function is left alone. These are never
-switched as line or point layers.
+switched as line or point layers;
+\item for small marks, the geom is exactly \code{GeomSegment}, \code{GeomSpoke},
+\code{GeomRug}, \code{GeomRect}, \code{GeomTile}, \code{GeomCol} or \code{GeomBar} and the stat
+is identity (any position, coord and arguments; stacked bars are also
+stacked by \code{\link[=geom_col_fast]{geom_col_fast()}}'s vectorised stack).
 }
 
 Whether a switched layer then uses the fast path is decided each time
 the plot is built: only if the switch is still on and the layer has
 more than \code{line_rows} (lines, steps, areas, ribbons and paths),
 \code{point_rows} (points), \code{bin_rows} (binned and count layers),
-\code{density_rows} (density layers) or \code{summary_rows} (boxplots, violins and
-summaries) rows. Otherwise it is
+\code{density_rows} (density layers), \code{summary_rows} (boxplots, violins and
+summaries) or \code{mark_rows} (small marks) rows. Otherwise it is
 drawn exactly as ggplot2 draws it, without a message; compare
 \code{nrow(layer_data(p))} with the rows of your data to see whether a layer
 was reduced. A stacked \code{geom_area()} that cannot be reduced exactly (see
@@ -180,7 +197,11 @@ sections of each layer); the density swaps the same curves and contours
 up to rounding (within 1e-9 of each column's largest value, see
 \code{\link[=geom_density_fast]{geom_density_fast()}}); the summary swaps the same boxes, violins and
 summaries (means and sums to about 1e-12; violins as the density
-layers). Turn any family off with its argument, e.g.
+layers); the small-mark swaps draw each segment, rug and rect as ragg
+draws it, into one image per panel (the same pixels where marks do not
+overlap, see \code{\link[=geom_segment_fast]{geom_segment_fast()}} and \code{\link[=geom_rect_fast]{geom_rect_fast()}}); a panel the
+image cannot draw is drawn by the stock geom.
+Turn any family off with its argument, e.g.
 \code{points = FALSE}.
 
 The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):

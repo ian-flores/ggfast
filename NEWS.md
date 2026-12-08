@@ -125,6 +125,22 @@ to what the device can show before ggplot2 processes it.
   `geom_violin()` and `stat_summary()` layers with a supported summary
   (new arguments `summaries` and `summary_rows`).
 
+## Small marks
+
+* `geom_segment_fast()`, `geom_spoke_fast()`, `geom_rug_fast()`,
+  `geom_rect_fast()`, `geom_tile_fast()` and `geom_col_fast()` keep
+  ggplot2's build and draw each panel as one image, every mark stroked or
+  filled as ragg does it (AGG cells for strokes; ragg's rounding of rect
+  corners to whole pixels). On ragg, opaque rects, tiles and bars give the
+  same PNG; overlapping strokes and translucent rects differ by a few
+  levels. Arrows, dashed lines, rect borders, `outside` rugs, non-linear
+  coords and `clip = "off"` are drawn by the stock geom, with a message.
+* `geom_col_fast()` stacks with a vectorised `position_stack()` /
+  `position_fill()`, checked against ggplot2's once per session.
+* About 4x faster than the stock layers for segments and rugs at 1e6 and
+  1e7 rows, 2 to 3x for rects, 14x for stacked bars at 1e6; tiles gain
+  1.5x, as ggplot2's build is most of their time.
+
 ## Everywhere at once
 
 * `ggfast_enable()` switches plain `geom_line()`, `geom_step()`,
@@ -138,6 +154,9 @@ to what the device can show before ggplot2 processes it.
   reports it. No ggplot2 function is replaced: the switch registers a
   method of ggplot2's `update_ggplot()`. Switched lines, steps and paths
   are drawn as images under the same conditions as the fast layers.
+* `ggfast_enable(marks = TRUE, mark_rows = 1e5)` also switches plain
+  `geom_segment()`, `geom_spoke()`, `geom_rug()`, `geom_rect()`,
+  `geom_tile()`, `geom_col()` and `geom_bar(stat = "identity")` layers.
 
 ## Data sources
 

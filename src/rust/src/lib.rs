@@ -3170,6 +3170,1011 @@ fn line_ink_raw(
     ink_to_native(&canvas)
 }
 
+// ---------------------------------------------------------------------------
+// Small marks: geom_segment_fast(), geom_rug_fast(), geom_rect_fast() and
+// the layers drawn as rects (geom_tile_fast(), geom_col_fast()). Each mark
+// is rasterised as ragg rasterises it (AGG cells for strokes, ragg's
+// snapped fill for rects) and composited source-over in data order, in
+// floating point, into one image per panel.
+// ---------------------------------------------------------------------------
+
+/// npc -> device pixels for the mark kernels (u = x0 + npc * xs, v = y0 +
+/// npc * ys, absolute device pixels with v pointing down), the panel's clip
+/// box in device subpixels (as ragg's clip_box) and the raster.
+struct MarkDev {
+    x0: f64,
+    xs: f64,
+    y0: f64,
+    ys: f64,
+    cb: InkClip,
+    w: usize,
+    h: usize,
+    px0: i32,
+    py0: i32,
+}
+
+impl MarkDev {
+    fn new(dev: &[f64], w: i32, h: i32, origin: &[f64]) -> MarkDev {
+        if dev.len() != 8 || origin.len() != 2 {
+            throw_r_error("dev needs 8 values and origin 2");
+        }
+        let (ox, oy) = (origin[0].round(), origin[1].round());
+        MarkDev {
+            x0: dev[0],
+            xs: dev[1],
+            y0: dev[2],
+            ys: dev[3],
+            cb: InkClip {
+                x1: agg_iround(dev[4].min(dev[5]) * INK_SCALE as f64),
+                y1: agg_iround(dev[6].min(dev[7]) * INK_SCALE as f64),
+                x2: agg_iround(dev[4].max(dev[5]) * INK_SCALE as f64),
+                y2: agg_iround(dev[6].max(dev[7]) * INK_SCALE as f64),
+                ox: ox as i32 * INK_SCALE,
+                oy: oy as i32 * INK_SCALE,
+            },
+            w: w.max(0) as usize,
+            h: h.max(0) as usize,
+            px0: ox as i32,
+            py0: oy as i32,
+        }
+    }
+    #[inline]
+    fn u(&self, x: f64) -> f64 {
+        self.x0 + x * self.xs
+    }
+    #[inline]
+    fn v(&self, y: f64) -> f64 {
+        self.y0 + y * self.ys
+    }
+    /// Row bands for parallel drawing: (first row, rows).
+    fn bands(&self, parallel: bool) -> usize {
+        let nt = if parallel {
+            with_pool(rayon::current_num_threads).max(1)
+        } else {
+            1
+        };
+        if nt == 1 {
+            self.h.max(1)
+        } else {
+            self.h.div_ceil(nt * 4).max(8)
+        }
+    }
+}
+
+/// Straight RGBA (0..1) of row i: palette entry col[i] (1-based; col of
+/// length 1 applies to every row; 0, NA or out of range: not drawn). None
+/// when nothing is drawn.
+#[inline]
+fn mark_rgba(col: &[i32], pal: &[f64], i: usize) -> Option<[f32; 4]> {
+    let k = if col.len() == 1 { col[0] } else { col[i] };
+    if k < 1 || (k as usize) * 4 > pal.len() {
+        return None;
+    }
+    let b = 4 * (k as usize - 1);
+    let c = [
+        pal[b] as f32,
+        pal[b + 1] as f32,
+        pal[b + 2] as f32,
+        pal[b + 3] as f32,
+    ];
+    if c[3].is_nan() || c[3] <= 0.0 {
+        return None;
+    }
+    Some(c)
+}
+
+/// Source-over of colour c at AGG coverage a (0..255), `times` times (the
+/// same mark drawn that many times; times = 1 is one composite), into the
+/// premultiplied pixel p, as path_ink_core() composites.
+#[inline]
+fn mark_blend(p: &mut [f32], c: &[f32; 4], a: i32, times: u32) {
+    let mut o = c[3] * (a as f32 / 255.0);
+    if o <= 0.0 {
+        return;
+    }
+    if times > 1 {
+        o = 1.0 - (1.0 - o).powi(times as i32);
+    }
+    let t = 1.0 - o;
+    p[0] = p[0] * t + c[0] * o;
+    p[1] = p[1] * t + c[1] * o;
+    p[2] = p[2] * t + c[2] * o;
+    p[3] = p[3] * t + o;
+}
+
+/// Rows (of n) touching each band of `band` raster rows (nb bands), each
+/// list in data order: (offsets, rows), band k's rows are
+/// rows[off[k]..off[k + 1]]. rows_of(i): the raster rows [r0, r1) row i
+/// draws into, or None.
+fn mark_band_rows<F: Fn(usize) -> Option<(usize, usize)> + Sync>(
+    n: usize,
+    band: usize,
+    nb: usize,
+    rows_of: F,
+    parallel: bool,
+) -> (Vec<usize>, Vec<u32>) {
+    let mut span = vec![(u32::MAX, 0u32); n];
+    let chunk = 1 << 14;
+    let fill = |k: usize, s: &mut [(u32, u32)]| {
+        for (j, e) in s.iter_mut().enumerate() {
+            if let Some((r0, r1)) = rows_of(k * chunk + j) {
+                if r1 > r0 {
+                    *e = ((r0 / band) as u32, ((r1 - 1) / band) as u32);
+                }
+            }
+        }
+    };
+    if parallel && n > chunk {
+        with_pool(|| {
+            span.par_chunks_mut(chunk)
+                .enumerate()
+                .for_each(|(k, s)| fill(k, s))
+        });
+    } else {
+        for (k, s) in span.chunks_mut(chunk).enumerate() {
+            fill(k, s);
+        }
+    }
+    let mut off = vec![0usize; nb + 1];
+    for &(a, b) in &span {
+        if a != u32::MAX {
+            for k in a..=b {
+                off[k as usize + 1] += 1;
+            }
+        }
+    }
+    for k in 1..=nb {
+        off[k] += off[k - 1];
+    }
+    let mut pos = off.clone();
+    let mut rows = vec![0u32; off[nb]];
+    for (i, &(a, b)) in span.iter().enumerate() {
+        if a != u32::MAX {
+            for k in a..=b {
+                rows[pos[k as usize]] = i as u32;
+                pos[k as usize] += 1;
+            }
+        }
+    }
+    (off, rows)
+}
+
+/// Runs draw(band index, first row, band rows) over bands of `band` rows
+/// (in parallel when there is more than one band).
+fn mark_run_bands<F: Fn(usize, usize, &mut [f32]) + Sync>(
+    canvas: &mut [f32],
+    w: usize,
+    h: usize,
+    band: usize,
+    draw: &F,
+) {
+    if band >= h {
+        draw(0, 0, canvas);
+    } else {
+        with_pool(|| {
+            canvas
+                .par_chunks_mut(4 * w * band)
+                .enumerate()
+                .for_each(|(k, rows)| draw(k, k * band, rows))
+        });
+    }
+}
+
+/// The box a rect fills as ragg fills it without a border (snap_rect, the
+/// default of its devices): corners rounded to whole device pixels, then
+/// clipped to the panel's subpixel clip box (beyond it AGG moves the edge
+/// onto the box). Subpixels relative to the raster: (xa, xb, ya, yb, up),
+/// or None when it covers nothing. up = 1 when grid hands ragg the corners
+/// in the order that makes AGG's cell areas negative (xmax > xmin and
+/// ymax > ymin, or both reversed): AGG's coverage of a partly covered
+/// pixel then rounds up instead of down.
+#[inline]
+fn mark_rect_box(md: &MarkDev, xmin: f64, xmax: f64, ymin: f64, ymax: f64) -> Option<[i32; 5]> {
+    let (a, b) = (md.u(xmin), md.u(xmax));
+    let (c, d) = (md.v(ymin), md.v(ymax));
+    if !(a.is_finite() && b.is_finite() && c.is_finite() && d.is_finite()) {
+        return None;
+    }
+    let cb = md.cb;
+    let sc = INK_SCALE as f64;
+    let (cx1, cx2) = (cb.x1 - cb.ox, cb.x2 - cb.ox);
+    let (cy1, cy2) = (cb.y1 - cb.oy, cb.y2 - cb.oy);
+    let (ox, oy) = (md.px0 as f64, md.py0 as f64);
+    let clamp = |v: f64, lo: i32, hi: i32| -> i32 {
+        ((v * sc).clamp(lo as f64, hi as f64) as i32).clamp(lo, hi)
+    };
+    let xa = clamp(a.min(b).round() - ox, cx1, cx2);
+    let xb = clamp(a.max(b).round() - ox, cx1, cx2);
+    let ya = clamp(c.min(d).round() - oy, cy1, cy2);
+    let yb = clamp(c.max(d).round() - oy, cy1, cy2);
+    if xa >= xb || ya >= yb {
+        None
+    } else {
+        Some([xa, xb, ya, yb, ((b < a) != (d < c)) as i32])
+    }
+}
+
+/// Rects filled as ragg fills a rect without a border (mark_rect_box()),
+/// rasterised by AGG: for an axis-aligned rect that is full coverage
+/// inside and the covered fraction of the pixel where the panel edge cuts
+/// it. Rows in data order; rows with a missing corner, no colour or no area
+/// draw nothing.
+#[allow(clippy::too_many_arguments)]
+fn rect_ink_core(
+    xmin: &[f64],
+    xmax: &[f64],
+    ymin: &[f64],
+    ymax: &[f64],
+    col: &[i32],
+    pal: &[f64],
+    md: &MarkDev,
+    parallel: bool,
+) -> Vec<f32> {
+    let (w, h) = (md.w, md.h);
+    let mut canvas = vec![0f32; 4 * w * h];
+    if w == 0 || h == 0 {
+        return canvas;
+    }
+    let n = xmin.len();
+    let band = md.bands(parallel);
+    let nb = h.div_ceil(band);
+    let (off, list) = mark_band_rows(
+        n,
+        band,
+        nb,
+        |i| {
+            mark_rgba(col, pal, i)?;
+            let r = mark_rect_box(md, xmin[i], xmax[i], ymin[i], ymax[i])?;
+            let r0 = (r[2] >> INK_SHIFT).max(0) as usize;
+            let r1 = (((r[3] - 1) >> INK_SHIFT) + 1).clamp(0, h as i32) as usize;
+            Some((r0, r1))
+        },
+        parallel,
+    );
+    let draw = |k: usize, r0: usize, rows: &mut [f32]| {
+        let r1 = r0 + rows.len() / (4 * w);
+        // band rows in subpixels
+        let (b0, b1) = ((r0 as i32) << INK_SHIFT, (r1 as i32) << INK_SHIFT);
+        for &i in &list[off[k]..off[k + 1]] {
+            let i = i as usize;
+            let (Some(rgba), Some(r)) = (
+                mark_rgba(col, pal, i),
+                mark_rect_box(md, xmin[i], xmax[i], ymin[i], ymax[i]),
+            ) else {
+                continue;
+            };
+            let [xa, xb, ya, yb, up] = r;
+            // coverage of a pixel covered dy x dx subpixels (AGG's
+            // calculate_alpha(), rounding by the sign of the area)
+            let cov = |dy: i32, dx: i32| -> i32 { (dy * dx + up * INK_MASK) >> INK_SHIFT };
+            let (ya, yb) = (ya.max(b0), yb.min(b1));
+            if ya >= yb {
+                continue;
+            }
+            let (exl, fxl) = (xa >> INK_SHIFT, xa & INK_MASK);
+            let (exr, fxr) = (xb >> INK_SHIFT, xb & INK_MASK);
+            for ey in (ya >> INK_SHIFT)..=((yb - 1) >> INK_SHIFT) {
+                let dy = yb.min((ey + 1) << INK_SHIFT) - ya.max(ey << INK_SHIFT);
+                if dy <= 0 || ey < 0 || ey as usize >= h {
+                    continue;
+                }
+                let rr = ey as usize - r0;
+                let row = &mut rows[4 * w * rr..4 * w * (rr + 1)];
+                let put = |row: &mut [f32], x: i32, a: i32| {
+                    if x >= 0 && (x as usize) < w && a > 0 {
+                        let k = 4 * x as usize;
+                        mark_blend(&mut row[k..k + 4], &rgba, a.min(255), 1);
+                    }
+                };
+                if exl == exr {
+                    put(row, exl, cov(dy, fxr - fxl));
+                    continue;
+                }
+                put(row, exl, cov(dy, INK_SCALE - fxl));
+                let full = dy.min(255);
+                let (lo, hi) = ((exl + 1).max(0), exr.min(w as i32));
+                if lo < hi {
+                    let span = &mut row[4 * lo as usize..4 * hi as usize];
+                    if full == 255 && rgba[3] >= 1.0 {
+                        for p in span.chunks_mut(4) {
+                            p.copy_from_slice(&rgba);
+                        }
+                    } else {
+                        for p in span.chunks_mut(4) {
+                            mark_blend(p, &rgba, full, 1);
+                        }
+                    }
+                }
+                if fxr > 0 {
+                    put(row, exr, cov(dy, fxr));
+                }
+            }
+        }
+    };
+    mark_run_bands(&mut canvas, w, h, band, &draw);
+    canvas
+}
+
+/// geom_rect_fast() and the rect layers: rect_ink_core() packed as
+/// nativeRaster ints. Positions in panel npc; dev: npc -> device map and
+/// the panel edges (x0, xs, y0, ys, left, right, top, bottom, device
+/// pixels); origin: device pixel of the raster's top-left corner.
+/// @noRd
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn rect_ink_raw(
+    xmin: &[f64],
+    xmax: &[f64],
+    ymin: &[f64],
+    ymax: &[f64],
+    col: &[i32],
+    pal: &[f64],
+    dev: &[f64],
+    w: i32,
+    h: i32,
+    origin: &[f64],
+    parallel: bool,
+) -> Robj {
+    let n = xmin.len();
+    if xmax.len() != n || ymin.len() != n || ymax.len() != n {
+        throw_r_error("length mismatch");
+    }
+    if (col.len() != n && col.len() != 1) || pal.len() % 4 != 0 {
+        throw_r_error("col needs one value per row (or one) and pal 4 per colour");
+    }
+    let md = MarkDev::new(dev, w, h, origin);
+    ink_to_native(&rect_ink_core(
+        xmin, xmax, ymin, ymax, col, pal, &md, parallel,
+    ))
+}
+
+/// Cell store for one mark: an InkCells of at least bw x bh, reused.
+fn mark_cells(cells: &mut InkCells, bw: usize, bh: usize) {
+    let need = (bw + 1) * bh;
+    if cells.cover.len() < need || cells.lo.len() < bh {
+        *cells = InkCells::new(bw.max(64), bh.max(64));
+    }
+    cells.w = bw as i32;
+    cells.h = bh as i32;
+}
+
+/// Sweeps the cells of one mark (bw x bh pixels from raster column bx0,
+/// raster row by0) into the canvas rows of a band starting at raster row
+/// r0, compositing colour c `times` times as path_ink_core() does; clears
+/// the cells.
+#[allow(clippy::too_many_arguments)]
+fn mark_sweep(
+    cells: &InkCells,
+    rows: &mut [f32],
+    w: usize,
+    r0: usize,
+    bx0: usize,
+    by0: usize,
+    c: &[f32; 4],
+    times: u32,
+) {
+    let wp = cells.w as usize + 1;
+    for j in 0..cells.h as usize {
+        let lo = cells.lo[j].swap(i32::MAX, Ordering::Relaxed);
+        let hi = cells.hi[j].swap(-1, Ordering::Relaxed);
+        if lo > hi {
+            continue;
+        }
+        let base = j * wp;
+        let rr = by0 + j - r0;
+        let row = &mut rows[4 * w * rr..4 * w * (rr + 1)];
+        let mut cover: i32 = 0;
+        let mut col = lo as usize;
+        loop {
+            if col >= wp {
+                break;
+            }
+            let k = base + col;
+            let cv = cells.cover[k].swap(0, Ordering::Relaxed);
+            let ar = cells.area[k].swap(0, Ordering::Relaxed);
+            cover = cover.wrapping_add(cv);
+            if col > 0 {
+                let a = agg_alpha((cover << (INK_SHIFT + 1)).wrapping_sub(ar));
+                let x = bx0 + col - 1;
+                if a > 0 && x < w {
+                    mark_blend(&mut row[4 * x..4 * x + 4], c, a, times);
+                }
+            }
+            col += 1;
+            if col as i32 > hi && cover == 0 {
+                break;
+            }
+        }
+    }
+}
+
+/// The segments a stroke kernel draws, in drawing order: given ends (one
+/// per row), or a rug's strokes (per side, in GeomRug's order bottom, top,
+/// left, right, one per row: from the panel edge to `len` npc inside it).
+enum MarkSegs<'a> {
+    Ends {
+        x0: &'a [f64],
+        y0: &'a [f64],
+        x1: &'a [f64],
+        y1: &'a [f64],
+    },
+    Rug {
+        x: &'a [f64],
+        y: &'a [f64],
+        sides: Vec<i32>,
+        hlen: f64,
+        wlen: f64,
+        nrow: usize,
+    },
+}
+
+impl MarkSegs<'_> {
+    fn len(&self) -> usize {
+        match self {
+            MarkSegs::Ends { x0, .. } => x0.len(),
+            MarkSegs::Rug { sides, nrow, .. } => sides.len() * nrow,
+        }
+    }
+    /// The data row of stroke i (for per-row colours and widths).
+    #[inline]
+    fn row(&self, i: usize) -> usize {
+        match self {
+            MarkSegs::Ends { .. } => i,
+            MarkSegs::Rug { nrow, .. } => i % nrow,
+        }
+    }
+    /// Ends of stroke i in npc: (x0, y0, x1, y1).
+    #[inline]
+    fn ends(&self, i: usize) -> [f64; 4] {
+        match self {
+            MarkSegs::Ends { x0, y0, x1, y1 } => [x0[i], y0[i], x1[i], y1[i]],
+            MarkSegs::Rug {
+                x,
+                y,
+                sides,
+                hlen,
+                wlen,
+                nrow,
+            } => {
+                let r = i % nrow;
+                match sides[i / nrow] {
+                    0 => [x[r], 0.0, x[r], *hlen],
+                    1 => [x[r], 1.0, x[r], 1.0 - hlen],
+                    2 => [0.0, y[r], *wlen, y[r]],
+                    _ => [1.0, y[r], 1.0 - wlen, y[r]],
+                }
+            }
+        }
+    }
+}
+
+/// The outline of one stroked segment: (p0, p1, |p0 p1|) in absolute
+/// device pixels, or None when ragg draws nothing (a missing end, or ends
+/// closer than vertex_sequence's 1e-14).
+#[inline]
+fn mark_segment(md: &MarkDev, e: [f64; 4]) -> Option<[(f64, f64); 2]> {
+    let [x0, y0, x1, y1] = e;
+    let p = (md.u(x0), md.v(y0));
+    let q = (md.u(x1), md.v(y1));
+    if !(p.0.is_finite() && p.1.is_finite() && q.0.is_finite() && q.1.is_finite()) {
+        return None;
+    }
+    let d = ((p.0 - q.0) * (p.0 - q.0) + (p.1 - q.1) * (p.1 - q.1)).sqrt();
+    if d > 1e-14 {
+        Some([p, q])
+    } else {
+        None
+    }
+}
+
+/// Stroker of one segment (half width hw device pixels, ragg's settings).
+#[inline]
+fn mark_stroker(hw: f64, cap: i32) -> Stroker {
+    Stroker {
+        width: hw,
+        width_eps: hw / 1024.0,
+        line_join: 1,
+        cap,
+        inner_miter_limit: 1.01,
+        approx_scale: 1.0,
+    }
+}
+
+/// The raster pixel box a stroke around p, q with half width hw can touch
+/// (clamped to the raster): (bx0, bx1, by0, by1).
+#[inline]
+fn mark_pixel_box(md: &MarkDev, p: (f64, f64), q: (f64, f64), hw: f64) -> (i64, i64, i64, i64) {
+    let (w, h) = (md.w as f64, md.h as f64);
+    let (px0, py0) = (md.px0 as f64, md.py0 as f64);
+    let m = hw * 1.5 + 2.0;
+    let bx0 = ((p.0.min(q.0) - m).floor() - px0).clamp(0.0, w) as i64;
+    let bx1 = ((p.0.max(q.0) + m).ceil() - px0).clamp(0.0, w) as i64;
+    let by0 = ((p.1.min(q.1) - m).floor() - py0).clamp(0.0, h) as i64;
+    let by1 = ((p.1.max(q.1) + m).ceil() - py0).clamp(0.0, h) as i64;
+    (bx0, bx1, by0, by1)
+}
+
+/// Cells of one mark in the box (bx0, bx1, by0, by1) cut to the band rows
+/// [r0, r1): sizes the store and returns the clip with the box origin, or
+/// None when the box misses the band.
+#[inline]
+fn mark_box_cells(
+    md: &MarkDev,
+    cells: &mut InkCells,
+    bx: (i64, i64, i64, i64),
+    r0: usize,
+    r1: usize,
+) -> Option<(InkClip, usize, usize)> {
+    let (bx0, bx1) = (bx.0, bx.1);
+    let (by0, by1) = (bx.2.max(r0 as i64), bx.3.min(r1 as i64));
+    if bx0 >= bx1 || by0 >= by1 {
+        return None;
+    }
+    mark_cells(cells, (bx1 - bx0) as usize, (by1 - by0) as usize);
+    let cb = InkClip {
+        ox: md.cb.ox + (bx0 as i32) * INK_SCALE,
+        oy: md.cb.oy + (by0 as i32) * INK_SCALE,
+        ..md.cb
+    };
+    Some((cb, bx0 as usize, by0 as usize))
+}
+
+/// Hasher for integer polygon keys: one multiply per 8 bytes.
+#[derive(Default)]
+struct MarkHasher(u64);
+
+impl std::hash::Hasher for MarkHasher {
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 31)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for ch in bytes.chunks(8) {
+            let mut b = [0u8; 8];
+            b[..ch.len()].copy_from_slice(ch);
+            self.0 = (self.0.rotate_left(29) ^ u64::from_le_bytes(b))
+                .wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        }
+    }
+}
+
+/// The butt or square capped outline of a segment as AGG's integer
+/// subpixel polygon (start cap, end cap: 4 vertices), when every vertex is
+/// within the range ink_edge() takes without cutting.
+fn mark_outline_int(st: &Stroker, v: &[(f64, f64); 2]) -> Option<[i32; 8]> {
+    let d = ((v[0].0 - v[1].0).powi(2) + (v[0].1 - v[1].1).powi(2)).sqrt();
+    // math_stroke::calc_cap() for butt (cap 0) and square (cap 2) ends
+    let w = st.width;
+    let cap = |v0: (f64, f64), v1: (f64, f64)| -> [(f64, f64); 2] {
+        let dx1 = (v1.1 - v0.1) / d * w;
+        let dy1 = (v1.0 - v0.0) / d * w;
+        let (dx2, dy2) = if st.cap == 2 { (dy1, dx1) } else { (0.0, 0.0) };
+        [
+            (v0.0 - dx1 - dx2, v0.1 + dy1 - dy2),
+            (v0.0 + dx1 - dx2, v0.1 - dy1 - dy2),
+        ]
+    };
+    let a = cap(v[0], v[1]);
+    let b = cap(v[1], v[0]);
+    let mut out = [0i32; 8];
+    for (k, p) in a.iter().chain(b.iter()).enumerate() {
+        if !(p.0.abs() <= 1048576.0 && p.1.abs() <= 1048576.0) {
+            return None;
+        }
+        out[2 * k] = agg_iround(p.0 * INK_SCALE as f64);
+        out[2 * k + 1] = agg_iround(p.1 * INK_SCALE as f64);
+    }
+    Some(out)
+}
+
+/// Segments of one colour c and one half width drawn as segment_ink_core()
+/// draws them, faster when many share a polygon: rows are grouped by their
+/// AGG integer polygon (mark_outline_int()), each distinct polygon is
+/// rasterised once, and per pixel the composites of every segment are
+/// summed as log transmittance (one colour: alpha = 1 - prod(1 - o_i),
+/// whatever the order). Fixed chunks summed in order, so the result does
+/// not depend on the thread count.
+#[allow(clippy::too_many_arguments)]
+fn mark_dedup(
+    sg: &MarkSegs,
+    c: &[f32; 4],
+    half: f64,
+    cap: i32,
+    md: &MarkDev,
+    parallel: bool,
+    canvas: &mut [f32],
+) {
+    let n = sg.len();
+    let (w, h) = (md.w, md.h);
+    let st = mark_stroker(half, cap);
+    type Key = [i32; 8];
+    type KeyMap = std::collections::HashMap<Key, u32, std::hash::BuildHasherDefault<MarkHasher>>;
+    // one chunk per thread: each chunk's map holds most distinct polygons,
+    // so more chunks only add merging
+    let nt = if parallel {
+        with_pool(rayon::current_num_threads).max(1)
+    } else {
+        1
+    };
+    let chunk = n.div_ceil(nt).max(1 << 14);
+    let count = |s: usize| -> (KeyMap, Vec<u32>) {
+        let mut m = KeyMap::default();
+        let mut other = Vec::new();
+        for i in s..(s + chunk).min(n) {
+            let Some(v) = mark_segment(md, sg.ends(i)) else {
+                continue;
+            };
+            match mark_outline_int(&st, &v) {
+                Some(k) => *m.entry(k).or_insert(0) += 1,
+                None => other.push(i as u32),
+            }
+        }
+        (m, other)
+    };
+    let starts: Vec<usize> = (0..n).step_by(chunk).collect();
+    let parts: Vec<(KeyMap, Vec<u32>)> = if parallel {
+        with_pool(|| starts.par_iter().map(|&s| count(s)).collect())
+    } else {
+        starts.iter().map(|&s| count(s)).collect()
+    };
+    let mut all = KeyMap::default();
+    let mut other = Vec::new();
+    for (m, o) in parts {
+        for (k, v) in m {
+            *all.entry(k).or_insert(0) += v;
+        }
+        other.extend(o);
+    }
+    let mut keys: Vec<(Key, u32)> = all.into_iter().collect();
+    keys.sort_unstable();
+    // items: distinct polygons, then the segments too far out for keys
+    let fx = |v: i32| v as f64 / INK_SCALE as f64;
+    let item_box = |k: usize| -> (i64, i64, i64, i64) {
+        if k < keys.len() {
+            let q = &keys[k].0;
+            let xs = [q[0], q[2], q[4], q[6]];
+            let ys = [q[1], q[3], q[5], q[7]];
+            let a = (fx(*xs.iter().min().unwrap()), fx(*ys.iter().min().unwrap()));
+            let b = (fx(*xs.iter().max().unwrap()), fx(*ys.iter().max().unwrap()));
+            mark_pixel_box(md, a, b, 0.0)
+        } else {
+            let i = other[k - keys.len()] as usize;
+            match mark_segment(md, sg.ends(i)) {
+                Some(v) => mark_pixel_box(md, v[0], v[1], half),
+                None => (0, 0, 0, 0),
+            }
+        }
+    };
+    let m = keys.len() + other.len();
+    // union of the boxes: the accumulation buffers cover it
+    let (mut ux0, mut ux1, mut uy0, mut uy1) = (w as i64, 0i64, h as i64, 0i64);
+    for k in 0..m {
+        let b = item_box(k);
+        if b.0 < b.1 && b.2 < b.3 {
+            ux0 = ux0.min(b.0);
+            ux1 = ux1.max(b.1);
+            uy0 = uy0.min(b.2);
+            uy1 = uy1.max(b.3);
+        }
+    }
+    if ux0 >= ux1 || uy0 >= uy1 {
+        return;
+    }
+    let (uw, uh) = ((ux1 - ux0) as usize, (uy1 - uy0) as usize);
+    const NCHUNK: usize = 8;
+    let per = m.div_ceil(NCHUNK).max(1);
+    let acc_chunk = |ck: usize| -> Vec<f32> {
+        let mut s = vec![0f32; uw * uh];
+        let mut cells = InkCells::new(64, 64);
+        for k in (ck * per)..((ck + 1) * per).min(m) {
+            let bx = item_box(k);
+            let Some((cb, bx0, by0)) = mark_box_cells(md, &mut cells, bx, 0, h) else {
+                continue;
+            };
+            let times = if k < keys.len() {
+                let q = &keys[k].0;
+                let mut cur = CellCursor {
+                    cells: &cells,
+                    x: i32::MIN,
+                    y: i32::MIN,
+                    cover: 0,
+                    area: 0,
+                };
+                for e in 0..4 {
+                    let f = (e + 1) % 4;
+                    cur.clip_line(&cb, q[2 * e], q[2 * e + 1], q[2 * f], q[2 * f + 1]);
+                }
+                cur.flush();
+                keys[k].1
+            } else {
+                let i = other[k - keys.len()] as usize;
+                let Some(v) = mark_segment(md, sg.ends(i)) else {
+                    continue;
+                };
+                let d = [((v[0].0 - v[1].0).powi(2) + (v[0].1 - v[1].1).powi(2)).sqrt()];
+                ink_outline(&cells, &st, &v, &d, 0, 2, &cb);
+                1
+            };
+            // sweep: add times * ln(1 - o) per pixel
+            let wp = cells.w as usize + 1;
+            for j in 0..cells.h as usize {
+                let lo = cells.lo[j].swap(i32::MAX, Ordering::Relaxed);
+                let hi = cells.hi[j].swap(-1, Ordering::Relaxed);
+                if lo > hi {
+                    continue;
+                }
+                let base = j * wp;
+                let row = (by0 + j) - uy0 as usize;
+                let mut cover: i32 = 0;
+                let mut col = lo as usize;
+                while col < wp {
+                    let q = base + col;
+                    cover = cover.wrapping_add(cells.cover[q].swap(0, Ordering::Relaxed));
+                    let ar = cells.area[q].swap(0, Ordering::Relaxed);
+                    if col > 0 {
+                        let a = agg_alpha((cover << (INK_SHIFT + 1)).wrapping_sub(ar));
+                        let x = bx0 + col - 1;
+                        if a > 0 && x < w {
+                            let o = (c[3] * (a as f32 / 255.0)).min(1.0);
+                            s[row * uw + x - ux0 as usize] += times as f32 * (1.0 - o).ln();
+                        }
+                    }
+                    col += 1;
+                    if col as i32 > hi && cover == 0 {
+                        break;
+                    }
+                }
+            }
+        }
+        s
+    };
+    let bufs: Vec<Vec<f32>> = if parallel {
+        with_pool(|| (0..NCHUNK).into_par_iter().map(acc_chunk).collect())
+    } else {
+        (0..NCHUNK).map(acc_chunk).collect()
+    };
+    for j in 0..uh {
+        for i in 0..uw {
+            let mut t = 0f32;
+            for b in &bufs {
+                t += b[j * uw + i];
+            }
+            if t < 0.0 {
+                let a = 1.0 - t.exp();
+                let p = &mut canvas[4 * ((uy0 as usize + j) * w + ux0 as usize + i)..][..4];
+                p[0] = c[0] * a;
+                p[1] = c[1] * a;
+                p[2] = c[2] * a;
+                p[3] = a;
+            }
+        }
+    }
+}
+
+/// Segments stroked as ragg strokes a line (drawLine(): a two-vertex path,
+/// vcgen_stroke with the line end, AGG cells, clipped to the panel), each
+/// composited on its own, in data order. hw: half width in device pixels
+/// (one value, or one per row). With `dedup` (one colour and one width for
+/// every row, butt or square ends) segments whose AGG polygons are the same
+/// integer polygon are drawn once, composited as many times as they occur
+/// (with one colour the order of the composites does not matter).
+#[allow(clippy::too_many_arguments)]
+fn segment_ink_core(
+    sg: &MarkSegs,
+    col: &[i32],
+    pal: &[f64],
+    hw: &[f64],
+    cap: i32,
+    md: &MarkDev,
+    parallel: bool,
+    dedup: bool,
+) -> Vec<f32> {
+    let (w, h) = (md.w, md.h);
+    let mut canvas = vec![0f32; 4 * w * h];
+    if w == 0 || h == 0 {
+        return canvas;
+    }
+    let n = sg.len();
+    let band = md.bands(parallel);
+    let nb = h.div_ceil(band);
+    let half_of = |i: usize| if hw.len() == 1 { hw[0] } else { hw[sg.row(i)] };
+    let one_colour = col.len() == 1 || col.iter().all(|&c| c == col[0]);
+    if dedup && one_colour && hw.len() == 1 && cap != 1 && n > 0 {
+        let Some(c) = mark_rgba(col, pal, 0) else {
+            return canvas;
+        };
+        let half = hw[0];
+        if half.is_nan() || half <= 0.0 {
+            return canvas;
+        }
+        mark_dedup(sg, &c, half, cap, md, parallel, &mut canvas);
+        return canvas;
+    }
+    let (off, list) = mark_band_rows(
+        n,
+        band,
+        nb,
+        |i| {
+            let half = half_of(i);
+            if half.is_nan() || half <= 0.0 {
+                return None;
+            }
+            mark_rgba(col, pal, sg.row(i))?;
+            let v = mark_segment(md, sg.ends(i))?;
+            let (bx0, bx1, by0, by1) = mark_pixel_box(md, v[0], v[1], half);
+            if bx0 >= bx1 {
+                return None;
+            }
+            Some((by0 as usize, by1 as usize))
+        },
+        parallel,
+    );
+    let draw = |k: usize, r0: usize, rows: &mut [f32]| {
+        let r1 = r0 + rows.len() / (4 * w);
+        let mut cells = InkCells::new(64, 64);
+        for &i in &list[off[k]..off[k + 1]] {
+            let i = i as usize;
+            let half = half_of(i);
+            let (Some(c), Some(v)) = (mark_rgba(col, pal, sg.row(i)), mark_segment(md, sg.ends(i)))
+            else {
+                continue;
+            };
+            let bx = mark_pixel_box(md, v[0], v[1], half);
+            let Some((cb, bx0, by0)) = mark_box_cells(md, &mut cells, bx, r0, r1) else {
+                continue;
+            };
+            let st = mark_stroker(half, cap);
+            let d = [((v[0].0 - v[1].0).powi(2) + (v[0].1 - v[1].1).powi(2)).sqrt()];
+            ink_outline(&cells, &st, &v, &d, 0, 2, &cb);
+            mark_sweep(&cells, rows, w, r0, bx0, by0, &c, 1);
+        }
+    };
+    mark_run_bands(&mut canvas, w, h, band, &draw);
+    canvas
+}
+
+/// geom_col_fast()'s stack (stack_bars_fast()): running sums of y (rows
+/// already sorted, missing values already 0) within runs starting where
+/// brk is TRUE, from 0, added in order as pos_stack()'s cumsum(); with
+/// fill, divided by the run's absolute total when it exceeds
+/// sqrt(.Machine$double.eps). Returns list(before, after).
+/// @noRd
+#[extendr]
+fn stack_runs_raw(y: &[f64], brk: &[Rbool], fill: bool) -> Robj {
+    let n = y.len();
+    if brk.len() != n {
+        throw_r_error("length mismatch");
+    }
+    let mut before = vec![0f64; n];
+    let mut after = vec![0f64; n];
+    let mut s = 0usize;
+    while s < n {
+        let mut e = s + 1;
+        while e < n && !brk[e].is_true() {
+            e += 1;
+        }
+        let mut acc = 0f64;
+        for i in s..e {
+            before[i] = acc;
+            acc += y[i];
+            after[i] = acc;
+        }
+        if fill {
+            let total = acc.abs();
+            if total > f64::EPSILON.sqrt() {
+                for i in s..e {
+                    before[i] /= total;
+                    after[i] /= total;
+                }
+            }
+        }
+        s = e;
+    }
+    list!(before = before, after = after).into_robj()
+}
+
+/// geom_segment_fast() and geom_rug_fast(): segment_ink_core() packed as
+/// nativeRaster ints. Ends in panel npc; hw: half width in device pixels
+/// (one, or one per row); cap 0 butt / 1 round / 2 square; dev and origin
+/// as for rect_ink_raw().
+/// @noRd
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn segment_ink_raw(
+    x0: &[f64],
+    y0: &[f64],
+    x1: &[f64],
+    y1: &[f64],
+    col: &[i32],
+    pal: &[f64],
+    hw: &[f64],
+    cap: i32,
+    dev: &[f64],
+    w: i32,
+    h: i32,
+    origin: &[f64],
+    parallel: bool,
+    dedup: bool,
+) -> Robj {
+    let n = x0.len();
+    if y0.len() != n || x1.len() != n || y1.len() != n {
+        throw_r_error("length mismatch");
+    }
+    if (col.len() != n && col.len() != 1) || pal.len() % 4 != 0 {
+        throw_r_error("col needs one value per row (or one) and pal 4 per colour");
+    }
+    if hw.len() != n && hw.len() != 1 {
+        throw_r_error("hw needs one value per row (or one)");
+    }
+    if !(0..=2).contains(&cap) {
+        throw_r_error("cap must be 0, 1 or 2");
+    }
+    let md = MarkDev::new(dev, w, h, origin);
+    let sg = MarkSegs::Ends { x0, y0, x1, y1 };
+    ink_to_native(&segment_ink_core(
+        &sg, col, pal, hw, cap, &md, parallel, dedup,
+    ))
+}
+
+/// geom_rug_fast(): the strokes of a rug (MarkSegs::Rug; x, y in npc, empty
+/// when not mapped; sides 0 bottom, 1 top, 2 left, 3 right; hlen / wlen:
+/// the length in npc of the panel's height / width) drawn as
+/// segment_ink_raw() draws segments.
+/// @noRd
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn rug_ink_raw(
+    x: &[f64],
+    y: &[f64],
+    sides: &[i32],
+    hlen: f64,
+    wlen: f64,
+    col: &[i32],
+    pal: &[f64],
+    hw: &[f64],
+    cap: i32,
+    dev: &[f64],
+    w: i32,
+    h: i32,
+    origin: &[f64],
+    parallel: bool,
+    dedup: bool,
+) -> Robj {
+    let nrow = x.len().max(y.len());
+    let sides: Vec<i32> = sides
+        .iter()
+        .copied()
+        .filter(|&k| {
+            (0..=3).contains(&k)
+                && if k < 2 {
+                    x.len() == nrow
+                } else {
+                    y.len() == nrow
+                }
+        })
+        .collect();
+    if (col.len() != nrow && col.len() != 1) || pal.len() % 4 != 0 {
+        throw_r_error("col needs one value per row (or one) and pal 4 per colour");
+    }
+    if hw.len() != nrow && hw.len() != 1 {
+        throw_r_error("hw needs one value per row (or one)");
+    }
+    if !(0..=2).contains(&cap) {
+        throw_r_error("cap must be 0, 1 or 2");
+    }
+    let md = MarkDev::new(dev, w, h, origin);
+    let sg = MarkSegs::Rug {
+        x,
+        y,
+        sides,
+        hlen,
+        wlen,
+        nrow,
+    };
+    ink_to_native(&segment_ink_core(
+        &sg, col, pal, hw, cap, &md, parallel, dedup,
+    ))
+}
+
 /// Rows of each group (group empty = all rows in group 1; ids outside
 /// 1..=ng dropped), each list in data order.
 fn rows_by_group(group: &[i32], n: usize, ng: usize) -> Vec<Vec<u32>> {
@@ -6671,6 +7676,10 @@ extendr_module! {
     fn path_reduce_raw;
     fn path_ink_raw;
     fn line_ink_raw;
+    fn rect_ink_raw;
+    fn segment_ink_raw;
+    fn rug_ink_raw;
+    fn stack_runs_raw;
     fn line_travel_raw;
     fn line_na_removed_raw;
     fn ink_complete_raw;
