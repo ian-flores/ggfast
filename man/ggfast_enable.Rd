@@ -16,13 +16,15 @@ ggfast_enable(
   areas = lines,
   paths = lines,
   bins = TRUE,
-  bin_rows = 1e+05
+  bin_rows = 1e+05,
+  summaries = TRUE,
+  summary_rows = 1e+05
 )
 
 ggfast_disable()
 
 ggfast_enabled(
-  layer = c("any", "lines", "points", "steps", "areas", "paths", "bins")
+  layer = c("any", "lines", "points", "steps", "areas", "paths", "bins", "summaries")
 )
 }
 \arguments{
@@ -48,8 +50,14 @@ layers drawn as lines, steps, areas or points.}
 \item{bin_rows}{Use the fast path only for binned and count layers with
 more rows than this.}
 
+\item{summaries}{Switch \code{geom_boxplot()} and \code{geom_violin()} layers, and
+\code{stat_summary()} layers with a summary computed in Rust.}
+
+\item{summary_rows}{Use the fast path only for boxplot, violin and summary
+layers with more rows than this.}
+
 \item{layer}{Which switch to report: \code{"any"}, \code{"lines"}, \code{"points"},
-\code{"steps"}, \code{"areas"}, \code{"paths"} or \code{"bins"}.}
+\code{"steps"}, \code{"areas"}, \code{"paths"}, \code{"bins"} or \code{"summaries"}.}
 }
 \value{
 \code{ggfast_enable()} and \code{ggfast_disable()} return, invisibly, the
@@ -64,7 +72,10 @@ draw through \code{\link[=geom_line_fast]{geom_line_fast()}}, \code{\link[=geom_
 plain \code{geom_histogram()}, \code{geom_freqpoly()}, \code{geom_bin_2d()},
 \code{geom_hex()}, \code{geom_bar()} and \code{geom_count()} layers bin or count through
 \code{\link[=geom_histogram_fast]{geom_histogram_fast()}}, \code{\link[=geom_freqpoly_fast]{geom_freqpoly_fast()}}, \code{\link[=geom_bin_2d_fast]{geom_bin_2d_fast()}},
-\code{\link[=geom_hex_fast]{geom_hex_fast()}}, \code{\link[=geom_bar_fast]{geom_bar_fast()}} and \code{\link[=geom_count_fast]{geom_count_fast()}}, when
+\code{\link[=geom_hex_fast]{geom_hex_fast()}}, \code{\link[=geom_bar_fast]{geom_bar_fast()}} and \code{\link[=geom_count_fast]{geom_count_fast()}}, and plain
+\code{geom_boxplot()}, \code{geom_violin()} and \code{stat_summary()} layers compute
+through \code{\link[=geom_boxplot_fast]{geom_boxplot_fast()}}, \code{\link[=geom_violin_fast]{geom_violin_fast()}} and
+\code{\link[=stat_summary_fast]{stat_summary_fast()}}, when
 their data is big, for the rest of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. \code{ggfast_disable()} turns it off.
@@ -96,13 +107,19 @@ and for count layers those of \code{geom_bar()} / \code{stat_count()} and
 layer with \code{stat = "bin"} or \code{stat = "sum"} is only ever switched as a
 binned or count layer, never as a line or point layer;
 \code{geom_hex()} is switched only if the hexbin package is installed, so
-that a plot that fails without it still fails.
+that a plot that fails without it still fails;
+\item for summary layers, the geom and stat are those of \code{geom_boxplot()} /
+\code{stat_boxplot()} or \code{geom_violin()} / \code{stat_ydensity()}, or the stat is \code{stat_summary()} (any geom) with a
+summary \code{\link[=stat_summary_fast]{stat_summary_fast()}} computes in Rust (e.g. the default
+\code{mean_se()}, or \code{fun = median}); \code{stat_summary()} with your own function
+is left alone. These are never switched as line or point layers.
 }
 
 Whether a switched layer then uses the fast path is decided each time
 the plot is built: only if the switch is still on and the layer has
 more than \code{line_rows} (lines, steps, areas, ribbons and paths),
-\code{point_rows} (points) or \code{bin_rows} (binned and count layers) rows.
+\code{point_rows} (points), \code{bin_rows} (binned and count layers) or
+\code{summary_rows} (boxplots, violins and summaries) rows.
 Otherwise it is
 drawn exactly as ggplot2 draws it, without a message; compare
 \code{nrow(layer_data(p))} with the rows of your data to see whether a layer
@@ -122,8 +139,10 @@ size, alpha, shape or stroke set or size or alpha mapped, the points
 themselves as ragg draws them, each in its own colour (within a few
 levels of 255 per pixel, see \code{\link[=geom_point_fast]{geom_point_fast()}}).
 The binned and count swaps
-draw the same bars, tiles, hexagons and points as ggplot2 (see the "Same output"
-sections of each layer). Turn any family off with its argument, e.g.
+draw the same bars, tiles, hexagons and points as ggplot2, and the summary
+swaps the same boxes, violins and summaries (means and sums to about
+1e-12; see the
+"Same output" sections of each layer). Turn any family off with its argument, e.g.
 \code{points = FALSE}.
 
 The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):

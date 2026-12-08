@@ -7,7 +7,10 @@
 #' plain `geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()`,
 #' `geom_hex()`, `geom_bar()` and `geom_count()` layers bin or count through
 #' [geom_histogram_fast()], [geom_freqpoly_fast()], [geom_bin_2d_fast()],
-#' [geom_hex_fast()], [geom_bar_fast()] and [geom_count_fast()], when
+#' [geom_hex_fast()], [geom_bar_fast()] and [geom_count_fast()], and plain
+#' `geom_boxplot()`, `geom_violin()` and `stat_summary()` layers compute
+#' through [geom_boxplot_fast()], [geom_violin_fast()] and
+#' [stat_summary_fast()], when
 #' their data is big, for the rest of the session. Your own code and every
 #' package that builds plots with ggplot2 get the fast layers without being
 #' edited. `ggfast_disable()` turns it off.
@@ -39,12 +42,18 @@
 #'   layer with `stat = "bin"` or `stat = "sum"` is only ever switched as a
 #'   binned or count layer, never as a line or point layer;
 #'   `geom_hex()` is switched only if the hexbin package is installed, so
-#'   that a plot that fails without it still fails.
+#'   that a plot that fails without it still fails;
+#' * for summary layers, the geom and stat are those of `geom_boxplot()` /
+#'   `stat_boxplot()` or `geom_violin()` / `stat_ydensity()`, or the stat is `stat_summary()` (any geom) with a
+#'   summary [stat_summary_fast()] computes in Rust (e.g. the default
+#'   `mean_se()`, or `fun = median`); `stat_summary()` with your own function
+#'   is left alone. These are never switched as line or point layers.
 #'
 #' Whether a switched layer then uses the fast path is decided each time
 #' the plot is built: only if the switch is still on and the layer has
 #' more than `line_rows` (lines, steps, areas, ribbons and paths),
-#' `point_rows` (points) or `bin_rows` (binned and count layers) rows.
+#' `point_rows` (points), `bin_rows` (binned and count layers) or
+#' `summary_rows` (boxplots, violins and summaries) rows.
 #' Otherwise it is
 #' drawn exactly as ggplot2 draws it, without a message; compare
 #' `nrow(layer_data(p))` with the rows of your data to see whether a layer
@@ -64,8 +73,10 @@
 #' themselves as ragg draws them, each in its own colour (within a few
 #' levels of 255 per pixel, see [geom_point_fast()]).
 #' The binned and count swaps
-#' draw the same bars, tiles, hexagons and points as ggplot2 (see the "Same output"
-#' sections of each layer). Turn any family off with its argument, e.g.
+#' draw the same bars, tiles, hexagons and points as ggplot2, and the summary
+#' swaps the same boxes, violins and summaries (means and sums to about
+#' 1e-12; see the
+#' "Same output" sections of each layer). Turn any family off with its argument, e.g.
 #' `points = FALSE`.
 #'
 #' The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
@@ -100,15 +111,19 @@
 #' @param bins Switch `geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()`,
 #'   `geom_hex()`, `geom_bar()` and `geom_count()` layers, and `stat_bin()`
 #'   layers drawn as lines, steps, areas or points.
+#' @param summaries Switch `geom_boxplot()` and `geom_violin()` layers, and
+#'   `stat_summary()` layers with a summary computed in Rust.
 #' @param line_rows Use the fast path only for line, step, area, ribbon and
 #'   path layers with more rows than this.
 #' @param point_rows Use the fast path only for point layers with more rows
 #'   than this.
 #' @param bin_rows Use the fast path only for binned and count layers with
 #'   more rows than this.
+#' @param summary_rows Use the fast path only for boxplot, violin and summary
+#'   layers with more rows than this.
 #' @param quiet If `FALSE` (the default), say what was switched.
 #' @param layer Which switch to report: `"any"`, `"lines"`, `"points"`,
-#'   `"steps"`, `"areas"`, `"paths"` or `"bins"`.
+#'   `"steps"`, `"areas"`, `"paths"`, `"bins"` or `"summaries"`.
 #' @return `ggfast_enable()` and `ggfast_disable()` return, invisibly, the
 #'   names of the layer functions switched on or off. `ggfast_enabled()`
 #'   returns `TRUE` or `FALSE`.
@@ -165,7 +180,7 @@
 ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
                           point_rows = 1e5, quiet = FALSE, steps = lines,
                           areas = lines, paths = lines, bins = TRUE,
-                          bin_rows = 1e5) {
+                          bin_rows = 1e5, summaries = TRUE, summary_rows = 1e5) {
   check_flag <- function(x, arg) {
     if (!is.logical(x) || length(x) != 1L || is.na(x)) {
       cli::cli_abort("{.arg {arg}} must be TRUE or FALSE.")
@@ -178,10 +193,10 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
   }
   check_flag(lines, "lines"); check_flag(points, "points"); check_flag(quiet, "quiet")
   check_flag(steps, "steps"); check_flag(areas, "areas"); check_flag(paths, "paths")
-  check_flag(bins, "bins")
+  check_flag(bins, "bins"); check_flag(summaries, "summaries")
   check_rows(line_rows, "line_rows"); check_rows(point_rows, "point_rows")
-  check_rows(bin_rows, "bin_rows")
-  if (!lines && !points && !steps && !areas && !paths && !bins) {
+  check_rows(bin_rows, "bin_rows"); check_rows(summary_rows, "summary_rows")
+  if (!lines && !points && !steps && !areas && !paths && !bins && !summaries) {
     ggfast_disable()
     return(invisible(character()))
   }
@@ -215,17 +230,22 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
   .auto$line_rows <- as.double(line_rows)
   .auto$point_rows <- as.double(point_rows)
   .auto$bin_rows <- as.double(bin_rows)
+  .auto$summaries <- summaries
+  .auto$summary_rows <- as.double(summary_rows)
   on <- auto_switched()
   if (!quiet) {
     rows <- function(x) format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
     binned <- c("geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex", "geom_bar",
                 "geom_count")
-    fam <- setdiff(on, c("geom_point", binned))
+    summarised <- c("geom_boxplot", "geom_violin", "stat_summary")
+    fam <- setdiff(on, c("geom_point", binned, summarised))
     what <- c(if (length(fam)) paste0(paste0(fam, "()", collapse = ", "), " above ",
                                       rows(line_rows), " rows"),
               if (points) paste0("geom_point() above ", rows(point_rows), " rows"),
               if (bins) paste0(paste0(binned, "()", collapse = ", "), " above ",
-                               rows(bin_rows), " rows"))
+                               rows(bin_rows), " rows"),
+              if (summaries) paste0(paste0(summarised, "()", collapse = ", "), " above ",
+                                    rows(summary_rows), " rows"))
     message("ggfast is on for: ", paste(what, collapse = ", "),
             ". Turn it off with ggfast_disable().")
   }
@@ -238,7 +258,8 @@ auto_switched <- function() {
     if (isTRUE(.auto$areas)) c("geom_area", "geom_ribbon"),
     if (isTRUE(.auto$paths)) "geom_path", if (isTRUE(.auto$points)) "geom_point",
     if (isTRUE(.auto$bins)) c("geom_histogram", "geom_freqpoly", "geom_bin_2d", "geom_hex",
-                              "geom_bar", "geom_count"))
+                              "geom_bar", "geom_count"),
+    if (isTRUE(.auto$summaries)) c("geom_boxplot", "geom_violin", "stat_summary"))
 }
 
 #' @rdname ggfast_enable
@@ -254,7 +275,7 @@ ggfast_disable <- function() {
 #' @rdname ggfast_enable
 #' @export
 ggfast_enabled <- function(layer = c("any", "lines", "points", "steps", "areas", "paths",
-                                     "bins")) {
+                                     "bins", "summaries")) {
   layer <- match.arg(layer)
   if (is.null(.auto$hook)) return(FALSE)
   if (layer == "any") return(length(auto_switched()) > 0L)
@@ -263,7 +284,8 @@ ggfast_enabled <- function(layer = c("any", "lines", "points", "steps", "areas",
 
 # State while the switch is on: hook (what compat_hook_remove() needs),
 # next_method (ggplot2's method for adding a layer), lines, points, steps,
-# areas, paths, bins, line_rows, point_rows, bin_rows. Empty while it is off.
+# areas, paths, bins, summaries, line_rows, point_rows, bin_rows,
+# summary_rows. Empty while it is off.
 .auto <- new.env(parent = emptyenv())
 
 # Leave no method behind that points into an unloaded namespace.
@@ -279,11 +301,15 @@ auto_update_ggplot <- function(object, plot, ...) {
 layer_instance_class <- c("LayerInstance", "Layer", "ggproto", "gg")
 
 # The kind of switch ("lines", "steps", "areas", "ribbons", "paths",
-# "points", "bins") or NULL: what is fixed when the layer is made.
+# "points", "bins", "summaries") or NULL: what is fixed when the layer is
+# made.
 auto_kind <- function(l) {
   if (!identical(class(l), layer_instance_class)) return(NULL)
   if (!is.null(l$ggfast_auto)) return(NULL)
   if (!is.null(auto_bins_kind(l))) return(if (isTRUE(.auto$bins)) "bins" else NULL)
+  if (!is.null(auto_summary_kind(l))) {
+    return(if (isTRUE(.auto$summaries)) "summaries" else NULL)
+  }
   pos_class <- class(l$position)
   pos_identity <- identical(pos_class, class(ggplot2::PositionIdentity))
   if (identical(l$geom, ggplot2::GeomArea)) {
@@ -384,6 +410,7 @@ auto_failed <- function(e) {
 auto_wrap <- function(layer, kind) {
   force(layer)
   if (kind == "bins") return(auto_wrap_bins(layer))
+  if (kind == "summaries") return(auto_wrap_bins(layer, auto_summary_kind(layer)))
   if (kind %in% c("steps", "areas", "ribbons", "paths")) return(auto_wrap_family(layer, kind))
   if (kind == "lines") {
     return(compat_extend_layer(layer, NULL,
@@ -518,17 +545,36 @@ auto_bins_kind <- function(l) {
   NULL
 }
 
+# "boxplot" for geom_boxplot() / stat_boxplot() (GeomBoxplot + StatBoxplot);
+# "ydensity" for geom_violin() / stat_ydensity() (GeomViolin + StatYdensity);
+# "summary" for a stat_summary() layer (any geom) whose summary
+# stat_summary_fast() computes in Rust; else NULL. Checked before the line
+# and point switches, which only take StatIdentity.
+auto_summary_kind <- function(l) {
+  if (identical(l$geom, ggplot2::GeomBoxplot) && identical(l$stat, ggplot2::StatBoxplot)) {
+    return("boxplot")
+  }
+  if (identical(l$geom, ggplot2::GeomViolin) && identical(l$stat, ggplot2::StatYdensity)) {
+    return("ydensity")
+  }
+  if (identical(l$stat, ggplot2::StatSummary) && !is.null(summ_spec(l$stat_params))) {
+    return("summary")
+  }
+  NULL
+}
+
 auto_bin_geoms <- function() {
   list(ggplot2::GeomBar, ggplot2::GeomPath, ggplot2::GeomLine, ggplot2::GeomStep,
        ggplot2::GeomArea, ggplot2::GeomPoint)
 }
 
-# A binned layer: the stock layer, whose setup_layer() swaps in the fast
-# stat and reduces the data when the layer is big enough (the same steps as
-# bins_fast_layer()); otherwise the stock stat bins it.
-auto_wrap_bins <- function(layer) {
+# A binned, count or summary layer: the stock layer, whose setup_layer()
+# swaps in the fast stat and reduces the data when the layer is big enough
+# (the same steps as bins_fast_layer()); otherwise the stock stat computes it.
+auto_wrap_bins <- function(layer, kind = auto_bins_kind(layer)) {
   force(layer)
-  kind <- auto_bins_kind(layer)
+  flag <- if (kind %in% summ_kinds) "summaries" else "bins"
+  rows_key <- if (flag == "summaries") "summary_rows" else "bin_rows"
   stock <- layer$stat
   fast <- bins_stats[[kind]]
   stash <- new.env(parent = emptyenv())
@@ -537,7 +583,7 @@ auto_wrap_bins <- function(layer) {
     stash$fname <- if (identical(layer$geom, ggplot2::GeomPath)) "geom_freqpoly_fast" else "ggfast_enable"
   }
   compat_extend_layer(layer, NULL,
-    ggfast_auto = "bins", ggfast_swapped = FALSE, ggfast_bins = stash,
+    ggfast_auto = flag, ggfast_swapped = FALSE, ggfast_bins = stash,
     ggfast_mapping = NULL,
     stat_params = c(layer$stat_params, list(ggfast_stash = stash)),
     setup_layer = function(self, data, plot) {
@@ -548,8 +594,8 @@ auto_wrap_bins <- function(layer) {
       bins_clear(stash)
       stash$mode <- NULL
       stash$paths <- list()
-      rows <- .auto$bin_rows
-      if (!isTRUE(.auto$bins) || is.null(rows) || !is.data.frame(data) ||
+      rows <- .auto[[rows_key]]
+      if (!isTRUE(.auto[[flag]]) || is.null(rows) || !is.data.frame(data) ||
           nrow(data) <= rows || !bins_ok(kind)) return(data)
       mapping <- self$computed_mapping
       out <- tryCatch(bins_reduce(self, data, plot, kind), error = function(e) {

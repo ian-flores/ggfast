@@ -295,7 +295,10 @@ bins_compute_layer <- function(stat) {
 }
 
 bins_clear <- function(stash) {
-  for (f in c("vals", "w", "perm", "ranges", "standin_key", "sums")) stash[[f]] <- NULL
+  for (f in c("vals", "w", "perm", "ranges", "standin_key", "sums", "cell", "res",
+              "res_keys")) {
+    stash[[f]] <- NULL
+  }
   invisible()
 }
 
@@ -520,7 +523,8 @@ StatBinhexFast <- ggplot2::ggproto(NULL, ggplot2::StatBinhex,
 bins_stats <- list(hist = StatBinFast, bin2d = StatBin2dFast, hex = StatBinhexFast)
 bins_stock_stats <- function() {
   list(hist = ggplot2::StatBin, bin2d = ggplot2::StatBin2d, hex = ggplot2::StatBinhex,
-       count = ggplot2::StatCount, sum = ggplot2::StatSum)
+       count = ggplot2::StatCount, sum = ggplot2::StatSum, boxplot = ggplot2::StatBoxplot,
+       summary = ggplot2::StatSummary, ydensity = ggplot2::StatYdensity)
 }
 
 # ---------------------------------------------------------------------------
@@ -574,6 +578,7 @@ bins_reduce <- function(self, data, plot, kind) {
   if (anyNA(calc)) return(data)
   nm <- nm[!calc]
   if (kind %in% c("count", "sum")) return(count_reduce(self, data, plot, kind, nm))
+  if (kind %in% summ_kinds) return(summ_reduce(self, data, plot, kind, nm))
   axes <- if (kind == "hist") intersect(c("x", "y"), nm) else c("x", "y")
   if (length(axes) != (if (kind == "hist") 1L else 2L) || !all(axes %in% nm)) return(data)
   p <- self$stat_params

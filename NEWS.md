@@ -74,6 +74,25 @@ to what the device can show before ggplot2 processes it.
 * Binned layers with a constant mapped aesthetic such as
   `aes(group = 1)` no longer fail while setting up the layer.
 
+## Summaries
+
+* `geom_boxplot_fast()`, `geom_violin_fast()` and `stat_summary_fast()`
+  pass ggplot2 a few stand-in rows per group and panel and compute what
+  the stock stat needs from all rows in Rust, in one pass over all groups:
+  the quantiles (by selection), outliers, whisker ends and counts of each
+  box; each violin's values, binned for the density as `stats::density()`
+  bins them; the named summaries of `stat_summary()`.
+* Boxplots, quantiles, medians, minima and maxima are identical to
+  ggplot2's. Means, sums and variances use compensated summation and
+  agree with R to about 1e-12 relative (1 unit in the last place in the
+  benchmarks); violins are identical on the builds tested and checked to
+  1e-10. Weighted boxplots and violins, `quantile.type` other than 7 and
+  summaries with your own functions are computed by ggplot2's own code.
+* 3.6 to 7.6 times faster at 10 million rows in the benchmarks; at 1
+  million rows 1.4 to 2.5 times. `ggfast_enable()` switches `geom_boxplot()`,
+  `geom_violin()` and `stat_summary()` layers with a supported summary
+  (new arguments `summaries` and `summary_rows`).
+
 ## Everywhere at once
 
 * `ggfast_enable()` switches plain `geom_line()`, `geom_step()`,

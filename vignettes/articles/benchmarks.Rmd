@@ -32,7 +32,9 @@ files <- list(
     pathd    = "path_dense_20261207-235944.csv",
     binned   = c("bins_20261207-181216.csv", "bins_20261207-232653.csv",
                  "bins_20261208-065642.csv"),
-    scatter  = "scatter_features_20261207-194631.csv")
+    scatter  = "scatter_features_20261207-194631.csv",
+    summaries = c("summaries_20261208-075210.csv", "summaries_20261208-075237.csv",
+                  "summaries_20261208-075342.csv"))
 
 plots   <- res(files$plots)
 split   <- res(files$split)
@@ -44,6 +46,7 @@ family  <- res(files$family)
 pathd   <- res(files$pathd)
 binned  <- do.call(rbind, lapply(files$binned, res))
 scatter <- res(files$scatter)
+summaries <- do.call(rbind, lapply(files$summaries, res))
 
 fmt_s <- function(v) ifelse(is.na(v), "", ifelse(v >= 10, sprintf("%.1f s", v),
                                                   sprintf("%.2f s", v)))
@@ -298,6 +301,38 @@ per-row work before its stat runs. `stat_count()` and `stat_sum()` are
 already vectorised, so for the count layers the gain comes almost
 entirely from handing ggplot2 one row per bar or location.
 
+## Boxplots, violins and summaries
+
+`geom_boxplot()` of a value by a character column with 5 and with 200
+levels, `geom_violin()` with 5 levels, and `stat_summary()` (the default
+`mean_se()`) at 50 integer x values, against the fast layers. The values
+are normal plus exponential, so every box has outliers; at 10 million rows
+about 200,000 of them, which both layers draw. "Largest difference" is
+the largest relative difference of any column of the layer data (0:
+identical):
+
+```{r summaries-table}
+sum_lab <- c(boxplot_5 = "boxplot, 5 groups", boxplot_200 = "boxplot, 200 groups",
+             violin_5 = "violin, 5 groups", summary_mean_se_50 = "stat_summary(), 50 x values")
+sum_row <- function(cl, n) {
+    f <- summaries[summaries$cell == cl & summaries$n == n, ]
+    st <- f$median_s[f$layer == "stock"]; fa <- f$median_s[f$layer == "fast"]
+    d <- f$max_rel_diff[f$layer == "fast"]
+    stopifnot(length(st) == 1L, length(fa) == 1L, !is.na(d))
+    data.frame(layer = sum_lab[[cl]], rows = fmt_n(n), ggplot2 = fmt_s(st),
+               ggfast = fmt_s(fa), `times faster` = fmt_x(st / fa),
+               `largest difference` = if (d == 0) "0" else sprintf("%.1e", d),
+               check.names = FALSE)
+}
+sum_tab <- do.call(rbind, lapply(names(sum_lab), function(cl)
+    do.call(rbind, lapply(sort(unique(summaries$n)), function(n) sum_row(cl, n)))))
+knitr::kable(sum_tab, align = c("l", "l", "r", "r", "r", "r"), row.names = FALSE)
+```
+
+At 1 million rows the gain is small, and smallest with 200 boxes: there
+ggplot2's drawing of the boxes and outliers, which the fast layers do not
+change, takes most of the time.
+
 ## Where the time goes
 
 At 10 million rows, each render split into `ggplot_build()`,
@@ -425,10 +460,12 @@ cond <- data.frame(
                 "steps, ribbons, areas and paths",
                 "dense paths",
                 "histograms, 2D bins, hexagons and counts",
+                "boxplots, violins and summaries",
                 "100 million rows",
                 "character or factor colour"),
     date = c(stamp(files$plots), stamp(files$scatter), stamp(files$family),
-             stamp(files$pathd), stamp(files$binned[1]), "not recorded",
+             stamp(files$pathd), stamp(files$binned[1]), stamp(files$summaries[1]),
+             "not recorded",
              stamp(files$colmode)),
     `load average` = c(
         load_range(load1(grep("load averages", main, value = TRUE))),
@@ -436,6 +473,7 @@ cond <- data.frame(
         "not recorded",
         load_range(csv_load(pathd)),
         load_range(csv_load(binned)),
+        load_range(csv_load(summaries)),
         load_range(load1(unlist(lapply(files$big_cond, txt)))),
         load_range(load1(txt(files$col_cond)))),
     check.names = FALSE)
@@ -464,4 +502,5 @@ Rscript bench/line_family.R --sizes=1e6,1e7
 Rscript bench/path_dense.R --sizes=1e6,1e7
 Rscript bench/scatter_features.R --sizes=1e6,1e7 --stock_max=1e7
 Rscript bench/bins.R --sizes=1e6,1e7
+Rscript bench/summaries.R --sizes=1e6,1e7
 ```

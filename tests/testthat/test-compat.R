@@ -243,6 +243,50 @@ test_that("count layers: stock layers when the probe fails", {
   ggfast:::compat_reset()
 })
 
+# ---- C15: the summary layers -------------------------------------------------
+
+test_that("canary C15: the fast summary stats give ggplot2's layer data", {
+  ggfast:::compat_reset()
+  for (k in c("boxplot", "summary")) {
+    canary(ggfast:::bins_ok(k), paste("C15 probe:", ggfast:::.ggfast_state$bins_why %||% ""))
+  }
+  canary(identical(geom_boxplot()$stat, StatBoxplot) && identical(stat_summary()$stat, StatSummary) &&
+           identical(class(StatBoxplot), class(ggfast:::StatBoxplotFast)) &&
+           identical(class(StatSummary), class(ggfast:::StatSummaryFast)),
+         "C15 (stock stats StatBoxplot, StatSummary)")
+  canary(identical(names(formals(environment(StatBoxplot$compute_group)$f)),
+                   c("data", "scales", "width", "na.rm", "coef", "flipped_aes",
+                     "quantile.type")) &&
+           identical(names(formals(environment(StatSummary$compute_panel)$f)),
+                     c("data", "scales", "fun", "na.rm", "flipped_aes")),
+         "C15 (StatBoxplot$compute_group / StatSummary$compute_panel arguments)")
+  canary(identical(names(formals(mean_se)), c("x", "mult")) &&
+           identical(names(formals(environment(StatSummary$setup_params)$f)),
+                     c("data", "params")),
+         "C15 (mean_se() and StatSummary$setup_params arguments)")
+  ggfast:::compat_reset()
+})
+
+test_that("summary layers: stock layers when the probe fails", {
+  ggfast:::compat_reset()
+  local_mocked_bindings(bins_ok = function(kind) FALSE)
+  expect_warning(l <- geom_boxplot_fast(), "slower fallback")
+  expect_identical(l$stat, StatBoxplot)
+  expect_no_warning(l2 <- stat_summary_fast())
+  expect_identical(l2$stat, StatSummary)
+  ggfast:::compat_reset()
+})
+
+test_that("summary layers: a stand-in row that arrives changed stops the build", {
+  d <- data.frame(g = rep(c("a", "b"), 50), v = rnorm(100))
+  l <- geom_boxplot_fast()
+  p <- ggplot(d, aes(g, v)) + l
+  local_mocked_bindings(bins_verify = function(data, stash) {
+    ggfast:::compat_abort("a stand-in row reached the stat with a value the reduction did not compute")
+  })
+  expect_error(layer_data(p), "did not compute")
+})
+
 test_that("binned layers: stock layers when the probe fails, full data when an accessor breaks", {
   d <- data.frame(x = rnorm(500), y = rnorm(500))
   ggfast:::compat_reset()
