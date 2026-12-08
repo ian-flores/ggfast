@@ -91,7 +91,7 @@ test_that("ragg: count cells are the device pixels, measured exactly at build ti
 
 test_that("png via cairo: count cells are the device pixels", {
   skip_on_cran()
-  skip_if_not(isTRUE(capabilities("cairo")))
+  skip_if_not(cairo_works())
   d <- pp_data(2e4)
   for (nm in names(pp_plots(d))) for (mg in pp_margins[1:2]) {
     p <- pp_plots(d)[[nm]] + theme(plot.margin = mg)
@@ -105,11 +105,11 @@ test_that("png via cairo: count cells are the device pixels", {
 test_that("pdf and svg: one cell per device pixel, measured on the same kind of device", {
   skip_on_cran()
   d <- pp_data(2e4)
-  same_kind <- c(pdf = TRUE, svg = isTRUE(capabilities("cairo")) && .Platform$OS.type != "windows")
+  same_kind <- c(pdf = TRUE, svg = cairo_works())
   opens <- list(pdf = function(f) pdf(f, 700 / 72, 500 / 72),
                 svg = function(f) svg(f, 700 / 72, 500 / 72))
   for (dn in names(opens)) {
-    if (dn == "svg" && !isTRUE(capabilities("cairo"))) next
+    if (dn == "svg" && !cairo_works()) next
     for (nm in names(pp_plots(d))) {
       p <- pp_plots(d)[[nm]] + theme(plot.margin = pp_margins[[2]])
       render_with(opens[[dn]], p)

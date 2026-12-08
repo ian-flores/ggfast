@@ -297,7 +297,7 @@ test_that("panel mode measures on a device of the same kind and leaves devices a
   expect_true(startsWith(names(dev.cur()), "agg_capture"))
   expect_equal(dev.size("px"), c(300, 200))
   dev.off()
-  cairo <- isTRUE(capabilities("cairo")) && .Platform$OS.type != "windows"
+  cairo <- cairo_works()
   for (kind in c("png", "svg", "cairo_pdf")) {
     want <- if (cairo) kind else "pdf"
     expect_identical(open_proxy_device(kind, c(300, 200), 96, c(300, 200) / 96), want)

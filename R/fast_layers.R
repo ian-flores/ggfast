@@ -424,11 +424,18 @@ layer_with_data <- function(layer, data) {
 # Font families given to the real device when it was opened cannot be read
 # back, so the proxy uses the device default.
 open_proxy_device <- function(dev_name, size_px, res, size_in) {
+  # TRUE only if expr opened a device without an error or a warning: a
+  # cairo device that cannot load its library (capabilities("cairo") can be
+  # TRUE where it cannot) only warns and opens nothing.
   try_open <- function(expr) {
-    tryCatch({
+    before <- grDevices::dev.list()
+    ok <- tryCatch({
       expr
       TRUE
-    }, error = function(e) FALSE)
+    }, error = function(e) FALSE, warning = function(w) FALSE)
+    opened <- length(grDevices::dev.list()) > length(before)
+    if (opened && !ok) grDevices::dev.off()
+    ok && opened
   }
   if (!is.character(dev_name)) dev_name <- ""
   if (startsWith(dev_name, "agg_") && requireNamespace("ragg", quietly = TRUE) &&
