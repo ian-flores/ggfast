@@ -1,0 +1,24 @@
+# line_dense benchmark 20261208-071713 
+R R version 4.5.2 (2025-10-31) | ggplot2 4.0.5 | ggfast 0.1.0 | ragg 1.5.0 
+load average at start: 16.10 25.52 22.96 
+  line_smooth   n=1e+07  stock    median   12.224 s  min   12.114  max   13.089  (3 runs)
+  line_smooth   n=1e+07  m4       median    0.219 s  min    0.191  max    0.243  (3 runs)  mode rows, rows to ggplot2 12804
+      vs stock at 72 dpi, shift 0: max diff 2, 0.00164 of pixels differ, ink MAD 0.22
+      vs stock at 72 dpi, shift 0.5: max diff 2, 0.00164 of pixels differ, ink MAD 0.22
+      vs stock at 144 dpi, shift 0: max diff 2, 0.00080 of pixels differ, ink MAD 0.13
+      vs stock at 144 dpi, shift 0.5: max diff 2, 0.00079 of pixels differ, ink MAD 0.13
+  line_smooth   n=1e+07  image    median    0.556 s  min    0.556  max    0.632  (3 runs)  mode raster, rows to ggplot2 3
+      vs stock at 72 dpi, shift 0: max diff 1, 0.00003 of pixels differ, ink MAD 0.00
+      vs stock at 72 dpi, shift 0.5: max diff 1, 0.00004 of pixels differ, ink MAD 0.00
+      vs stock at 144 dpi, shift 0: max diff 1, 0.00001 of pixels differ, ink MAD 0.00
+      vs stock at 144 dpi, shift 0.5: max diff 1, 0.00001 of pixels differ, ink MAD 0.00
+  line_smooth   n=1e+07  default  median    0.235 s  min    0.229  max    0.260  (3 runs)  mode rows, rows to ggplot2 12804, excess travel 1.01e-12 px
+      vs stock at 72 dpi, shift 0: max diff 2, 0.00164 of pixels differ, ink MAD 0.22
+      vs stock at 72 dpi, shift 0.5: max diff 2, 0.00164 of pixels differ, ink MAD 0.22
+      vs stock at 144 dpi, shift 0: max diff 2, 0.00080 of pixels differ, ink MAD 0.13
+      vs stock at 144 dpi, shift 0.5: max diff 2, 0.00079 of pixels differ, ink MAD 0.13
+  line_shuffled n=1e+07  m4       median    0.939 s  min    0.902  max    1.034  (3 runs)  mode rows, rows to ggplot2 25249
+  line_shuffled n=1e+07  image    median    2.193 s  min    2.022  max    2.320  (3 runs)  mode raster, rows to ggplot2 3
+  line_shuffled n=1e+07  default  median    2.614 s  min    2.456  max    2.819  (3 runs)  mode raster, rows to ggplot2 3, excess travel 859 px
+load average at end: 15.89 21.91 21.81 
+wrote bench/results/line_dense_20261208-071713.csv 

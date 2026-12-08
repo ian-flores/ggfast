@@ -141,12 +141,69 @@ line_fast_reduce <- function(self, data, plot, fname = "geom_line_fast") {
     if (!is.nan(win[2])) gw[c(FALSE, TRUE)] <- win[2]
   }
   idx <- m4_grouped_raw(a, v, gid, as.integer(G), win[1], win[2], as.integer(nb), gw)
-  self$last_reduction <- list(n_in = n, n_out = length(idx), n_bins = nb,
-                              n_groups = G, window = win, axis = ax,
-                              per_panel_windows = length(gw) > 0)
+  info <- list(n_bins = nb, n_groups = G, window = win, axis = ax,
+               per_panel_windows = length(gw) > 0, mode = "rows")
+  self$last_reduction <- c(list(n_in = n, n_out = length(idx)), info)
+  # raster mode (layers with a store: the fast layers and, since they get
+  # one too, lines and steps switched by ggfast_enable())
+  raster <- if (is.null(self$ggfast_store)) FALSE else self$raster %||% NA
+  if (!isFALSE(raster)) {
+    out <- line_ink_build(self, data, plot, fname, idx, info, orient_y, flip, raster)
+    if (!is.null(out)) {
+      attr(out, "layout") <- lay
+      return(out)
+    }
+  }
   out <- data[idx, , drop = FALSE]
   attr(out, "layout") <- lay
   out
+}
+
+# A noisy line: one whose rows travel up and down inside a pixel column far
+# more than its M4 rows do. Excess vertical travel (all rows minus M4 rows,
+# summed over groups) in device pixels per device pixel along the run axis.
+# The full line strokes all that travel, the M4 line does not, so where it is
+# large the M4 line is visibly thinner and lighter (see
+# bench/line_dense.R for the measurements behind line_ink_min_excess).
+line_excess_travel <- function(run, val, ids, idx, plot, vx, flip, orient_y) {
+  tv <- line_travel_raw(run, val, ids$gid, as.integer(ids$G), idx)
+  vr <- tv[3:4]
+  wv <- position_window(plot, vx, scale_trans(plot, vx), flip)
+  vr <- ifelse(is.nan(wv), vr, wv)
+  span <- vr[2] - vr[1]
+  if (!is.finite(span) || span <= 0) return(0)
+  px <- default_px()
+  rdim <- if (xor(orient_y, flip)) 2L else 1L
+  max(tv[1] - tv[2], 0) / span * px[3L - rdim] / px[rdim]
+}
+
+# Excess travel (pixels per pixel column) above which raster = NA draws a
+# line or step as an image.
+line_ink_min_excess <- 0.05
+
+# Raster mode of geom_line_fast() / geom_step_fast(): the full line drawn as
+# an image by the path kernel (rows sorted per group as GeomLine sorts them,
+# steps expanded as stairstep() expands them), when raster is TRUE or the
+# line is noisy. NULL: draw the M4 rows.
+line_ink_build <- function(self, data, plot, fname, idx, info, orient_y, flip, raster) {
+  n <- nrow(data)
+  m <- self$computed_mapping
+  x_raw <- eval_mapped(m$x, data)
+  y_raw <- eval_mapped(m$y, data)
+  if (is_discrete_vec(x_raw) || is_discrete_vec(y_raw)) return(NULL)
+  xt <- position_values(x_raw, scale_trans(plot, "x"), paste0(fname, "()"))
+  yt <- position_values(y_raw, scale_trans(plot, "y"), paste0(fname, "()"))
+  ids <- family_ids(plot, data, n, exact_group_cols(m, data, c("x", "y")))
+  if (is.na(raster)) {
+    ex <- line_excess_travel(if (orient_y) yt else xt, if (orient_y) xt else yt, ids, idx,
+                             plot, if (orient_y) "x" else "y", flip, orient_y)
+    self$last_reduction$excess_travel <- ex
+    if (ex <= line_ink_min_excess) return(NULL)
+    info$excess_travel <- ex
+  }
+  kind <- if (identical(fname, "geom_step_fast")) "step" else "line"
+  ink_try(self, data, plot, x_raw, y_raw, xt, yt, ids, idx, info, ink_fname(self, fname),
+          kind = kind, run_y = orient_y)
 }
 
 line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
@@ -163,7 +220,10 @@ line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
 #' per group, panel and x bucket (4 per pixel by default) it keeps the
 #' first, last, lowest and highest row (M4 decimation), so the picture is
 #' close to `geom_line()`'s but not identical (see "Not pixel-identical to
-#' geom_line()").
+#' geom_line()"). A noisy line, one whose rows go up and down many times
+#' within a pixel column, is drawn as one image per panel instead, stroked
+#' from every row the way ragg strokes a polyline; on ragg that image has
+#' the same pixels as `geom_line()` (see "Raster mode").
 #'
 #' The reduction runs in Rust before ggplot2 trains scales or maps
 #' positions: the layer evaluates the x, y, grouping and facet variables on
@@ -200,7 +260,53 @@ line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
 #'   per session), the layer falls back to `geom_line(stat = "m4")`, which
 #'   draws the same picture more slowly, with one warning per session.
 #'
+#' @section Raster mode:
+#' With `raster = NA` (the default) a line is drawn as an image when the
+#' layer reduces it (more than `4 * n_bins` rows) and it is noisy: per
+#' group, rows sorted along the line, the sum of the vertical steps between
+#' consecutive rows (its vertical travel) exceeds that of its M4 rows by
+#' more than 0.05 device pixels per pixel column. A smooth line travels
+#' between its bucket extremes only, so its excess is zero and it keeps its
+#' M4 rows, which draw nearly the same picture (below); a random walk of
+#' 1e6 rows on a 1600 px wide device has an excess of about 400 px. Even
+#' noise of 0.003 px per row adds up over the hundreds of rows in a pixel
+#' column, and the M4 picture then differs visibly (measured mean
+#' difference over ink pixels 17 of 255). `raster = TRUE` always draws the
+#' image (when supported), `raster = FALSE` never.
+#'
+#' The image is drawn when the panel is drawn, at the device's resolution:
+#' every row of each group, sorted as `geom_line()` sorts them (by x, or
+#' by y with `orientation = "y"`; ties in data order), split at missing
+#' values, stroked as ragg strokes a polyline (the same outline, round
+#' joins and caps, and coverage arithmetic) and clipped to the panel as ragg
+#' clips it. ggplot2 gets a few rows (one per group and two per panel) for
+#' the scales and the legend, and gives the same "Removed n rows" warning as
+#' for `geom_line()`. It needs what the raster mode of [geom_path_fast()]
+#' needs: a solid linetype, round joins, no arrow, the identity position,
+#' `colour`, `alpha` and `linewidth` constant within each group, and a coord
+#' that clips to the panel; otherwise the M4 rows are drawn, with a message.
+#' With ragg the image has the same pixels as `geom_line()` for a line of
+#' one opaque colour, except that a pixel covered exactly half by black ink
+#' is one level off in red; where groups of different colours, or with
+#' `alpha` below 1, overlap, the colours are composited in floating point
+#' rather than in 8 bits per group (within 3 levels). Other devices draw
+#' lines with their own anti-aliasing, so there the image is close to, not
+#' the same as, `geom_line()`; on vector devices (pdf, svg) the line is an
+#' image.
+#'
+#' Measured on 1600 x 1000 ragg PNGs at 72 and 144 dpi and two panel
+#' offsets (file `line_dense_*.csv` in the benchmark results): for a random
+#' walk of 1e6 and 1e7 rows, at most 0.002 percent of the pixels differed
+#' from `geom_line()`, by one level; the M4 rows differed in 0.5 to 1.6
+#' percent of the pixels, by up to 249 levels. The image strokes every row,
+#' so it is slower than the M4 rows: 0.96 s against 0.26 s at 1e7 rows
+#' (`geom_line()`: 14.6 s), 0.25 s against 0.15 s at 1e6 (1.4 s). A smooth
+#' line keeps its M4 rows; checking whether it is noisy costs a pass over
+#' the rows (0.24 s against 0.22 s at 1e7). Unsorted x costs a sort: 2.6 s
+#' at 1e7 shuffled rows.
+#'
 #' @section Not pixel-identical to geom_line():
+#' This section is about the M4 rows (`raster = FALSE`, or a smooth line).
 #' What is guaranteed: per group and x bucket, the rows holding the first,
 #' last, minimum-y and maximum-y values are kept, so every group's x and y
 #' ranges and every bucket's extremes are exact.
@@ -211,8 +317,9 @@ line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
 #' strokes of points near the neighbouring columns' edges and from the
 #' coverage accumulated by hundreds of overlapping segments; M4 drops those
 #' points. The decimated line is therefore slightly thinner and lighter in
-#' dense, noisy stretches. It is visible when zooming into dense regions or
-#' with thin lines; smooth or sparse series are unaffected.
+#' dense, noisy stretches, which is why `raster = NA` draws noisy lines as
+#' an image. On a smooth line (a sine wave of 1e6 or 1e7 rows) 0.16 percent
+#' of the pixels differed from `geom_line()`, by at most 2 levels.
 #'
 #' Measured on a 1e6-point random walk drawn to a 1600 x 1000 ragg PNG
 #' with the default linewidth (file `visual_m4.csv` in the benchmark
@@ -226,16 +333,20 @@ line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
 #'   2 \tab 15395 \tab 0.53 \tab 29.7 \cr
 #'   4 (default) \tab 30306 \tab 0.61 \tab 21.5 \cr
 #' }
-#' Bucket alignment to pixel columns does not change this; only many more
-#' buckets do (multiplier 64: 0.94 within 1 px, 400k rows). Raise
-#' `multiplier` (or set `n_bins`) to trade speed for fidelity; use plain
-#' `geom_line()` when pixel-exact output matters.
+#' These were measured with `raster = FALSE`. Bucket alignment to pixel
+#' columns does not change them; only many more buckets do (multiplier 64:
+#' 0.94 within 1 px, 400k rows). Raise `multiplier` (or set `n_bins`) to trade speed
+#' for fidelity, or keep the default `raster = NA`, which draws such a line
+#' as an image.
 #'
 #' @inheritParams ggplot2::geom_line
 #' @param inherit.aes If `FALSE`, the layer does not combine its mapping
 #'   with the plot's default aesthetics (as in ggplot2 layers).
 #' @param n_bins Number of x buckets (overrides `multiplier`).
 #' @param multiplier Buckets per device pixel when `n_bins` is `NULL`.
+#' @param raster `NA` (default) draws a noisy line as an image (see "Raster
+#'   mode"), `TRUE` always when supported, `FALSE` never (the M4 rows are
+#'   drawn).
 #' @examples
 #' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
 #'   ggplot2::theme(
@@ -266,28 +377,38 @@ line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
 #' ggplot(walks, aes(x, y, colour = series)) +
 #'   geom_line_fast()
 #'
-#' # More buckets per pixel: closer to geom_line(), more rows kept
+#' # The random walk is noisy within each pixel column, so it was drawn as
+#' # an image; a smooth line is drawn from its M4 rows
+#' p <- ggplot(walk, aes(x, y)) + geom_line_fast()
+#' p
+#' p@layers[[1]]$last_reduction$mode
+#'
+#' # The M4 rows only, with more buckets per pixel: closer to geom_line()
 #' ggplot(walk, aes(x, y)) +
-#'   geom_line_fast(multiplier = 16)
+#'   geom_line_fast(raster = FALSE, multiplier = 16)
 #' \dontshow{ggplot2::theme_set(.old_theme)}
 #' @export
 geom_line_fast <- function(mapping = NULL, data = NULL, position = "identity",
-                           ..., n_bins = NULL, multiplier = 4, na.rm = FALSE,
+                           ..., n_bins = NULL, multiplier = 4, raster = NA, na.rm = FALSE,
                            show.legend = NA, inherit.aes = TRUE) {
+  check_raster(raster)
   if (!compat_ok()) {
     compat_warn_once(paste("Falling back to geom_line(stat = \"m4\"):",
                            .ggfast_state$why %||% "contract check failed"))
     return(line_fallback_layer(mapping, data, position, n_bins, multiplier,
                                na.rm, show.legend, inherit.aes, ...))
   }
+  store <- new.env(parent = emptyenv())
   base <- ggplot2::layer(
-    geom = ggplot2::GeomLine, stat = ggplot2::StatIdentity, data = data,
+    geom = GeomLineFast, stat = ggplot2::StatIdentity, data = data,
     mapping = mapping, position = position, show.legend = show.legend,
-    inherit.aes = inherit.aes, params = list(na.rm = na.rm, ...))
+    inherit.aes = inherit.aes, params = list(na.rm = na.rm, ggfast_store = store, ...))
   compat_extend_layer(base, "LayerLineFast",
     n_bins = n_bins, multiplier = multiplier, last_reduction = NULL,
+    raster = raster, ggfast_store = store,
     setup_layer = function(self, data, plot) {
       data <- compat_parent_setup_layer(base, self, data, plot)
+      self$last_reduction <- NULL
       tryCatch(line_fast_reduce(self, data, plot),
         ggfast_compat_error = function(e) {
           compat_warn_once(paste("geom_line_fast() drew the line unreduced:",

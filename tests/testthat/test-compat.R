@@ -25,6 +25,42 @@ test_that("canary C13: an aesthetic added in setup_layer() reaches draw_panel();
   canary(ggfast:::compat_path_ink_ok(), paste("C13:", ggfast:::.ggfast_state$path_ink_why %||% ""))
 })
 
+test_that("canary C14: ggplot2 draws lines and steps with the vertices the raster mode makes", {
+  ggfast:::compat_reset()
+  canary(ggfast:::compat_line_ink_ok(), paste("C14:", ggfast:::.ggfast_state$line_ink_why %||% ""))
+})
+
+test_that("C14 probe notices a different expansion; failing, lines and steps draw M4 rows", {
+  ggfast:::compat_reset()
+  on.exit(ggfast:::compat_reset())
+  real <- ggfast:::line_ink_vertices
+  local({
+    # "hv" and "vh" swapped
+    local_mocked_bindings(line_ink_vertices = function(x, y, step = 0L, run_y = FALSE) {
+      real(x, y, c(0L, 2L, 1L, 3L)[step + 1L], run_y)
+    }, .package = "ggfast")
+    expect_error(ggfast:::compat_line_ink_probe(), "geom_step")
+  })
+  local({
+    # no stable sort of ties
+    local_mocked_bindings(line_ink_vertices = function(x, y, step = 0L, run_y = FALSE) {
+      o <- order(if (run_y) y else x, if (run_y) -x else -y)
+      real(x[o], y[o], step, run_y)
+    }, .package = "ggfast")
+    expect_error(ggfast:::compat_line_ink_probe(), "geom_line")
+  })
+  local_mocked_bindings(compat_line_ink_probe = function() stop("simulated"), .package = "ggfast")
+  set.seed(1)
+  d <- data.frame(x = seq_len(2e4), y = cumsum(rnorm(2e4)))
+  p <- ggplot(d, aes(x, y)) + geom_line_fast(raster = TRUE, n_bins = 100)
+  expect_message(layer_data(p), "does not behave as expected")
+  expect_identical(p@layers[[1]]$last_reduction$mode, "rows")
+  # paths do not depend on C14
+  p <- ggplot(d, aes(x, y)) + geom_path_fast(raster = TRUE, n_bins = 100)
+  expect_no_message(layer_data(p))
+  expect_identical(p@layers[[1]]$last_reduction$mode, "raster")
+})
+
 test_that("C12 failing: continuous colour and set alpha draw with geom_point()", {
   ggfast:::compat_reset()
   on.exit(ggfast:::compat_reset())

@@ -173,10 +173,11 @@ an image. Raster mode needs a solid linetype, round joins (the default),
 no arrow, the identity position and \code{colour}, \code{alpha} and \code{linewidth}
 constant within each group (as \code{geom_path()} then draws each group as one
 polyline); otherwise, and when the coord does not clip to the panel, the
-reduced rows are drawn, with a message. Layers switched by
-\code{\link[=ggfast_enable]{ggfast_enable()}} do not use raster mode: a dense \code{geom_path()} is drawn
-from its reduced rows. The stroking code is a port to Rust of parts of
-Anti-Grain Geometry 2.4 (see the LICENSE.note file).
+reduced rows are drawn, with a message. \code{geom_path()} layers switched by
+\code{\link[=ggfast_enable]{ggfast_enable()}} use raster mode under the same conditions. The
+stroking code is a port to Rust of parts of Anti-Grain Geometry 2.4 (see
+the LICENSE.note file); \code{\link[=geom_line_fast]{geom_line_fast()}} and \code{\link[=geom_step_fast]{geom_step_fast()}} use it
+too.
 
 Groups follow ggplot2 (the \code{group} aesthetic if mapped, otherwise every
 discrete mapped aesthetic, within each facet panel); rows of a group need

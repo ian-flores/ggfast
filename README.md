@@ -55,7 +55,7 @@ keep the line's extremes.
 
 | layer | keeps |
 |---|---|
-| `geom_line_fast()`, `geom_step_fast()` | the first, last, lowest and highest row |
+| `geom_line_fast()`, `geom_step_fast()` | the first, last, lowest and highest row; a noisy line is drawn as an image |
 | `geom_ribbon_fast()`, `geom_area_fast()` | the same for both edges; stacks whose groups share their x values |
 | `geom_path_fast()` | a row each time the path moves a quarter pixel; a dense path is drawn as an image |
 
@@ -93,9 +93,11 @@ measured.
 ## What changes in the picture
 
 * **Lines, steps, ribbons, areas.** Every pixel column keeps its exact
-  extremes, but where a line is dense and noisy the reduced one comes out
-  slightly thinner and lighter. Raise `multiplier`, or use the ggplot2
-  layer when the picture must match exactly.
+  extremes. A line or step that is dense and noisy, where the reduced one
+  would come out thinner and lighter, is drawn as an image of the full
+  line instead, which on ragg is within one level of `geom_line()` for a
+  line of one opaque colour. Ribbon and area edges differ in anti-aliased
+  pixels.
 * **Paths.** The reduced path stays within 0.35 px of the full one. A
   dense path is drawn as an image instead, which on ragg is within one
   level of `geom_path()` for a path of one opaque colour.
