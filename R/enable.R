@@ -68,7 +68,8 @@
 #' sections of each layer). Switched lines, steps and paths are drawn as
 #' an image under the same conditions as [geom_line_fast()],
 #' [geom_step_fast()] and [geom_path_fast()] (a noisy line or a dense
-#' path), which on ragg gives the same pixels as the stock layer for one
+#' path; `raster = FALSE` draws their reduced rows instead), which on ragg
+#' gives the same pixels as the stock layer for one
 #' opaque colour. The point swap depends on the layer: with
 #' nothing set it draws counts per pixel instead of points (one raster per
 #' panel with a "count" legend); with a numeric colour, the mean colour
@@ -125,6 +126,13 @@
 #'   `geom_density_2d_filled()` layers, and other layers with their stats.
 #' @param density_rows Use the fast path only for density layers with more
 #'   rows than this.
+#' @param raster How switched `geom_line()`, `geom_step()` and `geom_path()`
+#'   layers are drawn, as the argument of the same name of
+#'   [geom_line_fast()], [geom_step_fast()] and [geom_path_fast()]: `NA`
+#'   draws a noisy line or a dense path as an image, `TRUE` always when
+#'   supported, `FALSE` never (the reduced rows are drawn). Defaults to the
+#'   option `ggfast.raster` (`NA` when it is not set), read when
+#'   `ggfast_enable()` is called.
 #' @param quiet If `FALSE` (the default), say what was switched.
 #' @param layer Which switch to report: `"any"`, `"lines"`, `"points"`,
 #'   `"steps"`, `"areas"`, `"paths"`, `"bins"` or `"density"`.
@@ -184,7 +192,8 @@
 ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
                           point_rows = 1e5, quiet = FALSE, steps = lines,
                           areas = lines, paths = lines, bins = TRUE,
-                          bin_rows = 1e5, density = TRUE, density_rows = 1e5) {
+                          bin_rows = 1e5, density = TRUE, density_rows = 1e5,
+                          raster = getOption("ggfast.raster", raster_default())) {
   check_flag <- function(x, arg) {
     if (!is.logical(x) || length(x) != 1L || is.na(x)) {
       cli::cli_abort("{.arg {arg}} must be TRUE or FALSE.")
@@ -200,6 +209,7 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
   check_flag(bins, "bins"); check_flag(density, "density")
   check_rows(line_rows, "line_rows"); check_rows(point_rows, "point_rows")
   check_rows(bin_rows, "bin_rows"); check_rows(density_rows, "density_rows")
+  check_raster(raster)
   if (!lines && !points && !steps && !areas && !paths && !bins && !density) {
     ggfast_disable()
     return(invisible(character()))
@@ -236,6 +246,7 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
   .auto$bin_rows <- as.double(bin_rows)
   .auto$density <- density
   .auto$density_rows <- as.double(density_rows)
+  .auto$raster <- raster
   on <- auto_switched()
   if (!quiet) {
     rows <- function(x) format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
@@ -254,6 +265,14 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
             ". Turn it off with ggfast_disable().")
   }
   invisible(on)
+}
+
+# The raster argument switched lines, steps and paths use (set by
+# ggfast_enable(); a layer made while on and built after disable is not
+# reduced, so the fallback does not matter).
+auto_raster <- function() {
+  r <- .auto$raster
+  if (is.null(r)) raster_default() else r
 }
 
 # Names of the layer functions the current settings switch.
@@ -427,6 +446,7 @@ auto_wrap <- function(layer, kind) {
         data <- compat_parent_setup_layer_plain(layer, self, data, plot)
         self$ggfast_swapped <- FALSE
         self$last_reduction <- NULL
+        self$raster <- auto_raster()
         if (!auto_eligible(self, data, plot, "lines")) return(data)
         out <- tryCatch(line_fast_reduce(self, data, plot), error = auto_failed)
         if (is.null(out)) return(data)
@@ -487,6 +507,7 @@ auto_wrap_family <- function(layer, kind) {
       self$ggfast_swapped <- FALSE
       self$last_reduction <- NULL
       self$position <- self$ggfast_position
+      if (!is.null(self$ggfast_store)) self$raster <- auto_raster()
       if (!auto_eligible(self, data, plot, kind)) return(data)
       out <- tryCatch(reduce(self, data, plot), error = function(e) {
         self$position <- self$ggfast_position

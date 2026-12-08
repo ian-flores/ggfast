@@ -18,7 +18,8 @@ ggfast_enable(
   bins = TRUE,
   bin_rows = 1e+05,
   density = TRUE,
-  density_rows = 1e+05
+  density_rows = 1e+05,
+  raster = getOption("ggfast.raster", raster_default())
 )
 
 ggfast_disable()
@@ -55,6 +56,14 @@ more rows than this.}
 
 \item{density_rows}{Use the fast path only for density layers with more
 rows than this.}
+
+\item{raster}{How switched \code{geom_line()}, \code{geom_step()} and \code{geom_path()}
+layers are drawn, as the argument of the same name of
+\code{\link[=geom_line_fast]{geom_line_fast()}}, \code{\link[=geom_step_fast]{geom_step_fast()}} and \code{\link[=geom_path_fast]{geom_path_fast()}}: \code{NA}
+draws a noisy line or a dense path as an image, \code{TRUE} always when
+supported, \code{FALSE} never (the reduced rows are drawn). Defaults to the
+option \code{ggfast.raster} (\code{NA} when it is not set), read when
+\code{ggfast_enable()} is called.}
 
 \item{layer}{Which switch to report: \code{"any"}, \code{"lines"}, \code{"points"},
 \code{"steps"}, \code{"areas"}, \code{"paths"}, \code{"bins"} or \code{"density"}.}
@@ -134,7 +143,8 @@ so the drawing looks nearly the same (see the "Not pixel-identical"
 sections of each layer). Switched lines, steps and paths are drawn as
 an image under the same conditions as \code{\link[=geom_line_fast]{geom_line_fast()}},
 \code{\link[=geom_step_fast]{geom_step_fast()}} and \code{\link[=geom_path_fast]{geom_path_fast()}} (a noisy line or a dense
-path), which on ragg gives the same pixels as the stock layer for one
+path; \code{raster = FALSE} draws their reduced rows instead), which on ragg
+gives the same pixels as the stock layer for one
 opaque colour. The point swap depends on the layer: with
 nothing set it draws counts per pixel instead of points (one raster per
 panel with a "count" legend); with a numeric colour, the mean colour

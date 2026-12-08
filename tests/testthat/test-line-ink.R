@@ -151,6 +151,7 @@ test_that("raster mode: NA, Inf, limits and log scales, with geom_line()'s warni
 })
 
 test_that("raster = NA draws a noisy line as an image and a smooth one from its M4 rows", {
+  withr::local_options(ggfast.raster = NA)
   # with no device open the layer assumes 2000 x 1250 px
   n <- 3e5
   t <- seq_len(n)
@@ -253,5 +254,42 @@ test_that("line_na_removed_raw counts the rows GeomPath$handle_na() drops after 
     kept <- ggplot2::GeomLine$handle_na(df, list(na.rm = TRUE))
     expect_identical(ggfast:::line_na_removed_raw(as.double(x), y, g, 3L),
                      nrow(df) - nrow(kept), label = k)
+  }
+})
+
+test_that("the option ggfast.raster sets the default of raster; the argument overrides it", {
+  n <- 3e5
+  walk <- data.frame(x = seq_len(n), y = cumsum(rnorm(n)))
+  mode_of <- function(l) {
+    p <- ggplot(walk, aes(x, y)) + l
+    invisible(ggplot_build(p))
+    p@layers[[1]]$last_reduction$mode
+  }
+  # with no device open the layers assume 2000 x 1250 px; n_bins makes the
+  # path's reduction keep most rows (dense) so its raster = NA gives an image
+  fast <- list(line = function(...) geom_line_fast(...),
+               step = function(...) geom_step_fast(...),
+               path = function(...) geom_path_fast(n_bins = 2000, ...))
+  for (k in names(fast)) {
+    withr::with_options(list(ggfast.raster = FALSE), {
+      expect_identical(mode_of(fast[[k]]()), "rows", label = paste(k, "option FALSE"))
+      expect_identical(mode_of(fast[[k]](raster = TRUE)), "raster", label = paste(k, "argument TRUE"))
+      expect_identical(mode_of(fast[[k]](raster = NA)), "raster", label = paste(k, "argument NA"))
+    })
+    withr::with_options(list(ggfast.raster = TRUE), {
+      expect_identical(mode_of(fast[[k]]()), "raster", label = paste(k, "option TRUE"))
+      expect_identical(mode_of(fast[[k]](raster = FALSE)), "rows", label = paste(k, "argument FALSE"))
+    })
+    withr::with_options(list(ggfast.raster = NA), {
+      expect_identical(mode_of(fast[[k]]()), "raster", label = paste(k, "option NA"))
+    })
+    # invalid values, as argument or option
+    expect_error(fast[[k]](raster = "no"), "must be NA, TRUE or FALSE")
+    withr::with_options(list(ggfast.raster = "no"), {
+      expect_error(fast[[k]](), "ggfast.raster")
+    })
+    withr::with_options(list(ggfast.raster = c(TRUE, FALSE)), {
+      expect_error(fast[[k]](), "ggfast.raster")
+    })
   }
 })

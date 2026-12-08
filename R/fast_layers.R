@@ -346,7 +346,9 @@ line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
 #' @param multiplier Buckets per device pixel when `n_bins` is `NULL`.
 #' @param raster `NA` (default) draws a noisy line as an image (see "Raster
 #'   mode"), `TRUE` always when supported, `FALSE` never (the M4 rows are
-#'   drawn).
+#'   drawn). The default comes from the option `ggfast.raster` (`NA` when
+#'   it is not set), so `options(ggfast.raster = FALSE)` gives the M4 rows
+#'   for the session; [ggfast_enable()] has the same argument.
 #' @examples
 #' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
 #'   ggplot2::theme(
@@ -389,7 +391,8 @@ line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
 #' \dontshow{ggplot2::theme_set(.old_theme)}
 #' @export
 geom_line_fast <- function(mapping = NULL, data = NULL, position = "identity",
-                           ..., n_bins = NULL, multiplier = 4, raster = NA, na.rm = FALSE,
+                           ..., n_bins = NULL, multiplier = 4,
+                           raster = getOption("ggfast.raster", raster_default()), na.rm = FALSE,
                            show.legend = NA, inherit.aes = TRUE) {
   check_raster(raster)
   if (!compat_ok()) {
