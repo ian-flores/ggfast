@@ -412,6 +412,42 @@ percent, by up to 255 levels, for the M4 rows. It strokes every row, so
 it is slower than the M4 rows (0.96 s against 0.26 s for a line of 10
 million rows) but still about 15 times faster than `geom_line()`.
 
+## Reading DuckDB and Arrow data in batches
+
+A `ggfast_source()` reaches the layer's `setup_layer()` instead of a data
+frame. The layer reads only the columns its aesthetics and facets refer
+to, in batches of a million rows by default, and evaluates the
+aesthetics on each batch in R. That is only correct when an aesthetic's
+value for a row depends on that row alone, so the batch-wise path is
+taken only for column names, constants and elementwise functions;
+`aes(x - mean(x))` reads all rows first. Groups and facet panels found in
+different batches get one numbering through a dictionary of the key
+values seen so far.
+
+The reductions are merged across batches as follows:
+
+* Counts per pixel (`geom_point_fast()`): a first pass finds each panel's
+  range and the rows holding its extremes; each count grid is then binned
+  batch by batch and the counts added. Measuring the panel and binning
+  again at draw time each read the source once more.
+* Histograms, 2D bins and hexagons: a first pass makes the stand-in rows
+  per batch, and the stand-in rows of their union are those of the whole
+  data, so ggplot2 trains the same scales. The stat then asks for the
+  counts of every group; one more pass computes them all, adding counts
+  and weight sums across batches.
+* Bars and counts: one pass; each batch's stand-in rows carry the sum of
+  their key's weights, and the sums add.
+* Lines and steps with `raster = FALSE`: the M4 rows of the data are the
+  M4 rows of the union of each batch's M4 rows, once every batch uses the
+  same bucket edges (from a first pass) and sees every row with a missing
+  or infinite value (which ends a run in its bucket).
+
+Counts are identical to those of the collected data, and weighted sums
+equal to rounding. The noisy-line test of `raster = NA`, the other line
+family layers, densities and the point modes that draw every point need
+all rows, so they read the needed columns into a data frame, with a
+message.
+
 ## Legends and scales stay ggplot2's
 
 The scales and legends are ggplot2's own. The only scale a layer adds is

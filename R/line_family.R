@@ -760,6 +760,7 @@ geom_step_fast <- function(mapping = NULL, data = NULL, position = "identity", .
                            direction = "hv", n_bins = NULL, multiplier = 4,
                            raster = NA, na.rm = FALSE, show.legend = NA,
                            inherit.aes = TRUE) {
+  data <- source_arg(data)
   check_multiplier(multiplier, n_bins)
   check_raster(raster)
   if (!compat_ok()) {
@@ -785,6 +786,8 @@ geom_step_fast <- function(mapping = NULL, data = NULL, position = "identity", .
     "geom_step_fast", n_bins, multiplier)
   out$raster <- raster
   out$ggfast_store <- store
+  # reads a ggfast_source() in batches (R/sources.R)
+  out$ggfast_streams <- TRUE
   out
 }
 
@@ -869,6 +872,7 @@ geom_ribbon_fast <- function(mapping = NULL, data = NULL, position = "identity",
                              linemitre = 10, outline.type = "both", n_bins = NULL,
                              multiplier = 4, na.rm = FALSE, show.legend = NA,
                              inherit.aes = TRUE) {
+  data <- source_arg(data)
   check_multiplier(multiplier, n_bins)
   base <- ggplot2::geom_ribbon(
     mapping = mapping, data = data, position = position, ...,
@@ -979,6 +983,7 @@ geom_area_fast <- function(mapping = NULL, data = NULL, position = "stack", ...,
                            lineend = "butt", linejoin = "round", linemitre = 10,
                            n_bins = NULL, multiplier = 4, na.rm = FALSE,
                            show.legend = NA, inherit.aes = TRUE) {
+  data <- source_arg(data)
   check_multiplier(multiplier, n_bins)
   base <- ggplot2::geom_area(
     mapping = mapping, data = data, position = position, ...,
@@ -1125,6 +1130,7 @@ geom_path_fast <- function(mapping = NULL, data = NULL, position = "identity", .
                            arrow = NULL, arrow.fill = NULL, n_bins = NULL,
                            multiplier = 4, raster = NA, na.rm = FALSE,
                            show.legend = NA, inherit.aes = TRUE) {
+  data <- source_arg(data)
   check_multiplier(multiplier, n_bins, len = 2L)
   check_raster(raster)
   if (!compat_ok()) {

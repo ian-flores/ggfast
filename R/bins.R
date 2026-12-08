@@ -166,6 +166,10 @@ bins_round_any <- function(x, accuracy, f = round) f(x / accuracy) * accuracy
 #   for the kernels; data_vals(): the group's values as a data frame in
 #   row order (for the stock fallback and function-valued arguments).
 bins_source <- function(data, stash, axes) {
+  if (!is.null(data$ggfast_cell) && is.environment(stash) && !is.null(stash$stream)) {
+    # a ggfast_source(): the kernels run batch by batch (R/sources.R)
+    return(source_bins_group(stash, sort(unique(data$ggfast_cell)), axes))
+  }
   if (!is.null(data$ggfast_cell) && is.environment(stash) && !is.null(stash$perm)) {
     cells <- sort(unique(data$ggfast_cell))
     rg <- stash$ranges
@@ -194,6 +198,15 @@ bins_source <- function(data, stash, axes) {
   names(vals) <- axes
   list(vals = vals, w = data$weight, perm = integer(), ranges = c(0L, as.integer(n)),
        data_vals = function() data, reduced = FALSE)
+}
+
+# A binning kernel (bin1d_raw(), bin2d_cells_raw(), hexbin_raw(): arguments
+# positions, weights, perm, ranges, then `...`) on the rows of `src`; for a
+# ggfast_source() summed over its batches (source_bins_kernel()).
+bins_kernel <- function(src, fun, axes, w, ...) {
+  if (!is.null(src$stream)) return(source_bins_kernel(src, fun, axes, length(w) > 0L, list(...)))
+  f <- get(fun, envir = asNamespace("ggfast"), inherits = FALSE)
+  do.call(f, c(unname(src$vals[axes]), list(w, src$perm, src$ranges), list(...)))
 }
 
 bins_is_fn <- function(x) is.function(x) || rlang::is_formula(x, lhs = FALSE)
@@ -288,6 +301,12 @@ bins_compute_layer <- function(stat) {
       bins_verify(data, stash)
     }
     on.exit(if (is.environment(stash)) bins_clear(stash), add = TRUE)
+    if (is.environment(stash) && !is.null(stash$stream) && !is.null(data$ggfast_cell)) {
+      # a ggfast_source(): one pass over its batches for every group's counts
+      source_bins_plan(stash, function() {
+        ggplot2::ggproto_parent(stat, self)$compute_layer(data, params, layout)
+      })
+    }
     out <- ggplot2::ggproto_parent(stat, self)$compute_layer(data, params, layout)
     out$ggfast_cell <- NULL
     out
@@ -295,7 +314,7 @@ bins_compute_layer <- function(stat) {
 }
 
 bins_clear <- function(stash) {
-  for (f in c("vals", "w", "perm", "ranges", "standin_key", "sums")) stash[[f]] <- NULL
+  for (f in c("vals", "w", "perm", "ranges", "standin_key", "sums", "stream")) stash[[f]] <- NULL
   invisible()
 }
 
@@ -331,8 +350,8 @@ bins_hist_group <- function(self, data, scales, binwidth = NULL, bins = NULL,
                     bins = args$bins, center = args$center, boundary = args$boundary,
                     closed = args$closed)
   if (!bins_check_breaks(b, ref)) return(stock("breaks"))
-  bin_count <- bin1d_raw(src$vals[[x]], w %||% double(), src$perm, src$ranges,
-                         b$fuzzy, b$right_closed, TRUE)
+  bin_count <- bins_kernel(src, "bin1d_raw", x, w %||% double(),
+                           b$fuzzy, b$right_closed, TRUE)
   bin_count[is.na(bin_count)] <- 0
   bin_x <- (b$breaks[-length(b$breaks)] + b$breaks[-1]) / 2
   bin_widths <- diff(b$breaks)
@@ -390,9 +409,9 @@ bins_2d_group <- function(self, data, scales, binwidth = NULL, bins = 30,
   xbin <- axis_bins("x")
   ybin <- axis_bins("y")
   if (is.null(xbin) || is.null(ybin)) return(stock("breaks"))
-  res <- bin2d_cells_raw(src$vals$x, src$vals$y, if (is.null(z)) double() else as.double(z),
-                         src$perm, src$ranges, xbin$fuzzy, xbin$right_closed,
-                         ybin$fuzzy, ybin$right_closed, TRUE)
+  res <- bins_kernel(src, "bin2d_cells_raw", c("x", "y"),
+                     if (is.null(z)) double() else as.double(z), xbin$fuzzy,
+                     xbin$right_closed, ybin$fuzzy, ybin$right_closed, TRUE)
   nx <- length(xbin$fuzzy) - 1L
   ny <- length(ybin$fuzzy) - 1L
   n <- matrix(res$n, nx, ny)
@@ -406,10 +425,10 @@ bins_2d_group <- function(self, data, scales, binwidth = NULL, bins = 30,
     xs <- which(rowSums(n) > 0)
     ys <- which(colSums(n) > 0)
   } else {
-    xs <- which(bin1d_raw(src$vals$x, double(), src$perm, src$ranges, xbin$fuzzy,
-                          xbin$right_closed, TRUE) > 0)
-    ys <- which(bin1d_raw(src$vals$y, double(), src$perm, src$ranges, ybin$fuzzy,
-                          ybin$right_closed, TRUE) > 0)
+    xs <- which(bins_kernel(src, "bin1d_raw", "x", double(), xbin$fuzzy,
+                            xbin$right_closed, TRUE) > 0)
+    ys <- which(bins_kernel(src, "bin1d_raw", "y", double(), ybin$fuzzy,
+                            ybin$right_closed, TRUE) > 0)
   }
   out <- expand.grid(list(xbin = xs, ybin = ys), KEEP.OUT.ATTRS = FALSE,
                      stringsAsFactors = FALSE)
@@ -476,9 +495,10 @@ bins_hex_group <- function(self, data, scales, binwidth = NULL, bins = 30,
   # the group's x and y ranges: stand-in rows hold every cell's extremes
   lat <- bins_hex_lattice(as.double(data$x), as.double(data$y), binwidth)
   if (is.null(lat)) return(stock("lattice"))
-  res <- hexbin_raw(src$vals$x, src$vals$y, if (is.null(wt)) double() else as.double(wt),
-                    src$perm, src$ranges, lat$xbins, lat$shape, lat$xbnds, lat$ybnds,
-                    as.integer(lat$dimen[1]), as.integer(lat$dimen[2]), TRUE)
+  res <- bins_kernel(src, "hexbin_raw", c("x", "y"),
+                     if (is.null(wt)) double() else as.double(wt), lat$xbins, lat$shape,
+                     lat$xbnds, lat$ybnds, as.integer(lat$dimen[1]),
+                     as.integer(lat$dimen[2]), TRUE)
   # every row must land in the lattice (hexbin warns "Lost counts" otherwise)
   n_rows <- sum(src$ranges[c(FALSE, TRUE)] - src$ranges[c(TRUE, FALSE)])
   if (sum(res$n) != n_rows) return(stock("lattice"))
@@ -546,22 +566,13 @@ bins_position <- function(plot, aes, v) {
   as.double(unclass(out))
 }
 
-# Reduces one build's data to stand-in rows (see the top of this file), or
-# returns it unchanged when the layer is not one the reduction models
-# exactly; the stat then bins the full data.
-bins_reduce <- function(self, data, plot, kind) {
-  stash <- self$ggfast_bins
-  bins_clear(stash)
-  stash$paths <- list()
-  stash$mode <- "full"
-  stash$n_in <- if (is.data.frame(data)) nrow(data) else 0L
-  if (!is.data.frame(data) || nrow(data) == 0L) return(data)
-  n <- nrow(data)
+# The aesthetics evaluated before the stat (mapped, not set; not
+# after_stat() / after_scale()), or NULL when one uses stage(), which the
+# reduction does not model (it also has a start value).
+bins_mapped_names <- function(self) {
   m <- self$computed_mapping
   set <- names(self$aes_params)
   nm <- setdiff(names(m), set)
-  # aesthetics evaluated later (after_stat, after_scale, stage) are left to
-  # ggplot2; stage() also has a start value, so it is not modelled
   calc <- vapply(nm, function(a) {
     # a constant (aes(group = 1)) is stored as itself, not as a quosure
     e <- if (rlang::is_quosure(m[[a]])) rlang::quo_get_expr(m[[a]]) else m[[a]]
@@ -571,32 +582,39 @@ bins_reduce <- function(self, data, plot, kind) {
     identical(fn, quote(after_stat)) || identical(fn, quote(after_scale)) ||
       identical(fn, quote(ggplot2::after_stat)) || identical(fn, quote(ggplot2::after_scale))
   }, NA)
-  if (anyNA(calc)) return(data)
-  nm <- nm[!calc]
-  if (kind %in% c("count", "sum")) return(count_reduce(self, data, plot, kind, nm))
+  if (anyNA(calc)) return(NULL)
+  nm[!calc]
+}
+
+# The positions (transformed), weights and cell keys (discrete aesthetics
+# and facets) of `data` for the stand-in reduction, or NULL when the
+# reduction cannot model the layer exactly. `nm`: bins_mapped_names().
+bins_eval <- function(self, data, plot, kind, nm) {
+  n <- nrow(data)
+  m <- self$computed_mapping
   # one position (histograms, densities) or two
   one <- kind %in% c("hist", "density")
   axes <- if (one) intersect(c("x", "y"), nm) else c("x", "y")
-  if (length(axes) != (if (one) 1L else 2L) || !all(axes %in% nm)) return(data)
+  if (length(axes) != (if (one) 1L else 2L) || !all(axes %in% nm)) return(NULL)
   p <- self$stat_params
   # function-valued binning arguments see the data (the density layers'
   # bins / binwidth / breaks are contour levels and do not)
   if (!kind %in% c("density", "density2d") &&
       any(vapply(p[intersect(names(p), c("breaks", "binwidth", "bins"))], bins_is_fn, TRUE))) {
-    return(data)
+    return(NULL)
   }
   vals <- list()
   for (a in axes) {
     v <- eval_mapped(m[[a]], data)
-    if (length(v) != n) return(data)
+    if (length(v) != n) return(NULL)
     vals[[a]] <- bins_position(plot, a, v)
-    if (is.null(vals[[a]])) return(data)
+    if (is.null(vals[[a]])) return(NULL)
   }
   w <- NULL
   if ("weight" %in% nm) {
     w <- eval_mapped(m$weight, data)
-    if (is_discrete_vec(w) || !is.numeric(w) || !length(w) %in% c(1L, n)) return(data)
-    if (!all(is.finite(w))) return(data)
+    if (is_discrete_vec(w) || !is.numeric(w) || !length(w) %in% c(1L, n)) return(NULL)
+    if (!all(is.finite(w))) return(NULL)
     if (length(w) == 1L) w <- rep_len(w, n)
   }
   # every other aesthetic must be constant or discrete (it then splits cells)
@@ -604,41 +622,72 @@ bins_reduce <- function(self, data, plot, kind) {
   for (a in setdiff(nm, c(axes, "weight"))) {
     v <- eval_mapped(m[[a]], data)
     if (length(v) == 1L) next
-    if (length(v) != n) return(data)
-    if (a != "group" && !is_discrete_vec(v)) return(data)
+    if (length(v) != n) return(NULL)
+    if (a != "group" && !is_discrete_vec(v)) return(NULL)
     keys[[a]] <- v
   }
-  keys <- c(keys, facet_columns(plot, data))
-  cid <- combine_ids(keys, n)
-  prep <- bins_prep_raw(vals[[axes[1]]], if (length(axes) == 2L) vals[[axes[2]]] else double(),
-                        if (is.null(w)) double() else as.double(w), cid$id, as.integer(cid$n))
-  cell <- if (length(cid$id)) cid$id else rep_len(1L, n)
+  list(axes = axes, vals = vals, w = w, keys = c(keys, facet_columns(plot, data)))
+}
+
+# The stand-in rows `standin` of `data` (cell `cell` and positions `vals`
+# per row of `data`), with the hidden aesthetic that carries the cell.
+# Records the keys the stat checks (bins_verify()).
+bins_standins <- function(self, data, standin, cell, vals, axes) {
+  stash <- self$ggfast_bins
   lay <- attr(data, "layout")
-  out <- vctrs::vec_slice(data, prep$standin)
-  out$.ggfast_cell <- cell[prep$standin]
+  out <- vctrs::vec_slice(data, standin)
+  out$.ggfast_cell <- cell[standin]
   attr(out, "layout") <- lay
   key <- as.character(out$.ggfast_cell)
   for (a in axes) {
-    v <- vals[[a]][prep$standin]
+    v <- vals[[a]][standin]
     key <- paste(key, ifelse(is.finite(v), sprintf("%a", v),
                              ifelse(is.na(v), "NA", ifelse(v > 0, "Inf", "-Inf"))))
   }
-  # weights as the stat sees them: ggplot2 keeps integer weights integer
-  if (!is.null(w) && !is.integer(w)) w <- as.double(w)
   stash$axes <- axes
-  stash$vals <- vals
-  stash$w <- w
-  stash$perm <- prep$perm
-  stash$ranges <- prep$ranges
   stash$standin_key <- key
   stash$mode <- "reduced"
   stash$n_out <- nrow(out)
-  stash$n_cells <- as.integer(cid$n)
   mapping <- self$computed_mapping
   self$ggfast_mapping <- mapping
   mapping$ggfast_cell <- rlang::new_quosure(quote(.ggfast_cell), emptyenv())
   self$computed_mapping <- mapping
   out
+}
+
+# Reduces one build's data to stand-in rows (see the top of this file), or
+# returns it unchanged when the layer is not one the reduction models
+# exactly; the stat then bins the full data. A ggfast_source() is reduced
+# batch by batch (R/sources.R).
+bins_reduce <- function(self, data, plot, kind) {
+  if (is_ggfast_source(data)) return(source_bins_reduce(self, data, plot, kind))
+  stash <- self$ggfast_bins
+  bins_clear(stash)
+  stash$paths <- list()
+  stash$mode <- "full"
+  stash$n_in <- if (is.data.frame(data)) nrow(data) else 0L
+  if (!is.data.frame(data) || nrow(data) == 0L) return(data)
+  n <- nrow(data)
+  nm <- bins_mapped_names(self)
+  if (is.null(nm)) return(data)
+  if (kind %in% c("count", "sum")) return(count_reduce(self, data, plot, kind, nm))
+  ev <- bins_eval(self, data, plot, kind, nm)
+  if (is.null(ev)) return(data)
+  axes <- ev$axes
+  vals <- ev$vals
+  w <- ev$w
+  cid <- combine_ids(ev$keys, n)
+  prep <- bins_prep_raw(vals[[axes[1]]], if (length(axes) == 2L) vals[[axes[2]]] else double(),
+                        if (is.null(w)) double() else as.double(w), cid$id, as.integer(cid$n))
+  cell <- if (length(cid$id)) cid$id else rep_len(1L, n)
+  # weights as the stat sees them: ggplot2 keeps integer weights integer
+  if (!is.null(w) && !is.integer(w)) w <- as.double(w)
+  stash$vals <- vals
+  stash$w <- w
+  stash$perm <- prep$perm
+  stash$ranges <- prep$ranges
+  stash$n_cells <- as.integer(cid$n)
+  bins_standins(self, data, prep$standin, cell, vals, axes)
 }
 
 # A layer (child of the stock layer `base`) whose stat is the fast stat and
@@ -653,7 +702,7 @@ bins_fast_layer <- function(base, kind, class, fname) {
   compat_extend_layer(base, class,
     stat = bins_stats[[kind]],
     stat_params = c(base$stat_params, list(ggfast_stash = stash)),
-    ggfast_bins = stash, ggfast_mapping = NULL,
+    ggfast_bins = stash, ggfast_mapping = NULL, ggfast_streams = TRUE,
     setup_layer = function(self, data, plot) {
       data <- compat_parent_setup_layer(base, self, data, plot)
       self$ggfast_mapping <- NULL

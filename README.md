@@ -120,6 +120,11 @@ measured.
 * **Densities.** Nothing visible changes; the values differ from
   ggplot2's by rounding only (about 1e-14 of the largest value).
 
+Data that does not fit in memory can stay in DuckDB, a database or an
+Arrow dataset: `ggplot(ggfast_source(tbl(con, "trips")), aes(x, y)) +
+geom_point_fast()` reads only the columns it needs, in batches, for the
+scatter, binned, count and line layers.
+
 What a layer cannot draw this way, such as a mapped `shape`, it leaves to
 ggplot2, with a message. [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html)
 lists every such case.

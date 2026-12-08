@@ -111,6 +111,23 @@ to what the device can show before ggplot2 processes it.
   method of ggplot2's `update_ggplot()`. Switched lines, steps and paths
   are drawn as images under the same conditions as the fast layers.
 
+## Data sources
+
+* `ggfast_source()` wraps a lazy dbplyr table (DuckDB or another DBI
+  backend), an Arrow Table, Dataset, RecordBatchReader or query, or the
+  path of a Parquet or CSV file, as plot or layer data. The fast layers
+  also take a lazy table or Arrow object as `data` directly. Only the
+  columns the aesthetics and facets use are read.
+* The count image of `geom_point_fast()` (no colour or a discrete one),
+  the binned and count layers and the M4 rows of `geom_line_fast()` and
+  `geom_step_fast()` with `raster = FALSE` read the source in batches and
+  merge the batches' results, so their memory use does not grow with the
+  number of rows. Groups, facets and discrete colours work, and the layer
+  data, legends and pictures equal those of the plot of the collected
+  data. Other layers and modes read the columns they need into a data
+  frame, with a message.
+* ggplot2's own layers cannot read a `ggfast_source()` and say so.
+
 ## Lower level and setup
 
 * `stat_m4()` and `geom_point_raster()` reduce later, while ggplot2 builds

@@ -35,7 +35,9 @@ files <- list(
     binned   = c("bins_20261207-181216.csv", "bins_20261207-232653.csv",
                  "bins_20261208-065642.csv"),
     density  = "density_20261208-070903.csv",
-    scatter  = "scatter_features_20261207-194631.csv")
+    scatter  = "scatter_features_20261207-194631.csv",
+    sources  = "sources.csv",
+    src_cond = "sources_conditions.txt")
 
 plots   <- res(files$plots)
 split   <- res(files$split)
@@ -49,6 +51,7 @@ lined   <- do.call(rbind, lapply(files$lined, res))
 binned  <- do.call(rbind, lapply(files$binned, res))
 densities <- res(files$density)
 scatter <- res(files$scatter)
+sources <- res(files$sources)
 
 fmt_s <- function(v) ifelse(is.na(v), "", ifelse(v >= 10, sprintf("%.1f s", v),
                                                   sprintf("%.2f s", v)))
@@ -486,6 +489,51 @@ data.table. Counting with all threads against one thread:
 `r fmt_x(par6)` at 1 million rows, `r fmt_x(par7)` at 10 million. Where
 this is below 1x, starting the threads costs more than they save.
 
+## Data in DuckDB and Arrow
+
+Plots of a Parquet file of 10 and 100 million rows, read three ways:
+`collect()` of the needed columns and then the ggplot2 layer,
+`collect()` and then the fast layer, and the fast layer reading
+`ggfast_source()` in batches of a million rows. Each cell ran in a fresh
+R process; the time is from opening the file to the closed PNG
+(1000 x 600), and the memory is the peak resident memory of that process
+(`/usr/bin/time -l`), which includes R, ggplot2 and the reader (DuckDB or
+arrow) themselves. ggplot2's own layers were run at 10 million rows
+only; `geom_point()` of 100 million rows needs more memory than the 16 GB
+laptop has.
+
+```{r sources}
+src_mode <- c(stock = "`collect()`, ggplot2", collect = "`collect()`, ggfast",
+              stream = "`ggfast_source()`")
+src_layer <- c(points = "points", histogram = "histogram, 100 bins",
+               bars = "bars", line = "line (`raster = FALSE`)")
+fmt_cell <- function(s, mb) ifelse(is.na(s), "",
+    paste0(fmt_s(s), ", ", ifelse(mb >= 1024, sprintf("%.1f GB", mb / 1024),
+                                  sprintf("%.0f MB", mb))))
+keys <- unique(sources[, c("rows", "engine", "layer")])
+keys <- keys[order(keys$rows, keys$engine != "duckdb",
+                   match(keys$layer, names(src_layer))), ]
+st <- do.call(rbind, lapply(seq_len(nrow(keys)), function(i) {
+    k <- keys[i, ]
+    r <- sources[sources$rows == k$rows & sources$engine == k$engine &
+                 sources$layer == k$layer, ]
+    out <- data.frame(rows = fmt_n(k$rows), engine = k$engine,
+                      layer = src_layer[[k$layer]])
+    for (m in names(src_mode)) {
+        j <- which(r$mode == m)
+        out[[src_mode[[m]]]] <- if (length(j)) fmt_cell(r$seconds[j], r$peak_mb[j]) else ""
+    }
+    out
+}))
+knitr::kable(st, align = c("l", "l", "l", "r", "r", "r"), row.names = FALSE)
+```
+
+Reading in batches keeps the memory flat as the rows grow, at the cost of
+time: the source is read two to four times per plot (ranges and groups
+first, then the counts; the scatter plot again after measuring the
+panel), where `collect()` reads it once. With the data already in
+memory, `collect()` and the fast layer is the faster choice.
+
 ## Conditions
 
 ```{r conditions}
@@ -512,11 +560,13 @@ cond <- data.frame(
                 "histograms, 2D bins, hexagons and counts",
                 "densities",
                 "100 million rows",
-                "character or factor colour"),
+                "character or factor colour",
+                "DuckDB and Arrow"),
     date = c(stamp(files$plots), stamp(files$scatter), stamp(files$family),
              stamp(files$pathd), stamp(files$lined[1]), stamp(files$binned[1]),
              stamp(files$density), "not recorded",
-             stamp(files$colmode)),
+             stamp(files$colmode),
+             sub("^date: ", "", grep("^date:", txt(files$src_cond), value = TRUE)[1])),
     `load average` = c(
         load_range(load1(grep("load averages", main, value = TRUE))),
         load_range(csv_load(scatter)),
@@ -526,7 +576,8 @@ cond <- data.frame(
         load_range(csv_load(binned)),
         load_range(csv_load(densities)),
         load_range(load1(unlist(lapply(files$big_cond, txt)))),
-        load_range(load1(txt(files$col_cond)))),
+        load_range(load1(txt(files$col_cond))),
+        load_range(load1(txt(files$src_cond)))),
     check.names = FALSE)
 ```
 
@@ -555,4 +606,6 @@ Rscript bench/line_dense.R --sizes=1e6,1e7
 Rscript bench/scatter_features.R --sizes=1e6,1e7 --stock_max=1e7
 Rscript bench/bins.R --sizes=1e6,1e7
 Rscript bench/density.R --sizes=1e6,1e7
+Rscript bench/sources.R make /tmp/ggfast-bench   # 2.6 GB of Parquet files
+Rscript bench/sources.R run /tmp/ggfast-bench
 ```

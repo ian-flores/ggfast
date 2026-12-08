@@ -352,6 +352,28 @@ q <- ggplot(pts, aes(x, colour = cluster)) + geom_density_fast()
 all.equal(layer_data(p), layer_data(q), tolerance = 1e-9)
 ```
 
+## Data in DuckDB, a database or Arrow
+
+Data too large to hold comfortably in R can stay where it is.
+`ggfast_source()` wraps a lazy table from dbplyr (DuckDB or another DBI
+backend), an Arrow Table, Dataset or query, or the path of a Parquet
+file, and the fast layers read it in batches:
+
+```{r source, eval = FALSE}
+con <- DBI::dbConnect(duckdb::duckdb())
+trips <- ggfast_source(dplyr::tbl(con, "trips"))   # or ggfast_source("trips.parquet")
+ggplot(trips, aes(distance, fare)) + geom_point_fast()
+ggplot(trips, aes(fare)) + geom_histogram_fast(binwidth = 1) + facet_wrap(~payment)
+```
+
+Only the columns the aesthetics and facets use are read. The count image
+of `geom_point_fast()`, the binned and count layers and
+`geom_line_fast(raster = FALSE)` keep only per-batch results, so their
+memory use does not depend on the number of rows; the plot is the one
+you would get from the collected data. Other layers read the columns
+they need into memory and say so. `?ggfast_source` lists which layers
+read in batches.
+
 ## Everywhere at once: `ggfast_enable()`
 
 `ggfast_enable()` switches plain `geom_line()`, `geom_step()`,

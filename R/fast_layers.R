@@ -91,6 +91,12 @@ default_px <- function() {
 # Also used by geom_step_fast() (fname): the M4 rows of a step are the rows
 # that keep every bucket's vertical extent and its entry and exit values.
 line_fast_reduce <- function(self, data, plot, fname = "geom_line_fast") {
+  if (is_ggfast_source(data)) {
+    # read in batches, or all rows (R/sources.R)
+    res <- line_source_reduce(self, data, plot, fname)
+    if (isTRUE(res$done)) return(res$data)
+    data <- res$data
+  }
   lay <- attr(data, "layout")
   if (!is.data.frame(data) || nrow(data) == 0L) return(data)
   n <- nrow(data)
@@ -391,6 +397,7 @@ line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
 geom_line_fast <- function(mapping = NULL, data = NULL, position = "identity",
                            ..., n_bins = NULL, multiplier = 4, raster = NA, na.rm = FALSE,
                            show.legend = NA, inherit.aes = TRUE) {
+  data <- source_arg(data)
   check_raster(raster)
   if (!compat_ok()) {
     compat_warn_once(paste("Falling back to geom_line(stat = \"m4\"):",
@@ -405,7 +412,7 @@ geom_line_fast <- function(mapping = NULL, data = NULL, position = "identity",
     inherit.aes = inherit.aes, params = list(na.rm = na.rm, ggfast_store = store, ...))
   compat_extend_layer(base, "LayerLineFast",
     n_bins = n_bins, multiplier = multiplier, last_reduction = NULL,
-    raster = raster, ggfast_store = store,
+    raster = raster, ggfast_store = store, ggfast_streams = TRUE,
     setup_layer = function(self, data, plot) {
       data <- compat_parent_setup_layer(base, self, data, plot)
       self$last_reduction <- NULL
@@ -634,6 +641,12 @@ measure_panels <- function(plot, tiny, show.legend, colour_mode = FALSE, self = 
   others <- list()
   for (l in plot@layers) {
     if (identical(l, self)) next
+    # a ggfast_source(): its first rows (R/sources.R)
+    if (is_ggfast_source(l$data)) {
+      l <- layer_with_data(l, source_proxy_rows(l$data))
+    } else if (inherits(l$data, "waiver") && is_ggfast_source(plot@data)) {
+      l <- layer_with_data(l, source_proxy_rows(plot@data))
+    }
     nr <- layer_nrow(l, plot)
     src <- NULL
     if (is.na(nr)) {
@@ -672,6 +685,7 @@ measure_panels <- function(plot, tiny, show.legend, colour_mode = FALSE, self = 
     check.aes = FALSE, params = list(rec = rec))
   proxy <- plot
   proxy@layers <- c(others, list(probe))
+  if (is_ggfast_source(plot@data)) proxy@data <- source_proxy_rows(plot@data)
   if (!is.null(panel_rows) && is.data.frame(plot@data) &&
       nrow(plot@data) > proxy_other_max_rows) {
     proxy@data <- plot@data[panel_rows, , drop = FALSE]
@@ -849,6 +863,14 @@ all_utf8_or_ascii <- function(x) {
 # or "stock"); "stock" returns the data unchanged for geom_point() to draw,
 # with a message unless quiet.
 point_fast_reduce <- function(self, data, plot, store, quiet = FALSE) {
+  # a ggfast_source(): the rows holding each panel's extremes, with the
+  # per-row work done batch by batch (strm), or all rows read (R/sources.R)
+  strm <- NULL
+  if (is_ggfast_source(data)) {
+    data <- point_source_prepare(self, data, plot)
+    strm <- attr(data, "ggfast_stream", exact = TRUE)
+    attr(data, "ggfast_stream") <- NULL
+  }
   lay <- attr(data, "layout")
   m <- self$computed_mapping
   n <- if (is.data.frame(data)) nrow(data) else 0L
@@ -895,7 +917,7 @@ point_fast_reduce <- function(self, data, plot, store, quiet = FALSE) {
     return(data)
   }
   if (colour_mode) {
-    lev <- colour_levels(cv, n)
+    lev <- if (is.null(strm)) colour_levels(cv, n) else strm$lev
     L <- as.integer(lev$L)
     if (L > 64L) {
       cli::cli_warn("{.fn geom_point_fast}: more than 64 colour levels; colour ignored.")
@@ -911,10 +933,10 @@ point_fast_reduce <- function(self, data, plot, store, quiet = FALSE) {
   xt <- position_values(x_raw, trx, "geom_point_fast()")
   yt <- position_values(y_raw, try_, "geom_point_fast()")
   fq <- compat_facet_quos(plot)
-  fac <- facet_columns(plot, data, fq)
-  pid <- combine_ids(fac, n)
+  fac <- if (is.null(strm)) facet_columns(plot, data, fq) else strm$fac
+  pid <- if (is.null(strm)) combine_ids(fac, n) else list(id = NULL, n = strm$G)
   G <- as.integer(pid$n)
-  r <- matrix(range2d_grouped_raw(xt, yt, pid$id, G), nrow = 8L)
+  r <- if (is.null(strm)) matrix(range2d_grouped_raw(xt, yt, pid$id, G), nrow = 8L) else strm$r
   wx <- position_window(plot, "x", trx)
   wy <- position_window(plot, "y", try_)
   win <- r[1:4, , drop = FALSE]
@@ -928,7 +950,9 @@ point_fast_reduce <- function(self, data, plot, store, quiet = FALSE) {
   # returns list(per panel count vector [totals], per panel list of level vectors)
   bin <- function(win, ws, hs) {
     wsb <- rep(as.integer(ws), nrep); hsb <- rep(as.integer(hs), nrep)
-    flat <- if (colour_mode) {
+    flat <- if (!is.null(strm)) {
+      strm$flat(as.double(win), as.integer(ws), as.integer(hs), colour_mode)
+    } else if (colour_mode) {
       # (panel, level) block ids computed per row in Rust from the raw codes
       bin2d_levels_var_raw(xt, yt, pid$id, G, lev$code, lev$cmin, lev$lut,
                            lev$na_level, L, as.double(win), as.integer(ws),
@@ -961,7 +985,8 @@ point_fast_reduce <- function(self, data, plot, store, quiet = FALSE) {
   if (panel_mode || identical(bins, "estimate")) {
     # data span is ~90% of the device in each direction with default
     # theme and expansion; divide by the facet layout
-    bins <- pmax(1L, as.integer(round(default_px() * 0.9 / rev(facet_dims(fq, fac, n)))))
+    nf <- if (is.null(strm)) n else strm$n_fac
+    bins <- pmax(1L, as.integer(round(default_px() * 0.9 / rev(facet_dims(fq, fac, nf)))))
   }
   ws <- rep(as.integer(bins[1]), G); hs <- rep(as.integer(bins[2]), G)
   # panel mode on a linear, unflipped coord: the grid is the device pixels
@@ -1090,7 +1115,7 @@ point_fast_reduce <- function(self, data, plot, store, quiet = FALSE) {
     # colour codes of the rows, the counts the legend was trained on and
     # the build's scale list (C12)
     tots <- c(unlist(lapply(cnt$pc, range2d_positive)), extra)
-    rec$rebin <- list(x = xt, y = yt, pid = pid$id, G = G,
+    rec$rebin <- list(x = xt, y = yt, pid = pid$id, G = G, stream = strm$flat,
                       lev = if (colour_mode) lev[c("code", "cmin", "lut", "na_level", "L")],
                       count_range = if (length(tots)) range(tots) else c(1, 1),
                       scales = compat_scales_list(plot), parallel = isTRUE(self$parallel))
@@ -1527,6 +1552,7 @@ geom_point_fast <- function(mapping = NULL, data = NULL, ..., bins = "panel",
                             colour_fun = c("mean", "min", "max", "last"),
                             parallel = TRUE, show.legend = NA,
                             inherit.aes = TRUE) {
+  data <- source_arg(data)
   if (!compat_ok()) {
     compat_warn_once(paste("Falling back to geom_point_raster():",
                            .ggfast_state$why %||% "contract check failed"))
@@ -1544,6 +1570,7 @@ geom_point_fast <- function(mapping = NULL, data = NULL, ..., bins = "panel",
   compat_extend_layer(base, "LayerPointFast",
     bins = bins, parallel = parallel, blend = blend, colour_fun = colour_fun,
     colour_fun_set = colour_fun_set, ggfast_mode = NULL,
+    ggfast_streams = TRUE,
     setup_layer = function(self, data, plot) {
       data <- compat_parent_setup_layer(base, self, data, plot)
       # the geom follows the mode of each build (GeomPointRaster after a
@@ -1634,14 +1661,20 @@ rebin_panel <- function(rb, g, gr) {
   win <- matrix(NaN, 4L, G); win[, g] <- gr$window
   ws <- rep(1L, G); hs <- rep(1L, G); ws[g] <- gr$w; hs[g] <- gr$h
   cells <- gr$w * gr$h
-  if (is.null(rb$lev)) {
+  if (!is.null(rb$stream)) {
+    # a ggfast_source(): binned batch by batch (R/sources.R)
+    flat <- rb$stream(as.double(win), ws, hs, !is.null(rb$lev))
+    if (is.null(rb$lev)) return(flat[(g - 1L) + seq_len(cells)])
+  } else if (is.null(rb$lev)) {
     flat <- bin2d_grouped_var_raw(rb$x, rb$y, rb$pid, G, as.double(win), ws, hs, rb$parallel)
     return(flat[(g - 1L) + seq_len(cells)])
   }
   lev <- rb$lev
   L <- as.integer(lev$L)
-  flat <- bin2d_levels_var_raw(rb$x, rb$y, rb$pid, G, lev$code, lev$cmin, lev$lut,
-                               lev$na_level, L, as.double(win), ws, hs, rb$parallel)
+  if (is.null(rb$stream)) {
+    flat <- bin2d_levels_var_raw(rb$x, rb$y, rb$pid, G, lev$code, lev$cmin, lev$lut,
+                                 lev$na_level, L, as.double(win), ws, hs, rb$parallel)
+  }
   # blocks are level-major: (panel 1..G) for level 1, then level 2, ...
   unlist(lapply(seq_len(L), function(l) {
     off <- (l - 1L) * (G - 1L + cells) + (g - 1L)

@@ -145,6 +145,7 @@ geom_histogram_fast <- function(mapping = NULL, data = NULL, position = "stack",
                                 binwidth = NULL, bins = NULL, orientation = NA,
                                 lineend = "butt", linejoin = "mitre", na.rm = FALSE,
                                 show.legend = NA, inherit.aes = TRUE) {
+  data <- source_arg(data)
   base <- ggplot2::geom_histogram(
     mapping = mapping, data = data, position = position, ..., binwidth = binwidth,
     bins = bins, orientation = orientation, lineend = lineend, linejoin = linejoin,
@@ -210,6 +211,7 @@ geom_histogram_fast <- function(mapping = NULL, data = NULL, position = "stack",
 geom_freqpoly_fast <- function(mapping = NULL, data = NULL, stat = "bin",
                                position = "identity", ..., na.rm = FALSE,
                                show.legend = NA, inherit.aes = TRUE) {
+  data <- source_arg(data)
   base <- ggplot2::geom_freqpoly(
     mapping = mapping, data = data, stat = stat, position = position, ...,
     na.rm = na.rm, show.legend = show.legend, inherit.aes = inherit.aes)
@@ -280,6 +282,7 @@ geom_freqpoly_fast <- function(mapping = NULL, data = NULL, stat = "bin",
 geom_bin_2d_fast <- function(mapping = NULL, data = NULL, position = "identity", ...,
                              lineend = "butt", linejoin = "mitre", na.rm = FALSE,
                              show.legend = NA, inherit.aes = TRUE) {
+  data <- source_arg(data)
   base <- ggplot2::geom_bin_2d(
     mapping = mapping, data = data, position = position, ..., lineend = lineend,
     linejoin = linejoin, na.rm = na.rm, show.legend = show.legend,
@@ -351,6 +354,7 @@ geom_bin_2d_fast <- function(mapping = NULL, data = NULL, position = "identity",
 geom_hex_fast <- function(mapping = NULL, data = NULL, position = "identity", ...,
                           lineend = "butt", linejoin = "mitre", linemitre = 10,
                           na.rm = FALSE, show.legend = NA, inherit.aes = TRUE) {
+  data <- source_arg(data)
   base <- ggplot2::geom_hex(
     mapping = mapping, data = data, position = position, ..., lineend = lineend,
     linejoin = linejoin, linemitre = linemitre, na.rm = na.rm,

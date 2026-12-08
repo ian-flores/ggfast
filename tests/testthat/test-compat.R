@@ -353,3 +353,22 @@ test_that("density layers: stock layers when the probe fails", {
   })
   ggfast:::compat_reset()
 })
+
+test_that("canary C19: a ggfast_source() reaches setup_layer() as plot data", {
+  ggfast:::compat_reset()
+  canary(ggfast:::compat_source_ok(), paste("C19:", ggfast:::.ggfast_state$source_why %||% ""))
+})
+
+test_that("C19 failing: ggfast_source() data is read whole, with a message", {
+  for (p in c("duckdb", "DBI", "dplyr", "dbplyr")) skip_if_not_installed(p)
+  con <- DBI::dbConnect(duckdb::duckdb())
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  DBI::dbWriteTable(con, "t", data.frame(x = c(1, 2, 2), y = 1:3))
+  src <- ggfast_source(dplyr::tbl(con, "t"))
+  ggfast:::compat_reset()
+  on.exit(ggfast:::compat_reset(), add = TRUE)
+  assign("source_ok", FALSE, envir = ggfast:::.ggfast_state)
+  expect_message(p <- ggplot(src, aes(x)) + geom_bar_fast(), "reads every row")
+  expect_s3_class(p@data, "data.frame")
+  expect_equal(layer_data(p)$count, c(1, 2))
+})

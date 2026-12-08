@@ -40,6 +40,12 @@ reference:
     session, without editing code.
   contents:
   - ggfast_enable
+- title: Data sources
+  desc: >
+    Read DuckDB, database and Arrow data in batches instead of as a data
+    frame.
+  contents:
+  - ggfast_source
 - title: Lines, areas and paths
   desc: >
     Drop-ins for the ggplot2 layer of the same name without `_fast`. They

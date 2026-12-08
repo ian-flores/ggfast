@@ -34,17 +34,17 @@ count_codes <- function(v) {
 
 # A position as the stat will see it, or NULL when the reduction cannot model
 # it exactly: continuous values as bins_position() gives them (transformed);
-# discrete values as codes, unless the scale has limits (values outside them
-# become NA and every such row is reported) or drops NA (na.translate =
-# FALSE) while there are NA values.
-count_position <- function(plot, aes, v) {
+# discrete values as codes (`codes`), unless the scale has limits (values
+# outside them become NA and every such row is reported) or drops NA
+# (na.translate = FALSE) while there are NA values.
+count_position <- function(plot, aes, v, codes = count_codes) {
   sc <- compat_get_scale(plot, aes)
   if (is_discrete_vec(v)) {
     if (!is.null(sc)) {
       if (!inherits(sc, "ScaleDiscrete") || !compat_scale_limits_unset(sc)) return(NULL)
       if (!compat_scale_na_translate(sc) && anyNA(v)) return(NULL)
     }
-    return(list(vals = count_codes(v), continuous = FALSE))
+    return(list(vals = codes(v, aes), continuous = FALSE))
   }
   if (!is.null(sc) && inherits(sc, "ScaleDiscrete")) return(NULL)
   vals <- bins_position(plot, aes, v)
@@ -52,29 +52,27 @@ count_position <- function(plot, aes, v) {
   list(vals = vals, continuous = TRUE)
 }
 
-# The reduction for kind "count" (stat_count()) or "sum" (stat_sum()),
-# called by bins_reduce() with the names of the mapped aesthetics that are
-# evaluated before the stat (`nm`). Returns the data unchanged when it
-# cannot be modelled exactly; the stat then counts the full data.
-count_reduce <- function(self, data, plot, kind, nm) {
-  stash <- self$ggfast_bins
+# The counted positions, weights and cell keys of `data` for kind "count"
+# (stat_count()) or "sum" (stat_sum()), or NULL when the reduction cannot
+# model the layer exactly. `codes(v, aes)` codes a discrete position.
+count_eval <- function(self, data, plot, kind, nm, codes = function(v, aes) count_codes(v)) {
   n <- nrow(data)
   m <- self$computed_mapping
   if (kind == "count") {
     axes <- intersect(c("x", "y"), nm)
     # both or neither: ggplot2's own error
-    if (length(axes) != 1L) return(data)
+    if (length(axes) != 1L) return(NULL)
   } else {
     axes <- c("x", "y")
-    if (!all(axes %in% nm)) return(data)
+    if (!all(axes %in% nm)) return(NULL)
   }
   vals <- list()
   continuous <- character()
   for (a in axes) {
     v <- eval_mapped(m[[a]], data)
-    if (length(v) != n) return(data)
-    pos <- count_position(plot, a, v)
-    if (is.null(pos)) return(data)
+    if (length(v) != n) return(NULL)
+    pos <- count_position(plot, a, v, codes)
+    if (is.null(pos)) return(NULL)
     vals[[a]] <- pos$vals
     if (pos$continuous) continuous <- c(continuous, a)
   }
@@ -82,12 +80,9 @@ count_reduce <- function(self, data, plot, kind, nm) {
   if ("weight" %in% nm) {
     w <- eval_mapped(m$weight, data)
     if (is_discrete_vec(w) || !is.numeric(w) || is.object(w) || !length(w) %in% c(1L, n)) {
-      return(data)
+      return(NULL)
     }
-    if (!all(is.finite(w))) return(data)
-    # an integer sum ggplot2 would overflow: let ggplot2 count
-    if (is.integer(w) && sum(abs(as.double(w))) * (if (length(w) == 1L) n else 1) >
-        .Machine$integer.max) return(data)
+    if (!all(is.finite(w))) return(NULL)
     if (length(w) == 1L) w <- rep_len(w, n)
   }
   # every other aesthetic must be constant or discrete (it then splits cells)
@@ -95,34 +90,62 @@ count_reduce <- function(self, data, plot, kind, nm) {
   for (a in setdiff(nm, c(axes, "weight"))) {
     v <- eval_mapped(m[[a]], data)
     if (length(v) == 1L) next
-    if (length(v) != n) return(data)
-    if (a != "group" && !is_discrete_vec(v)) return(data)
+    if (length(v) != n) return(NULL)
+    if (a != "group" && !is_discrete_vec(v)) return(NULL)
     keys[[a]] <- v
   }
-  keys <- c(keys, facet_columns(plot, data))
-  cid <- combine_ids(keys, n)
-  prep <- count_prep_raw(vals[[axes[1]]], if (kind == "sum") vals[[axes[2]]] else double(),
+  list(axes = axes, vals = vals, continuous = continuous, w = w,
+       keys = c(keys, facet_columns(plot, data)))
+}
+
+# TRUE when integer weights would make ggplot2's integer sum overflow.
+count_overflow <- function(w) {
+  is.integer(w) && sum(abs(as.double(w))) > .Machine$integer.max
+}
+
+# The reduction for kind "count" (stat_count()) or "sum" (stat_sum()),
+# called by bins_reduce() with the names of the mapped aesthetics that are
+# evaluated before the stat (`nm`). Returns the data unchanged when it
+# cannot be modelled exactly; the stat then counts the full data.
+count_reduce <- function(self, data, plot, kind, nm) {
+  n <- nrow(data)
+  ev <- count_eval(self, data, plot, kind, nm)
+  if (is.null(ev)) return(data)
+  vals <- ev$vals
+  w <- ev$w
+  # an integer sum ggplot2 would overflow: let ggplot2 count
+  if (count_overflow(w)) return(data)
+  cid <- combine_ids(ev$keys, n)
+  prep <- count_prep_raw(vals[[ev$axes[1]]], if (kind == "sum") vals[[ev$axes[2]]] else double(),
                          cid$id, as.integer(cid$n),
                          if (is.null(w)) double() else as.double(w), TRUE)
+  count_standins(self, data, prep$standin, prep$sum, vals, ev$continuous, is.integer(w),
+                 as.integer(cid$n))
+}
+
+# The stand-in rows `standin` of `data` with the sums they carry; records
+# what the stat needs.
+count_standins <- function(self, data, standin, sums, vals, continuous, w_int, n_cells) {
+  stash <- self$ggfast_bins
   lay <- attr(data, "layout")
-  out <- vctrs::vec_slice(data, prep$standin)
-  out$.ggfast_cell <- seq_along(prep$standin)
+  out <- vctrs::vec_slice(data, standin)
+  out$.ggfast_cell <- seq_along(standin)
   attr(out, "layout") <- lay
   key <- as.character(out$.ggfast_cell)
   for (a in continuous) {
-    v <- vals[[a]][prep$standin]
+    v <- vals[[a]][standin]
     key <- paste(key, ifelse(is.finite(v), sprintf("%a", v),
                              ifelse(is.na(v), "NA", ifelse(v > 0, "Inf", "-Inf"))))
   }
   stash$axes <- continuous
-  stash$sums <- prep$sum
+  stash$sums <- sums
   # ggplot2 keeps integer weights integer (stat_count() then gives integer
   # counts)
-  stash$w_int <- is.integer(w)
+  stash$w_int <- w_int
   stash$standin_key <- key
   stash$mode <- "reduced"
   stash$n_out <- nrow(out)
-  stash$n_cells <- as.integer(cid$n)
+  stash$n_cells <- n_cells
   mapping <- self$computed_mapping
   self$ggfast_mapping <- mapping
   mapping$ggfast_cell <- rlang::new_quosure(quote(.ggfast_cell), emptyenv())
@@ -249,6 +272,7 @@ bins_stats <- c(bins_stats, list(count = StatCountFast, sum = StatSumFast))
 geom_bar_fast <- function(mapping = NULL, data = NULL, stat = "count", position = "stack",
                           ..., just = 0.5, lineend = "butt", linejoin = "mitre",
                           na.rm = FALSE, show.legend = NA, inherit.aes = TRUE) {
+  data <- source_arg(data)
   base <- ggplot2::geom_bar(
     mapping = mapping, data = data, stat = stat, position = position, ..., just = just,
     lineend = lineend, linejoin = linejoin, na.rm = na.rm, show.legend = show.legend,
@@ -323,6 +347,7 @@ geom_bar_fast <- function(mapping = NULL, data = NULL, stat = "count", position 
 #' @export
 geom_count_fast <- function(mapping = NULL, data = NULL, stat = "sum", position = "identity",
                             ..., na.rm = FALSE, show.legend = NA, inherit.aes = TRUE) {
+  data <- source_arg(data)
   base <- ggplot2::geom_count(
     mapping = mapping, data = data, stat = stat, position = position, ..., na.rm = na.rm,
     show.legend = show.legend, inherit.aes = inherit.aes)

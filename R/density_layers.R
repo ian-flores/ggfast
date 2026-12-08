@@ -85,6 +85,7 @@ geom_density_fast <- function(mapping = NULL, data = NULL, stat = "density",
                               position = "identity", ..., outline.type = "upper",
                               lineend = "butt", linejoin = "round", linemitre = 10,
                               na.rm = FALSE, show.legend = NA, inherit.aes = TRUE) {
+  data <- source_arg(data)
   base <- ggplot2::geom_density(
     mapping = mapping, data = data, stat = stat, position = position, ...,
     outline.type = outline.type, lineend = lineend, linejoin = linejoin,
@@ -170,6 +171,7 @@ geom_density_2d_fast <- function(mapping = NULL, data = NULL, stat = "density_2d
                                  position = "identity", ..., contour_var = "density",
                                  lineend = "butt", linejoin = "round", linemitre = 10,
                                  na.rm = FALSE, show.legend = NA, inherit.aes = TRUE) {
+  data <- source_arg(data)
   base <- ggplot2::geom_density_2d(
     mapping = mapping, data = data, stat = stat, position = position, ...,
     contour_var = contour_var, lineend = lineend, linejoin = linejoin,
@@ -185,6 +187,7 @@ geom_density_2d_filled_fast <- function(mapping = NULL, data = NULL,
                                         stat = "density_2d_filled", position = "identity",
                                         ..., contour_var = "density", na.rm = FALSE,
                                         show.legend = NA, inherit.aes = TRUE) {
+  data <- source_arg(data)
   base <- ggplot2::geom_density_2d_filled(
     mapping = mapping, data = data, stat = stat, position = position, ...,
     contour_var = contour_var, na.rm = na.rm, show.legend = show.legend,

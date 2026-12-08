@@ -124,6 +124,18 @@
 #     orientations) with line_ink_vertices(), the R statement of the rules
 #     the kernel follows; if it fails, lines and steps draw their M4 rows
 #     (one message).
+#  C19 (ggfast_source() only) Plot or layer data that is not a data frame
+#     reaches Layer$setup_layer() unchanged: ggplot() and layer() call the
+#     fortify() generic (ggfast's method for class "ggfast_source" returns
+#     the object), Layer$layer_data() returns it as unrowname() leaves an
+#     object without dimnames alone, and Layer$setup_layer() only adds the
+#     "layout" attribute. The build then works with such plot data, facets
+#     included, when every layer's setup_layer() returns a data frame: the
+#     layout uses only the names() of the plot data, which are NULL here
+#     (unrowname() and the facet code are internal). Checked once per
+#     session by compat_source_ok(); if it fails, fortify() reads the whole
+#     source into a data frame, with a message, as ggplot2 does for a lazy
+#     table.
 #  geom_area_fast() also relies on stat_align() leaving a panel with one
 #  group unchanged and aligning several groups at the union of their x
 #  values (documented behaviour); the band-boundary tests in
@@ -177,8 +189,11 @@ compat_extend_layer <- function(base, class, ...) {
 }
 
 compat_parent_setup_layer <- function(base, self, data, plot) {
-  compat_guard("Layer$setup_layer(data, plot)",
-               ggplot2::ggproto_parent(base, self)$setup_layer(data, plot))
+  out <- compat_guard("Layer$setup_layer(data, plot)",
+                      ggplot2::ggproto_parent(base, self)$setup_layer(data, plot))
+  # a ggfast_source() (R/sources.R): collected unless the layer reads it in
+  # batches
+  source_setup_layer(self, out, plot)
 }
 
 compat_get_scale <- function(plot, aes) {
@@ -643,5 +658,44 @@ compat_line_ink_probe <- function() {
       }
     }
   }
+  TRUE
+}
+
+# C19: an object of class "ggfast_source" given as plot data reaches a
+# layer's setup_layer() unchanged, and the plot builds (with facets) once
+# setup_layer() returns a data frame.
+compat_source_ok <- function() {
+  if (!is.null(.ggfast_state$source_ok)) return(.ggfast_state$source_ok)
+  if (isTRUE(.ggfast_state$source_probing)) return(TRUE)
+  .ggfast_state$source_probing <- TRUE
+  on.exit(.ggfast_state$source_probing <- FALSE, add = TRUE)
+  ok <- tryCatch(compat_source_probe(), error = function(e) {
+    .ggfast_state$source_why <- conditionMessage(e)
+    FALSE
+  })
+  .ggfast_state$source_ok <- isTRUE(ok)
+  .ggfast_state$source_ok
+}
+
+compat_source_probe <- function() {
+  rec <- new.env()
+  obj <- structure(list(), class = "ggfast_source")
+  base <- ggplot2::layer(geom = ggplot2::GeomPoint, stat = ggplot2::StatIdentity,
+                         position = "identity", params = list(na.rm = FALSE))
+  probe <- compat_extend_layer(base, "GgfastSourceProbe",
+    setup_layer = function(self, data, plot) {
+      out <- ggplot2::ggproto_parent(base, self)$setup_layer(data, plot)
+      rec$class <- class(out)
+      rec$layout <- attr(out, "layout", exact = TRUE)
+      out <- data.frame(x = 1:2, y = 3:4, g = c("a", "b"))
+      attr(out, "layout") <- rec$layout
+      out
+    })
+  p <- ggplot2::ggplot(obj, ggplot2::aes(x, y)) + probe + ggplot2::facet_wrap(~g)
+  ld <- ggplot2::layer_data(p)
+  stopifnot(
+    identical(rec$class, "ggfast_source"),
+    identical(as.double(ld$x), c(1, 2)), identical(as.double(ld$y), c(3, 4)),
+    identical(as.integer(ld$PANEL), 1:2))
   TRUE
 }
