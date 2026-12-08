@@ -2,7 +2,7 @@
 % Please edit documentation in R/line_family.R
 \name{geom_ribbon_fast}
 \alias{geom_ribbon_fast}
-\title{Ribbon layer that reduces the data before ggplot2 sees it}
+\title{Ribbon layer that keeps each pixel column's extremes}
 \usage{
 geom_ribbon_fast(
   mapping = NULL,
@@ -120,10 +120,13 @@ that define both data and aesthetics and shouldn't inherit behaviour from
 the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{annotation_borders()}}.}
 }
 \description{
-A drop-in for \code{geom_ribbon()}. Per group and x bucket it keeps the first
-and last row and the rows holding the lowest and highest \code{ymin} and the
-lowest and highest \code{ymax} (up to six rows per bucket), and draws them with
-\code{geom_ribbon()}.
+A drop-in for \code{geom_ribbon()} that draws a band from a few rows per
+pixel: per group and x bucket it keeps the first and last row and the
+rows holding the lowest and highest \code{ymin} and the lowest and highest
+\code{ymax} (up to six rows per bucket), and draws them with \code{geom_ribbon()}.
+Every bucket has the same fill span as the full data; the picture
+differs only in anti-aliased edge pixels (see "Not pixel-identical to
+geom_ribbon()").
 }
 \details{
 Why these rows: the filled region of a ribbon in a pixel column is one
@@ -141,9 +144,9 @@ keeps its first and last row, so ggplot2's "Removed n rows" warning counts
 only those. Infinite bounds are kept like any other value (drawn at the
 panel edge). \code{orientation = "y"} (or mapping \code{xmin} / \code{xmax} instead of
 \code{ymin} / \code{ymax}) buckets along y. Facets with free scales, transformed
-scales, coord and scale limits, \code{coord_flip()}, non-linear coords (drawn
-unreduced with a message), \code{n_bins}, \code{multiplier} and small data work as in
-\code{\link[=geom_line_fast]{geom_line_fast()}}.
+scales, coord and scale limits, \code{coord_flip()}, non-linear coords (the
+full data is drawn, with a message), \code{n_bins}, \code{multiplier} and small data
+(at most \code{4 * n_bins} rows, drawn as it is) work as in \code{\link[=geom_line_fast]{geom_line_fast()}}.
 }
 \section{Not pixel-identical to geom_ribbon()}{
 
@@ -172,7 +175,8 @@ columns within 1 px).
     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+    palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 library(ggplot2)
 set.seed(1)
 n <- 1e5

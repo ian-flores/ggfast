@@ -4,7 +4,7 @@
 \name{StatM4}
 \alias{StatM4}
 \alias{stat_m4}
-\title{M4 decimation stat for lines}
+\title{M4 reduction as a stat, after ggplot2 has trained its scales}
 \usage{
 stat_m4(
   mapping = NULL,
@@ -110,9 +110,12 @@ but unobserved levels are omitted.}
 with the plot's default aesthetics (as in ggplot2 layers).}
 }
 \description{
-Reduces each group to at most \code{4 * n_bins} rows that preserve the
-first/last/min/max of every x bucket. Use as \code{stat_m4()} or
-\code{geom_line(stat = "m4")}.
+Reduces each group of a line to the first, last, lowest and highest row
+of every x bucket (at most \code{4 * n_bins} rows), as \code{\link[=geom_line_fast]{geom_line_fast()}} does,
+but inside ggplot2's stat step, after the scales have been trained on
+every row; it is therefore slower. Use as \code{stat_m4()} or
+\code{geom_line(stat = "m4")}. It is also the fallback of \code{\link[=geom_line_fast]{geom_line_fast()}}
+when ggplot2's internals change.
 }
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
@@ -126,7 +129,8 @@ first/last/min/max of every x bucket. Use as \code{stat_m4()} or
     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+    palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 library(ggplot2)
 set.seed(1)
 n <- 1e5

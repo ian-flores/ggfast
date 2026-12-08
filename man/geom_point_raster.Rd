@@ -4,7 +4,7 @@
 \name{GeomPointRaster}
 \alias{GeomPointRaster}
 \alias{geom_point_raster}
-\title{Scatter drawn as one pixel-resolution density raster}
+\title{Scatter binned at draw time into one count image}
 \usage{
 geom_point_raster(
   mapping = NULL,
@@ -113,9 +113,12 @@ but unobserved levels are omitted.}
 with the plot's default aesthetics (as in ggplot2 layers).}
 }
 \description{
-Points are passed through ggplot2 as usual (so scales train on them), then
-at draw time they are binned (Rust) into a grid matching the panel size in
-device pixels and drawn as a single raster.
+Draws each panel as one image of point counts per device pixel, like
+\code{\link[=geom_point_fast]{geom_point_fast()}} with x and y only, but without a count legend. The
+points pass through ggplot2 as usual, so the scales train on every row;
+they are binned in Rust only when the panel is drawn, which is slower.
+It is also the fallback of \code{\link[=geom_point_fast]{geom_point_fast()}} when ggplot2's internals
+change.
 }
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
@@ -129,7 +132,8 @@ device pixels and drawn as a single raster.
     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+    palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 library(ggplot2)
 set.seed(1)
 n <- 1e5

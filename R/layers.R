@@ -46,11 +46,14 @@ StatM4 <- ggplot2::ggproto("StatM4", ggplot2::Stat,
   }
 )
 
-#' M4 decimation stat for lines
+#' M4 reduction as a stat, after ggplot2 has trained its scales
 #'
-#' Reduces each group to at most `4 * n_bins` rows that preserve the
-#' first/last/min/max of every x bucket. Use as `stat_m4()` or
-#' `geom_line(stat = "m4")`.
+#' Reduces each group of a line to the first, last, lowest and highest row
+#' of every x bucket (at most `4 * n_bins` rows), as [geom_line_fast()] does,
+#' but inside ggplot2's stat step, after the scales have been trained on
+#' every row; it is therefore slower. Use as `stat_m4()` or
+#' `geom_line(stat = "m4")`. It is also the fallback of [geom_line_fast()]
+#' when ggplot2's internals change.
 #'
 #' @inheritParams ggplot2::stat_identity
 #' @param inherit.aes If `FALSE`, the layer does not combine its mapping
@@ -68,7 +71,8 @@ StatM4 <- ggplot2::ggproto("StatM4", ggplot2::Stat,
 #'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
 #'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
 #'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+#'     palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 #' library(ggplot2)
 #' set.seed(1)
 #' n <- 1e5
@@ -159,11 +163,14 @@ makeContent.ggfast_density_raster <- function(x) {
   ))
 }
 
-#' Scatter drawn as one pixel-resolution density raster
+#' Scatter binned at draw time into one count image
 #'
-#' Points are passed through ggplot2 as usual (so scales train on them), then
-#' at draw time they are binned (Rust) into a grid matching the panel size in
-#' device pixels and drawn as a single raster.
+#' Draws each panel as one image of point counts per device pixel, like
+#' [geom_point_fast()] with x and y only, but without a count legend. The
+#' points pass through ggplot2 as usual, so the scales train on every row;
+#' they are binned in Rust only when the panel is drawn, which is slower.
+#' It is also the fallback of [geom_point_fast()] when ggplot2's internals
+#' change.
 #'
 #' @inheritParams ggplot2::geom_point
 #' @param inherit.aes If `FALSE`, the layer does not combine its mapping
@@ -182,7 +189,8 @@ makeContent.ggfast_density_raster <- function(x) {
 #'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
 #'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
 #'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+#'     palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 #' library(ggplot2)
 #' set.seed(1)
 #' n <- 1e5
@@ -215,6 +223,9 @@ geom_point_raster <- function(mapping = NULL, data = NULL, stat = "identity",
 
 #' Reduce a line to its M4 rows before plotting
 #'
+#' Returns the rows of `data` that M4 keeps for `n_bins` buckets along `x`:
+#' per bucket the first, last, lowest and highest row (see [m4_indices()]).
+#'
 #' @param data Data frame.
 #' @param x,y Column names.
 #' @param n_bins Number of buckets (pixel width).
@@ -231,7 +242,8 @@ geom_point_raster <- function(mapping = NULL, data = NULL, stat = "identity",
 #'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
 #'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
 #'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+#'     palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 #' library(ggplot2)
 #' set.seed(1)
 #' n <- 1e5

@@ -571,11 +571,14 @@ fallback_stock <- function(fname, stock) {
                           .ggfast_state$why %||% "contract check failed"))
 }
 
-#' Step layer that reduces the data before ggplot2 sees it
+#' Step layer that keeps each pixel column's extremes
 #'
-#' A drop-in for `geom_step()`. The layer keeps the same rows as
-#' [geom_line_fast()] (per group and x bucket: the first and last row and the
-#' rows with the lowest and highest y) and draws them with `geom_step()`.
+#' A drop-in for `geom_step()` that draws a step function from a few rows
+#' per pixel: it keeps the same rows as [geom_line_fast()] (per group and x
+#' bucket, the first and last row and the rows with the lowest and highest
+#' y) and draws them with `geom_step()`. Every bucket spans exactly the same
+#' values as the full step; the picture differs only in anti-aliased pixels
+#' (see "Not pixel-identical to geom_step()").
 #'
 #' Why the M4 rows are the right rows for a step: in a pixel column, a step
 #' covers one unbroken vertical span, from the lowest to the highest of the
@@ -593,8 +596,8 @@ fallback_stock <- function(fname, stock) {
 #'
 #' Groups, facets (including free scales), NA breaks, transformed scales,
 #' coord and scale limits, `coord_flip()`, `orientation = "y"`, non-linear
-#' coords (drawn unreduced with a message), `n_bins`, `multiplier` and small
-#' data (drawn as it is, at most `4 * n_bins` rows) work as in
+#' coords (the full data is drawn, with a message), `n_bins`, `multiplier`
+#' and small data (at most `4 * n_bins` rows, drawn as it is) work as in
 #' [geom_line_fast()].
 #'
 #' @section Not pixel-identical to geom_step():
@@ -625,7 +628,8 @@ fallback_stock <- function(fname, stock) {
 #'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
 #'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
 #'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+#'     palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 #' library(ggplot2)
 #' set.seed(1)
 #' n <- 1e5
@@ -659,12 +663,15 @@ geom_step_fast <- function(mapping = NULL, data = NULL, position = "identity", .
     "geom_step_fast", n_bins, multiplier)
 }
 
-#' Ribbon layer that reduces the data before ggplot2 sees it
+#' Ribbon layer that keeps each pixel column's extremes
 #'
-#' A drop-in for `geom_ribbon()`. Per group and x bucket it keeps the first
-#' and last row and the rows holding the lowest and highest `ymin` and the
-#' lowest and highest `ymax` (up to six rows per bucket), and draws them with
-#' `geom_ribbon()`.
+#' A drop-in for `geom_ribbon()` that draws a band from a few rows per
+#' pixel: per group and x bucket it keeps the first and last row and the
+#' rows holding the lowest and highest `ymin` and the lowest and highest
+#' `ymax` (up to six rows per bucket), and draws them with `geom_ribbon()`.
+#' Every bucket has the same fill span as the full data; the picture
+#' differs only in anti-aliased edge pixels (see "Not pixel-identical to
+#' geom_ribbon()").
 #'
 #' Why these rows: the filled region of a ribbon in a pixel column is one
 #' unbroken span, from the lowest `ymin` to the highest `ymax` it reaches in
@@ -681,9 +688,9 @@ geom_step_fast <- function(mapping = NULL, data = NULL, position = "identity", .
 #' only those. Infinite bounds are kept like any other value (drawn at the
 #' panel edge). `orientation = "y"` (or mapping `xmin` / `xmax` instead of
 #' `ymin` / `ymax`) buckets along y. Facets with free scales, transformed
-#' scales, coord and scale limits, `coord_flip()`, non-linear coords (drawn
-#' unreduced with a message), `n_bins`, `multiplier` and small data work as in
-#' [geom_line_fast()].
+#' scales, coord and scale limits, `coord_flip()`, non-linear coords (the
+#' full data is drawn, with a message), `n_bins`, `multiplier` and small data
+#' (at most `4 * n_bins` rows, drawn as it is) work as in [geom_line_fast()].
 #'
 #' @section Not pixel-identical to geom_ribbon():
 #' Measured on a 1e6-row band around a random walk drawn to a 1600 x 1000
@@ -714,7 +721,8 @@ geom_step_fast <- function(mapping = NULL, data = NULL, position = "identity", .
 #'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
 #'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
 #'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+#'     palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 #' library(ggplot2)
 #' set.seed(1)
 #' n <- 1e5
@@ -744,10 +752,14 @@ geom_ribbon_fast <- function(mapping = NULL, data = NULL, position = "identity",
                     n_bins, multiplier)
 }
 
-#' Area layer that reduces the data before ggplot2 sees it
+#' Area layer that keeps each pixel column's extremes
 #'
-#' A drop-in for `geom_area()`, with its defaults: `stat_align()` and
-#' `position_stack()`.
+#' A drop-in for `geom_area()`, with its defaults `stat_align()` and
+#' `position_stack()`, that draws areas and stacks from a few rows per
+#' pixel. A stack is reduced only when that gives the same stack: when its
+#' groups share their x values. Other stacks are drawn in full, with a
+#' message. The picture differs from `geom_area()` only in anti-aliased
+#' edge pixels (see "Not pixel-identical to geom_area()").
 #'
 #' A single area per panel (one group) is reduced like [geom_ribbon_fast()]
 #' with `ymin = 0`: per x bucket the first, last, lowest and highest row, which
@@ -778,8 +790,9 @@ geom_ribbon_fast <- function(mapping = NULL, data = NULL, position = "identity",
 #' `position = "identity"` reduces every group on its own (no stacking).
 #' Groups, facets (including free scales), NA breaks (single areas),
 #' transformed scales, coord and scale limits, `coord_flip()`,
-#' `orientation = "y"`, non-linear coords (unreduced, with a message),
-#' `n_bins`, `multiplier` and small data work as in [geom_line_fast()].
+#' `orientation = "y"`, non-linear coords (the full data is drawn, with a
+#' message), `n_bins`, `multiplier` and small data (at most `4 * n_bins`
+#' rows, drawn as it is) work as in [geom_line_fast()].
 #'
 #' @section Not pixel-identical to geom_area():
 #' Measured on 1600 x 1000 ragg PNGs with the default `multiplier = 4`. One
@@ -810,7 +823,8 @@ geom_ribbon_fast <- function(mapping = NULL, data = NULL, position = "identity",
 #'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
 #'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
 #'     palette.fill.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+#'     palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 #' library(ggplot2)
 #' set.seed(1)
 #' n <- 5e4
@@ -848,10 +862,14 @@ geom_area_fast <- function(mapping = NULL, data = NULL, position = "stack", ...,
                     n_bins, multiplier)
 }
 
-#' Path layer that reduces the data before ggplot2 sees it
+#' Path layer reduced to a quarter pixel, or drawn as an image
 #'
-#' A drop-in for `geom_path()`: rows are drawn in data order and x need not
-#' be monotone, so the reduction works in the plane, not on x buckets.
+#' A drop-in for `geom_path()` that keeps a row each time the path has moved
+#' a quarter of a pixel, so the drawn path stays within 0.35 px of the full
+#' one. A dense path, such as a random walk, is drawn as one image per panel
+#' instead, stroked the way ragg strokes a polyline. Rows are drawn in data
+#' order and x need not be monotone, so the reduction works in the plane,
+#' not on x buckets.
 #'
 #' The tolerance is a unit of `1 / multiplier` device pixels (a quarter of a
 #' pixel by default), measured in the scales' transformed space. Within each
@@ -883,7 +901,7 @@ geom_area_fast <- function(mapping = NULL, data = NULL, position = "stack", ...,
 #' arithmetic, clipped to the panel as ragg clips it. ggplot2 gets a few rows
 #' (one per group and two per panel) for the scales and the legend. With
 #' ragg the image is the same as `geom_path()`'s, pixel for pixel, for paths
-#' of one opaque colour; where pieces of a path (split by `NA`) or groups
+#' of one opaque colour (except the alpha 128 case below); where pieces of a path (split by `NA`) or groups
 #' overlap with `alpha` below 1 or in different colours, the colours are
 #' composited in floating point rather than in 8 bits per piece, within 3
 #' levels of 255; a pixel covered exactly half by black ink is stored with
@@ -894,7 +912,10 @@ geom_area_fast <- function(mapping = NULL, data = NULL, position = "stack", ...,
 #' no arrow, the identity position and `colour`, `alpha` and `linewidth`
 #' constant within each group (as `geom_path()` then draws each group as one
 #' polyline); otherwise, and when the coord does not clip to the panel, the
-#' reduced rows are drawn, with a message.
+#' reduced rows are drawn, with a message. Layers switched by
+#' [ggfast_enable()] do not use raster mode: a dense `geom_path()` is drawn
+#' from its reduced rows. The stroking code is a port to Rust of parts of
+#' Anti-Grain Geometry 2.4 (see the LICENSE.note file).
 #'
 #' Groups follow ggplot2 (the `group` aesthetic if mapped, otherwise every
 #' discrete mapped aesthetic, within each facet panel); rows of a group need
@@ -902,8 +923,8 @@ geom_area_fast <- function(mapping = NULL, data = NULL, position = "stack", ...,
 #' in `geom_path()` and keeps its first and last row; rows with an infinite
 #' coordinate are all kept. Facets with free scales use each panel's own
 #' range. Transformed scales, coord and scale limits, `coord_flip()`,
-#' non-linear coords (drawn unreduced with a message) and small data (at most
-#' `4 * n_bins` rows, drawn as it is) work as in [geom_line_fast()].
+#' non-linear coords (the full data is drawn, with a message) and small data
+#' (at most `4 * n_bins` rows, drawn as it is) work as in [geom_line_fast()].
 #' Arrows are drawn at the same ends.
 #'
 #' @section Not pixel-identical to geom_path():
@@ -941,7 +962,8 @@ geom_area_fast <- function(mapping = NULL, data = NULL, position = "stack", ...,
 #'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
 #'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
 #'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+#'     palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 #' library(ggplot2)
 #' set.seed(1)
 #' n <- 1e5

@@ -110,7 +110,8 @@ bins_fallback <- function(fname, stock) {
 #'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
 #'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
 #'     palette.fill.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+#'     palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 #' library(ggplot2)
 #' set.seed(1)
 #' n <- 1e5
@@ -251,7 +252,8 @@ geom_freqpoly_fast <- function(mapping = NULL, data = NULL, stat = "bin",
 #'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
 #'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
 #'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+#'     palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 #' library(ggplot2)
 #' set.seed(1)
 #' n <- 2e5
@@ -326,7 +328,8 @@ geom_bin_2d_fast <- function(mapping = NULL, data = NULL, position = "identity",
 #'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
 #'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
 #'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+#'     palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 #' library(ggplot2)
 #' set.seed(1)
 #' n <- 2e5

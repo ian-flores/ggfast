@@ -157,12 +157,18 @@ line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
     params = list(n_bins = n_bins, multiplier = multiplier, na.rm = na.rm, ...))
 }
 
-#' Line layer that reduces the data with M4 before ggplot2 sees it
+#' Line layer that keeps each pixel column's extremes
 #'
-#' A drop-in for `geom_line()`. Before ggplot2 trains scales or maps
-#' positions, the layer evaluates the x, y, grouping and facet variables on
-#' the raw data, runs the Rust M4 kernel per group and panel, and keeps only
-#' the selected rows; every other column flows through ggplot2 unchanged.
+#' A drop-in for `geom_line()` that draws a line from a few rows per pixel:
+#' per group, panel and x bucket (4 per pixel by default) it keeps the
+#' first, last, lowest and highest row (M4 decimation), so the picture is
+#' close to `geom_line()`'s but not identical (see "Not pixel-identical to
+#' geom_line()").
+#'
+#' The reduction runs in Rust before ggplot2 trains scales or maps
+#' positions: the layer evaluates the x, y, grouping and facet variables on
+#' the raw data and keeps only the selected rows; every other column flows
+#' through ggplot2 unchanged.
 #'
 #' Details and limits:
 #' * Groups follow ggplot2's rule: every discrete mapped aesthetic plus
@@ -184,13 +190,15 @@ line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
 #' * `orientation = "y"` buckets along y and keeps x extremes. With
 #'   `coord_flip()` (or orientation "y") the bucket count is based on the
 #'   device height instead of its width.
-#' * Non-linear coords (`coord_transform()`, `coord_polar()`, ...): the line is
-#'   drawn unreduced (correct but not faster), with a once-per-session message.
+#' * Non-linear coords (`coord_polar()`, `coord_transform()`, ...): the
+#'   full data is drawn (correct, but no faster), with a message once per
+#'   session.
 #' * `n_bins` defaults to the device size in pixels along the line's axis
 #'   times `multiplier` (2000 px if no device is open). Data with at most
-#'   `4 * n_bins` rows is left untouched.
-#' * If ggplot2's internals do not match what this layer relies on, it falls
-#'   back to `geom_line(stat = "m4")` with one warning per session.
+#'   `4 * n_bins` rows (16 per pixel by default) is drawn as it is.
+#' * If ggplot2's internals differ from what ggfast relies on (checked once
+#'   per session), the layer falls back to `geom_line(stat = "m4")`, which
+#'   draws the same picture more slowly, with one warning per session.
 #'
 #' @section Not pixel-identical to geom_line():
 #' What is guaranteed: per group and x bucket, the rows holding the first,
@@ -240,7 +248,8 @@ line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
 #'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
 #'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
 #'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+#'     palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 #' library(ggplot2)
 #' set.seed(1)
 #' n <- 1e5
@@ -1098,10 +1107,9 @@ count_scale_map <- function(st, aes, u) {
 
 #' Scatter layer for big data, drawn as one image per panel
 #'
-#' Evaluates x, y, colour and facet variables on the raw data in Rust and
-#' hands ggplot2 a tiny layer (the rows holding the x / y extremes, plus the
-#' values the legends need), so ggplot2's per-row work is skipped. Each panel
-#' is drawn as one image. What the image shows depends on the call:
+#' A drop-in for `geom_point()` on large data that draws each panel as one
+#' image with a cell per device pixel. What a cell shows depends on the
+#' call:
 #'
 #' * Nothing set and no colour mapped: the number of points in each pixel,
 #'   through the `fill` scale, with a "count" legend.
@@ -1115,9 +1123,17 @@ count_scale_map <- function(st, aes, u) {
 #'   points themselves, each in its own colour, size and alpha, drawn as
 #'   ragg draws them, with the same legends as `geom_point()`.
 #'
+#' Whatever cannot be drawn this way is drawn by `geom_point()` itself, with
+#' a message (see "Drawn with geom_point() instead").
+#'
+#' The layer evaluates x, y, colour and facet variables on the raw data in
+#' Rust and hands ggplot2 a tiny layer (the rows holding the x and y
+#' extremes, plus the values the legends need), so ggplot2's per-row work is
+#' skipped.
+#'
 #' Details and limits (count images):
 #' * Use `scale_fill_*()` to colour counts (e.g.
-#'   `scale_fill_viridis_c(trans = "log10")`); the legend title is "count".
+#'   `scale_fill_continuous(transform = "log10")`); the legend title is "count".
 #' * A discrete `colour` mapping gives per-colour counts blended into one
 #'   raster: each cell is the count-weighted mean of the level colours from
 #'   the user's discrete colour scale (see `blend`), with a normal discrete
@@ -1152,9 +1168,10 @@ count_scale_map <- function(st, aes, u) {
 #' * Facet variables are evaluated from the original rows (one representative
 #'   row per panel is carried), so expressions in facets work.
 #'
-#' * If ggplot2's internals do not match what this layer relies on, it
-#'   falls back to binning at draw time with [geom_point_raster()] (no
-#'   count legend), with one warning per session.
+#' * If ggplot2's internals differ from what ggfast relies on (checked once
+#'   per session), the layer falls back to [geom_point_raster()], which bins
+#'   at draw time more slowly and without the count legend, with one warning
+#'   per session.
 #'
 #' @section Continuous colour:
 #' With `aes(colour = z)` and `z` numeric, each device pixel shows a summary
@@ -1162,7 +1179,7 @@ count_scale_map <- function(st, aes, u) {
 #' the plot's colour scale when the panel is drawn. The scale is the one
 #' `geom_point()` would use (the default, or the one you add), trained on the
 #' range of `z`, so the colourbar, breaks, labels, limits, `oob`,
-#' transformations (e.g. `scale_colour_viridis_c(transform = "log10")`),
+#' transformations (e.g. `scale_colour_continuous(transform = "log10")`),
 #' binned scales and `na.value` are the same as with `geom_point()`.
 #'
 #' `colour_fun` chooses the summary:
@@ -1326,7 +1343,8 @@ count_scale_map <- function(st, aes, u) {
 #'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
 #'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
 #'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+#'     palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 #' library(ggplot2)
 #' set.seed(1)
 #' n <- 1e5
@@ -1368,7 +1386,7 @@ count_scale_map <- function(st, aes, u) {
 #' pts$w <- exp(pts$y)
 #' ggplot(pts, aes(x, y, colour = w)) +
 #'   geom_point_fast(colour_fun = "last") +
-#'   scale_colour_viridis_c(transform = "log10")
+#'   scale_colour_continuous(transform = "log10")
 #'
 #' # Size and alpha set: the points themselves, drawn as ragg draws them
 #' ggplot(pts, aes(x, y)) +
@@ -1510,10 +1528,10 @@ rebin_panel <- function(rb, g, gr) {
   }))
 }
 
-#' Geometry of the last geom_point_fast() rasters drawn by a layer
+#' Pixel geometry of the last images a geom_point_fast() layer drew
 #'
-#' For diagnostics: per panel, the device pixels the raster covered versus
-#' the number of bins it holds. A ratio of 1 means one bin per pixel.
+#' For diagnostics: per panel, the device pixels the image covered and the
+#' number of cells it holds. A ratio of 1 means one cell per pixel.
 #' @param layer A layer returned by [geom_point_fast()] (e.g. `p@layers[[1]]`).
 #' @return A data frame with one row per drawn panel (columns panel,
 #'   raster_px_w, raster_px_h, cells_w, cells_h, rebinned, ratio_w,
@@ -1532,7 +1550,8 @@ rebin_panel <- function(rb, g, gr) {
 #'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
 #'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
 #'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+#'     palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 #' library(ggplot2)
 #' set.seed(1)
 #' pts <- data.frame(x = rnorm(1e4), y = rnorm(1e4))

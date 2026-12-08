@@ -117,10 +117,9 @@ but unobserved levels are omitted.}
 with the plot's default aesthetics (as in ggplot2 layers).}
 }
 \description{
-Evaluates x, y, colour and facet variables on the raw data in Rust and
-hands ggplot2 a tiny layer (the rows holding the x / y extremes, plus the
-values the legends need), so ggplot2's per-row work is skipped. Each panel
-is drawn as one image. What the image shows depends on the call:
+A drop-in for \code{geom_point()} on large data that draws each panel as one
+image with a cell per device pixel. What a cell shows depends on the
+call:
 }
 \details{
 \itemize{
@@ -137,10 +136,18 @@ points themselves, each in its own colour, size and alpha, drawn as
 ragg draws them, with the same legends as \code{geom_point()}.
 }
 
+Whatever cannot be drawn this way is drawn by \code{geom_point()} itself, with
+a message (see "Drawn with geom_point() instead").
+
+The layer evaluates x, y, colour and facet variables on the raw data in
+Rust and hands ggplot2 a tiny layer (the rows holding the x and y
+extremes, plus the values the legends need), so ggplot2's per-row work is
+skipped.
+
 Details and limits (count images):
 \itemize{
 \item Use \verb{scale_fill_*()} to colour counts (e.g.
-\code{scale_fill_viridis_c(trans = "log10")}); the legend title is "count".
+\code{scale_fill_continuous(transform = "log10")}); the legend title is "count".
 \item A discrete \code{colour} mapping gives per-colour counts blended into one
 raster: each cell is the count-weighted mean of the level colours from
 the user's discrete colour scale (see \code{blend}), with a normal discrete
@@ -174,9 +181,10 @@ own data range (correct for fixed and free facet scales). Transformed
 position scales are binned in transformed space.
 \item Facet variables are evaluated from the original rows (one representative
 row per panel is carried), so expressions in facets work.
-\item If ggplot2's internals do not match what this layer relies on, it
-falls back to binning at draw time with \code{\link[=geom_point_raster]{geom_point_raster()}} (no
-count legend), with one warning per session.
+\item If ggplot2's internals differ from what ggfast relies on (checked once
+per session), the layer falls back to \code{\link[=geom_point_raster]{geom_point_raster()}}, which bins
+at draw time more slowly and without the count legend, with one warning
+per session.
 }
 }
 \section{Continuous colour}{
@@ -186,7 +194,7 @@ of \code{z} over the points whose position falls in that pixel, mapped through
 the plot's colour scale when the panel is drawn. The scale is the one
 \code{geom_point()} would use (the default, or the one you add), trained on the
 range of \code{z}, so the colourbar, breaks, labels, limits, \code{oob},
-transformations (e.g. \code{scale_colour_viridis_c(transform = "log10")}),
+transformations (e.g. \code{scale_colour_continuous(transform = "log10")}),
 binned scales and \code{na.value} are the same as with \code{geom_point()}.
 
 \code{colour_fun} chooses the summary:
@@ -321,7 +329,8 @@ older built plot is drawn without the layer (with a message).
     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+    palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 library(ggplot2)
 set.seed(1)
 n <- 1e5
@@ -363,7 +372,7 @@ ggplot(pts, aes(x, y, colour = z)) +
 pts$w <- exp(pts$y)
 ggplot(pts, aes(x, y, colour = w)) +
   geom_point_fast(colour_fun = "last") +
-  scale_colour_viridis_c(transform = "log10")
+  scale_colour_continuous(transform = "log10")
 
 # Size and alpha set: the points themselves, drawn as ragg draws them
 ggplot(pts, aes(x, y)) +

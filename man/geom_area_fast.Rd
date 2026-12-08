@@ -2,7 +2,7 @@
 % Please edit documentation in R/line_family.R
 \name{geom_area_fast}
 \alias{geom_area_fast}
-\title{Area layer that reduces the data before ggplot2 sees it}
+\title{Area layer that keeps each pixel column's extremes}
 \usage{
 geom_area_fast(
   mapping = NULL,
@@ -110,8 +110,12 @@ that define both data and aesthetics and shouldn't inherit behaviour from
 the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{annotation_borders()}}.}
 }
 \description{
-A drop-in for \code{geom_area()}, with its defaults: \code{stat_align()} and
-\code{position_stack()}.
+A drop-in for \code{geom_area()}, with its defaults \code{stat_align()} and
+\code{position_stack()}, that draws areas and stacks from a few rows per
+pixel. A stack is reduced only when that gives the same stack: when its
+groups share their x values. Other stacks are drawn in full, with a
+message. The picture differs from \code{geom_area()} only in anti-aliased
+edge pixels (see "Not pixel-identical to geom_area()").
 }
 \details{
 A single area per panel (one group) is reduced like \code{\link[=geom_ribbon_fast]{geom_ribbon_fast()}}
@@ -143,8 +147,9 @@ would draw a different picture, so it is never done.
 \code{position = "identity"} reduces every group on its own (no stacking).
 Groups, facets (including free scales), NA breaks (single areas),
 transformed scales, coord and scale limits, \code{coord_flip()},
-\code{orientation = "y"}, non-linear coords (unreduced, with a message),
-\code{n_bins}, \code{multiplier} and small data work as in \code{\link[=geom_line_fast]{geom_line_fast()}}.
+\code{orientation = "y"}, non-linear coords (the full data is drawn, with a
+message), \code{n_bins}, \code{multiplier} and small data (at most \code{4 * n_bins}
+rows, drawn as it is) work as in \code{\link[=geom_line_fast]{geom_line_fast()}}.
 }
 \section{Not pixel-identical to geom_area()}{
 
@@ -171,7 +176,8 @@ than 64 levels. The differences are anti-aliased edge pixels, as for
     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
     palette.fill.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+    palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 library(ggplot2)
 set.seed(1)
 n <- 5e4

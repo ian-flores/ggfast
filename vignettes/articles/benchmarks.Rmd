@@ -9,32 +9,52 @@ library(ggplot2)
 source("_theme.R")
 site_style()
 
-# Stored timings from the scripts in bench/ (not part of the built package;
-# pkgdown builds from the source tree, two levels up from this file).
+# Every number on this page is read from the stored results of the scripts
+# in bench/ (not part of the built package; pkgdown builds from the source
+# tree, two levels up from this file). To show a new run, change the file
+# names here.
 res_dir <- normalizePath(file.path("..", "..", "bench", "results"),
                          mustWork = TRUE)
 res <- function(f) read.csv(file.path(res_dir, f))
+txt <- function(f) readLines(file.path(res_dir, f), warn = FALSE)
 
-plots   <- res("bench_plots_20261207-132758.csv")
-split   <- res("bench_split_20261207-132758.csv")
-kern    <- rbind(res("bench_kernels_1e+06_20261207-132758.csv"),
-                 res("bench_kernels_1e+07_20261207-132758.csv"))
-big     <- do.call(rbind, lapply(1:3, function(i)
-    cbind(run = i, res(sprintf("bench_1e8_rep%d.csv", i)))))
-colmode <- res("char_colour_20261207-141153_summary.csv")
-family  <- res("line_family_20261207-165554.csv")
-pathd   <- res("path_dense_20261207-235944.csv")
-binned  <- rbind(res("bins_20261207-181216.csv"), res("bins_20261207-232653.csv"))
-scatter <- res("scatter_features_20261207-194631.csv")
+files <- list(
+    main     = "bench_20261207-132758.txt",
+    plots    = "bench_plots_20261207-132758.csv",
+    split    = "bench_split_20261207-132758.csv",
+    kern     = c("bench_kernels_1e+06_20261207-132758.csv",
+                 "bench_kernels_1e+07_20261207-132758.csv"),
+    big      = sprintf("bench_1e8_rep%d.csv", 1:3),
+    big_cond = sprintf("bench_1e8_conditions_rep%d.txt", 1:3),
+    colmode  = "char_colour_20261207-141153_summary.csv",
+    col_cond = "char_colour_20261207_conditions.txt",
+    family   = "line_family_20261207-165554.csv",
+    pathd    = "path_dense_20261207-235944.csv",
+    binned   = c("bins_20261207-181216.csv", "bins_20261207-232653.csv"),
+    scatter  = "scatter_features_20261207-194631.csv")
+
+plots   <- res(files$plots)
+split   <- res(files$split)
+kern    <- do.call(rbind, lapply(files$kern, res))
+big     <- do.call(rbind, lapply(seq_along(files$big), function(i)
+    cbind(run = i, res(files$big[i]))))
+colmode <- res(files$colmode)
+family  <- res(files$family)
+pathd   <- res(files$pathd)
+binned  <- do.call(rbind, lapply(files$binned, res))
+scatter <- res(files$scatter)
 
 fmt_s <- function(v) ifelse(is.na(v), "", ifelse(v >= 10, sprintf("%.1f s", v),
                                                   sprintf("%.2f s", v)))
 fmt_ms <- function(v) ifelse(v >= 100, sprintf("%.0f ms", v),
                              sprintf("%.1f ms", v))
 fmt_x <- function(v) ifelse(v >= 10, sprintf("%.0fx", v), sprintf("%.1fx", v))
-fmt_n <- function(n) c("1e+05" = "100,000", "1e+06" = "1 million",
-                       "1e+07" = "10 million",
-                       "1e+08" = "100 million")[format(n, scientific = TRUE)]
+# Non-breaking spaces keep "10 million" on one line in narrow columns.
+fmt_n <- function(n) c("1e+05" = "100,000", "1e+06" = "1\u00a0million",
+                       "1e+07" = "10\u00a0million",
+                       "1e+08" = "100\u00a0million")[format(n, scientific = TRUE)]
+fmt_pct <- function(v) sprintf("%.0f percent", 100 * v)
+one <- function(runs) ifelse(runs == 1, " *", "")
 
 cell <- function(name, n, col = "median_s") {
     r <- plots[plots$cell == name & plots$n == n, ]
@@ -43,19 +63,31 @@ cell <- function(name, n, col = "median_s") {
 }
 sizes <- sort(unique(plots$n))
 stopifnot(identical(sizes, c(1e5, 1e6, 1e7)))
+
+# One-minute load averages, from "load averages: a b c" lines or from
+# "a b c" cells in a results file.
+load1 <- function(x) {
+    m <- regmatches(x, regexpr("[0-9]+\\.[0-9]+ [0-9]+\\.[0-9]+ [0-9]+\\.[0-9]+", x))
+    as.numeric(vapply(strsplit(m, " "), `[`, "", 1))
+}
+load_range <- function(v) if (!length(v)) "not recorded" else
+    if (min(v) == max(v)) sprintf("%.1f", v[1]) else sprintf("%.1f to %.1f", min(v), max(v))
 ```
 
 Every time on this page is for drawing a whole plot: building the ggplot
 object, opening a 1600 x 1000 pixel PNG device (`ragg::agg_png()`),
 printing the plot and closing the device. Generating the data is not
-included. Each figure is the median of three renders unless marked. The
-conditions are at the end of the page.
+included. Each time is the median of three renders; a star marks a
+single render, used where ggplot2 takes tens of seconds. The machine,
+versions and load are under [Conditions](#conditions).
 
 The line data is a random walk, one row per x value. The scatter data is
-three overlapping normal clusters, with a 3-level factor for the
-coloured version.
+three overlapping normal clusters, with a 3-level factor for the coloured
+version.
 
 ## Lines
+
+`geom_line()` against `geom_line_fast()`:
 
 ```{r line-table}
 lines_tab <- function(n) data.frame(
@@ -70,11 +102,16 @@ knitr::kable(do.call(rbind, lapply(sizes, lines_tab)),
 
 ## Scatter plots
 
+`geom_point()` against `geom_point_fast()` counting per pixel, alone and
+with `colour` mapped to the 3-level factor. `geom_scattermore()`, from the
+[scattermore](https://CRAN.R-project.org/package=scattermore) package,
+also rasterizes points, here at the device's pixel size:
+
 ```{r point-table}
 pts_tab <- function(n) data.frame(
     rows = fmt_n(n),
     `geom_point()` = paste0(fmt_s(cell("e_pt_plain", n)),
-                            ifelse(cell("e_pt_plain", n, "iters") == 1, " *", "")),
+                            one(cell("e_pt_plain", n, "iters"))),
     `geom_scattermore()` = fmt_s(cell("f_pt_scattermore", n)),
     `geom_point_fast()` = fmt_s(cell("k_point_fast_layer", n)),
     `with colour` = fmt_s(cell("k3_point_fast_colour", n)),
@@ -83,14 +120,9 @@ knitr::kable(do.call(rbind, lapply(sizes, pts_tab)),
              align = c("l", "r", "r", "r", "r"), row.names = FALSE)
 ```
 
-\* One render: at about 40 seconds the benchmark does not repeat it.
+The same layers on log scales:
 
-`geom_scattermore()` is from the
-[scattermore](https://CRAN.R-project.org/package=scattermore) package,
-which also rasterizes points, here at the device's pixel size. "With
-colour" is `geom_point_fast()` with `colour` mapped to the 3-level factor.
-
-```{r scaling, fig.alt = "Log-log chart of seconds against rows for five layers. geom_line() and geom_point() grow roughly in proportion to the rows, reaching 13 and 40 seconds at 10 million rows. geom_scattermore() reaches 5 seconds. geom_line_fast() and geom_point_fast() stay between 0.1 and 0.35 seconds at every size."}
+```{r scaling, fig.alt = "Log-log chart of seconds against rows for five layers. geom_line() and geom_point() grow roughly in proportion to the rows; geom_scattermore() grows more slowly; geom_line_fast() and geom_point_fast() stay nearly flat."}
 lab <- c(a_line_plain = "geom_line()", j_line_fast_layer = "geom_line_fast()",
          e_pt_plain = "geom_point()", f_pt_scattermore = "geom_scattermore()",
          k_point_fast_layer = "geom_point_fast()")
@@ -109,29 +141,28 @@ ggplot(d, aes(n, median_s, colour = layer, linetype = kind)) +
          linetype = NULL)
 ```
 
-### Continuous colour, alpha and size
+### Numeric colour, alpha and size
 
 `geom_point_fast()` with a numeric colour (the mean per pixel), with
 `alpha = 0.1`, and with `size = 3, alpha = 0.2`, against the same
 `geom_point()` calls, on normal x and y with colour `x * y` plus noise.
-For alpha and size, "largest pixel difference" and "mean" compare the
-two images over the panel (largest difference of any colour channel, 0 to
-255, per pixel), and "within 3" is the share of pixels that differ by at
-most 3 levels. With a numeric colour the two layers draw different
-pictures (the mean per pixel against the last point drawn), so only the
-colourbar is compared: it was identical.
+The last three columns compare the two images over the panel: the
+largest difference of any colour channel (0 to 255), the mean, and the
+share of pixels within 3 levels. With a numeric colour the two layers
+draw different pictures, so only the colourbars are compared; they were
+identical.
 
 ```{r scatter-features-table}
-sf_lab <- c(colour_continuous = "continuous colour", alpha = "alpha = 0.1",
+sf_lab <- c(colour_continuous = "numeric colour", alpha = "alpha = 0.1",
             size_alpha = "size = 3, alpha = 0.2")
 sf_row <- function(cl, n) {
     f <- scatter[scatter$cell == cl & scatter$n == n, ]
     st <- f[f$layer == "stock", ]; fa <- f[f$layer == "fast", ]
     data.frame(layer = sf_lab[[cl]], rows = fmt_n(n),
-               `geom_point()` = paste0(fmt_s(st$median_s), if (st$runs == 1) " *" else ""),
-               `geom_point_fast()` = fmt_s(fa$median_s),
+               ggplot2 = paste0(fmt_s(st$median_s), one(st$runs)),
+               ggfast = fmt_s(fa$median_s),
                `times faster` = fmt_x(st$median_s / fa$median_s),
-               `largest pixel difference` = if (is.na(fa$px_max_diff)) "" else
+               largest = if (is.na(fa$px_max_diff)) "" else
                    sprintf("%.0f", fa$px_max_diff),
                mean = if (is.na(fa$px_mean_diff)) "" else sprintf("%.2f", fa$px_mean_diff),
                `within 3` = if (is.na(fa$px_within3)) "" else
@@ -144,22 +175,17 @@ stopifnot(all(scatter$same_colourbar[scatter$cell == "colour_continuous"]))
 knitr::kable(sf_tab, align = c("l", "l", "r", "r", "r", "r", "r", "r"), row.names = FALSE)
 ```
 
-\* One render: at 40 to 60 seconds the benchmark does not repeat it.
-The machine was not idle: the load average was between 3.4 and 6.1
-during these runs (recorded in the results file).
-
 ## Steps, ribbons, areas and paths
 
 The other line-family layers against their ggplot2 counterparts. The
-step data is the random walk; the ribbon is a band around it; the area is
-its absolute value; the stack is four such series of a quarter of the
-rows each, sharing their x values; the spiral is a smooth path with a
-little noise on every row; the walk is a random walk in two dimensions.
-"Rows drawn" is how many rows the fast layer passed to ggplot2.
+step is the random walk, the ribbon a band around it, the area its
+absolute value, the stack four such series sharing their x values, and
+the spiral a smooth path with a little noise on every row. "Rows drawn"
+is how many rows the fast layer passed to ggplot2:
 
 ```{r family-table}
 fam_lab <- c(step = "step", ribbon = "ribbon", area = "area",
-             area_stack = "stacked area (4 groups)", path_spiral = "path, spiral")
+             area_stack = "stacked area, 4 groups", path_spiral = "path, spiral")
 fam_row <- function(cl, n) {
     f <- family[family$cell == cl & family$n == n, ]
     st <- f$median_s[f$layer == "stock"]; fa <- f$median_s[f$layer == "fast"]
@@ -167,7 +193,7 @@ fam_row <- function(cl, n) {
     st_runs <- f$runs[f$layer == "stock"]
     data.frame(layer = fam_lab[[cl]], rows = fmt_n(n),
                ggplot2 = if (is.na(st)) "not run" else
-                   paste0(fmt_s(st), if (st_runs == 1) " *" else ""),
+                   paste0(fmt_s(st), one(st_runs)),
                ggfast = fmt_s(fa),
                `times faster` = if (is.na(st)) "" else fmt_x(st / fa),
                `rows drawn` = format(f$rows_drawn[f$layer == "fast"], big.mark = ","),
@@ -178,23 +204,27 @@ fam_tab <- do.call(rbind, lapply(names(fam_lab), function(cl)
 knitr::kable(fam_tab, align = c("l", "l", "r", "r", "r", "r"), row.names = FALSE)
 ```
 
-\* One render. ggplot2 stacks an area one x position at a time, and
-`stat_align()` first triples the positions, so the stacked area at 10
-million rows was not drawn with `geom_area()` (it would take over ten
-minutes). `geom_area_fast()` replaces that step with a vectorised
-equivalent after reducing the stack.
+"Not run": ggplot2 stacks an area one x position at a time, after
+`stat_align()` has multiplied the positions, which at this size would
+take far longer than the other cells. `geom_area_fast()` replaces that
+step with a vectorised equivalent after reducing the stack.
 
 ### Dense paths
 
-A random walk in two dimensions is where reducing rows gains little: at
-a million rows its steps are about a pixel long, so 85 percent of the
-rows are needed to stay within 0.35 px of the full path, and 45 percent
-at 10 million rows. `geom_path_fast()` draws such a path as an image
-instead (see the help page). The table compares it with `geom_path()`
-and with the reduced rows alone (`raster = FALSE`) on the same data as
-above; the smooth spiral stays with the reduced rows. "Max difference" is
-the largest difference from the `geom_path()` PNG over all pixels and
-channels (0 to 255), at the sizes where `geom_path()` was run here.
+```{r path-share}
+walk_share <- with(pathd[pathd$cell == "path_walk" & pathd$layer == "fast_rows", ],
+                   setNames(rows_drawn / n, n))
+```
+
+A random walk in two dimensions is where reducing rows gains little: to
+stay within 0.35 px of the full path, the reduction keeps
+`r fmt_pct(walk_share[["1e+06"]])` of the rows at 1 million rows and
+`r fmt_pct(walk_share[["1e+07"]])` at 10 million. `geom_path_fast()`
+draws such a path as an image instead. The table compares the image with
+`geom_path()` and with the reduced rows alone ("rows only", `raster = FALSE`); the
+smooth spiral stays with the reduced rows. "Largest difference" is the
+largest difference from the `geom_path()` PNG over all pixels and
+channels (0 to 255), where `geom_path()` was run in this benchmark:
 
 ```{r path-dense-table}
 pd_lab <- c(path_walk = "2D random walk", path_spiral = "spiral")
@@ -204,18 +234,19 @@ pd_row <- function(cl, n) {
     st_note <- ""
     if (!length(st)) {
         # geom_path() at this size: the line-family run (same data)
-        st <- family$median_s[family$cell == cl & family$n == n & family$layer == "stock"]
-        st_note <- " *"
+        r <- family[family$cell == cl & family$n == n & family$layer == "stock", ]
+        st <- r$median_s
+        st_note <- paste0("\u00a0\u2020", gsub(" ", "\u00a0", one(r$runs)))
     }
     fa <- f[f$layer == "fast", ]; fr <- f[f$layer == "fast_rows", ]
     data.frame(path = pd_lab[[cl]], rows = fmt_n(n),
                ggplot2 = paste0(fmt_s(st), st_note),
-               `raster = FALSE` = fmt_s(fr$median_s),
+               `rows only` = fmt_s(fr$median_s),
                ggfast = fmt_s(fa$median_s),
                `times faster` = fmt_x(st / fa$median_s),
                drawn = ifelse(fa$mode == "raster", "image", "reduced rows"),
-               `max difference` = ifelse(is.na(fa$max_diff_vs_stock), "",
-                                         format(fa$max_diff_vs_stock)),
+               `largest difference` = ifelse(is.na(fa$max_diff_vs_stock), "",
+                                             format(fa$max_diff_vs_stock)),
                check.names = FALSE)
 }
 pd_tab <- do.call(rbind, lapply(names(pd_lab), function(cl)
@@ -223,22 +254,18 @@ pd_tab <- do.call(rbind, lapply(names(pd_lab), function(cl)
 knitr::kable(pd_tab, align = c("l", "l", "r", "r", "r", "r", "l", "r"), row.names = FALSE)
 ```
 
-\* `geom_path()` at 10 million rows was not run again: one render from the
-line-family run above, on the same data. The machine was loaded (load
-average 4 to 11 during the run, recorded in the results file). The
-image matches `geom_path()` except for pixels covered exactly half by
-black ink, which differ by one level in red.
+&dagger; From the line-family run above, on the same data. The image's
+differences are pixels covered exactly half by black ink, which differ
+by one level in red (see [How it works](how-it-works.html#dense-paths-as-images)).
 
 ## Histograms, 2D bins and hexagons
 
-The binned layers against their ggplot2 counterparts, on the scatter
-data (a normal x, and a y skewed by x): `geom_histogram(bins = 100)` with
-one group and with three stacked groups (`fill`), `geom_freqpoly(bins =
-100)` with three groups (`colour`), `geom_bin_2d(bins = 100)` and
-`geom_hex(bins = 60)`. The fast layers give the same layer data
-as the ggplot2 layers (checked with `identical()` before each timing), so
-the picture is the same. "Rows to ggplot2" is how many rows the fast
-layer passed on to ggplot2's pipeline; every row is counted.
+`geom_histogram(bins = 100)` with one group and with three stacked
+groups, `geom_freqpoly(bins = 100)` with three groups,
+`geom_bin_2d(bins = 100)` and `geom_hex(bins = 60)`, against the fast
+layers, on the scatter data. The layer data was checked to be identical
+before each timing. "Rows to ggplot2" is how many rows the fast layer
+passed on; every row is counted:
 
 ```{r binned-table}
 bin_lab <- c(histogram = "histogram", histogram_fill = "histogram, 3 stacked groups",
@@ -258,19 +285,17 @@ bin_tab <- do.call(rbind, lapply(names(bin_lab), function(cl)
 knitr::kable(bin_tab, align = c("l", "l", "r", "r", "r", "r"), row.names = FALSE)
 ```
 
-The gain grows with the data because the fast layers' time is mostly
-ggplot2 building and drawing a plot of 100 bars or a few thousand tiles,
-which does not depend on the number of rows. ggplot2's own time is
-mostly per-row work before its stat runs (evaluating, transforming and
-splitting the data), not the counting.
+The gain grows with the data: the fast layers' time is mostly ggplot2
+building and drawing a plot of 100 bars or a few thousand tiles, which
+does not depend on the number of rows, while ggplot2's own time is mostly
+per-row work before its stat runs.
 
 ## Where the time goes
 
-At 10 million rows the reduction itself is a small part of the total.
-The rest is ggplot2 building and drawing a plot that now has a few
-thousand rows. Each render is split into three steps, `ggplot_build()`,
-`ggplot_gtable()` and drawing, and each step is the median of three
-renders. Times are in seconds.
+At 10 million rows, each render split into `ggplot_build()`,
+`ggplot_gtable()` and drawing, in seconds. "Rows left" is what ggplot2
+processed after the reduction; for scatter plots it is the small table
+the scales train on, and the counts are drawn as one image per panel:
 
 ```{r split}
 sp <- split[split$n == 1e7, ]
@@ -285,17 +310,12 @@ knitr::kable(data.frame(
     check.names = FALSE), align = c("l", rep("r", 5)), row.names = FALSE)
 ```
 
-For the scatter plots, "rows left" counts the small table that
-ggplot2 trains its scales on (one row per distinct count, plus the rows
-holding the x and y extremes). The counts themselves are drawn as one
-image per panel.
-
 ## Lower-level layers
 
-`geom_line(stat = "m4")` ("stat m4" below) reduces each line after ggplot2 has trained
-its scales on every row, and `geom_point_raster()` bins the points only
-when the plot is drawn. Both still pass all the rows through ggplot2, so
-they are slower than the fast layers:
+`geom_line(stat = "m4")` reduces each line after ggplot2 has trained its
+scales on every row, and `geom_point_raster()` bins the points only when
+the plot is drawn. Both pass all the rows through ggplot2, so they are
+slower than the fast layers:
 
 ```{r lower}
 row2 <- function(n) data.frame(
@@ -313,8 +333,8 @@ knitr::kable(do.call(rbind, lapply(sizes, row2)),
 
 ## 100 million rows
 
-The fast layers at 100 million rows, in three separate R sessions with
-one render each. Generating the data took longer than drawing it.
+The fast layers at 100 million rows, one render in each of three separate
+R sessions:
 
 ```{r big}
 nm8 <- c(j_line_fast_layer = "`geom_line_fast()`",
@@ -329,13 +349,11 @@ b <- do.call(rbind, lapply(names(nm8), function(cl) {
 knitr::kable(b, align = c("l", "r", "r", "r"), row.names = FALSE)
 ```
 
-The slowest times all come from the third run, which overlapped a large
-compile in another program.
-
 ## Character or factor colour
 
 `geom_point_fast()` with `colour` mapped to a 5-level column, 10 million
-rows, five renders each:
+rows, as a character and as a factor column. Both are turned into level
+numbers in one pass in Rust:
 
 ```{r colmode}
 knitr::kable(data.frame(
@@ -344,15 +362,11 @@ knitr::kable(data.frame(
     align = c("l", "r", "r", "r"), row.names = FALSE)
 ```
 
-A character column costs about as much as a factor. Both are turned into
-level numbers in one pass in Rust.
-
 ## The kernels alone
 
 The reduction step without ggplot2: the M4 kernel and the 2D counting
-kernel against the same computation written with data.table and in base
-R. Medians from the bench package, in milliseconds. The binning grid is
-1600 x 1000.
+kernel on a 1600 x 1000 grid, against the same computation written with
+data.table and in base R. Medians from the bench package:
 
 ```{r kernels}
 kl <- c(m4_rust = "M4, Rust", m4_datatable = "M4, data.table",
@@ -369,27 +383,66 @@ for (n in c(1e6, 1e7)) {
     k[[fmt_n(n)]] <- fmt_ms(v)
 }
 knitr::kable(k, align = c("l", "r", "r"), row.names = FALSE)
-m4x <- with(kern[kern$n == 1e7, ],
-            median_ms[kernel == "m4_datatable"] / median_ms[kernel == "m4_rust"])
+km <- function(kernel, n) kern$median_ms[kern$kernel == kernel & kern$n == n]
+m4x <- km("m4_datatable", 1e7) / km("m4_rust", 1e7)
+par6 <- km("bin2d_rust", 1e6) / km("bin2d_rust_rayon", 1e6)
+par7 <- km("bin2d_rust", 1e7) / km("bin2d_rust_rayon", 1e7)
 ```
 
-The Rust M4 kernel is about `r fmt_x(m4x)` faster than data.table at 10
-million rows and allocates almost no memory. Counting with all threads
-is slower than one thread at 1 million rows, where starting the threads
-costs more than it saves, and about twice as fast at 10 million.
+At 10 million rows the Rust M4 kernel is `r fmt_x(m4x)` faster than
+data.table. Counting with all threads against one thread:
+`r fmt_x(par6)` at 1 million rows, `r fmt_x(par7)` at 10 million. Where
+this is below 1x, starting the threads costs more than they save.
 
 ## Conditions
 
-Measured on 7 December 2026 on an Apple M1 Pro laptop (10 cores, 16 GB)
-with R 4.5.2, ggplot2 4.0.5, ragg 1.5.0, scattermore 1.2, hexbin 1.28.6
-and data.table 1.18.6, drawing to a 1600 x 1000 PNG at 72 dpi. The
-binned layers were timed with a load average of about 4 to 5 (recorded in
-their results file), the frequency polygons later with a load average of
-about 10. Other software was
-running on the laptop during every run, so absolute times vary from run
-to run: in a few cells the slowest of three renders took a third longer
-than the fastest, or more. The gaps between layers are much larger than
-that, and they are what to read from these tables.
+```{r conditions}
+main <- txt(files$main)
+# "R R version 4.5.2 (...) | ggplot2 4.0.5 | ..." -> "R 4.5.2, ggplot2 4.0.5, ..."
+vparts <- strsplit(sub("^R R version", "R", grep("^R R version", main, value = TRUE)[1]),
+                   " | ", fixed = TRUE)[[1]]
+vparts <- regmatches(vparts, regexpr("^[A-Za-z.0-9]+ [0-9][0-9.]*", vparts))
+versions <- paste(vparts, collapse = ", ")
+machine <- sub("^Machine: ", "", grep("^Machine:", main, value = TRUE)[1])
+stamp <- function(f) {
+    s <- regmatches(f, regexpr("[0-9]{8}", f))
+    if (!length(s)) return("")
+    format(as.Date(s, "%Y%m%d"), "%Y-%m-%d")
+}
+csv_load <- function(d) load1(unlist(d[intersect(c("load", "load_before", "load_after"),
+                                                 names(d))]))
+cond <- data.frame(
+    results = c("lines, scatter plots, where the time goes, lower-level layers, kernels",
+                "numeric colour, alpha and size",
+                "steps, ribbons, areas and paths",
+                "dense paths",
+                "histograms, 2D bins and hexagons",
+                "100 million rows",
+                "character or factor colour"),
+    date = c(stamp(files$plots), stamp(files$scatter), stamp(files$family),
+             stamp(files$pathd), stamp(files$binned[1]), "not recorded",
+             stamp(files$colmode)),
+    `load average` = c(
+        load_range(load1(grep("load averages", main, value = TRUE))),
+        load_range(csv_load(scatter)),
+        "not recorded",
+        load_range(csv_load(pathd)),
+        load_range(csv_load(binned)),
+        load_range(load1(unlist(lapply(files$big_cond, txt)))),
+        load_range(load1(txt(files$col_cond)))),
+    check.names = FALSE)
+```
+
+Measured on an `r machine` laptop with `r versions`, drawing to a
+1600 x 1000 PNG at 72 dpi. The laptop was not idle: other software ran
+during every run, as the one-minute load averages recorded with the
+results show. Absolute times therefore vary from
+run to run; the gaps between layers are much larger than that variation,
+and they are what to read from these tables.
+
+```{r conditions-table}
+knitr::kable(cond, align = c("l", "l", "r"), row.names = FALSE)
+```
 
 The scripts and raw results are in
 [`bench/`](https://github.com/ian-flores/ggfast/tree/main/bench).
@@ -400,5 +453,7 @@ Rscript bench/bench.R --sizes=1e5,1e6,1e7 --big= --split=1e6,1e7 \
   --kernels=1e6,1e7
 sh bench/run_1e8.sh 1e8   # needs about 4 GB of free memory
 Rscript bench/line_family.R --sizes=1e6,1e7
+Rscript bench/path_dense.R --sizes=1e6,1e7
+Rscript bench/scatter_features.R --sizes=1e6,1e7 --stock_max=1e7
 Rscript bench/bins.R --sizes=1e6,1e7
 ```

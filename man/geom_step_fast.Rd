@@ -2,7 +2,7 @@
 % Please edit documentation in R/line_family.R
 \name{geom_step_fast}
 \alias{geom_step_fast}
-\title{Step layer that reduces the data before ggplot2 sees it}
+\title{Step layer that keeps each pixel column's extremes}
 \usage{
 geom_step_fast(
   mapping = NULL,
@@ -127,9 +127,12 @@ that define both data and aesthetics and shouldn't inherit behaviour from
 the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{annotation_borders()}}.}
 }
 \description{
-A drop-in for \code{geom_step()}. The layer keeps the same rows as
-\code{\link[=geom_line_fast]{geom_line_fast()}} (per group and x bucket: the first and last row and the
-rows with the lowest and highest y) and draws them with \code{geom_step()}.
+A drop-in for \code{geom_step()} that draws a step function from a few rows
+per pixel: it keeps the same rows as \code{\link[=geom_line_fast]{geom_line_fast()}} (per group and x
+bucket, the first and last row and the rows with the lowest and highest
+y) and draws them with \code{geom_step()}. Every bucket spans exactly the same
+values as the full step; the picture differs only in anti-aliased pixels
+(see "Not pixel-identical to geom_step()").
 }
 \details{
 Why the M4 rows are the right rows for a step: in a pixel column, a step
@@ -147,8 +150,8 @@ pixel wide by default) does it hold its values over different stretches.
 
 Groups, facets (including free scales), NA breaks, transformed scales,
 coord and scale limits, \code{coord_flip()}, \code{orientation = "y"}, non-linear
-coords (drawn unreduced with a message), \code{n_bins}, \code{multiplier} and small
-data (drawn as it is, at most \code{4 * n_bins} rows) work as in
+coords (the full data is drawn, with a message), \code{n_bins}, \code{multiplier}
+and small data (at most \code{4 * n_bins} rows, drawn as it is) work as in
 \code{\link[=geom_line_fast]{geom_line_fast()}}.
 }
 \section{Not pixel-identical to geom_step()}{
@@ -177,7 +180,8 @@ one a few, so the reduced step is slightly lighter there. Raise
     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+    palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 library(ggplot2)
 set.seed(1)
 n <- 1e5

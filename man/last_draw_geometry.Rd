@@ -2,7 +2,7 @@
 % Please edit documentation in R/fast_layers.R
 \name{last_draw_geometry}
 \alias{last_draw_geometry}
-\title{Geometry of the last geom_point_fast() rasters drawn by a layer}
+\title{Pixel geometry of the last images a geom_point_fast() layer drew}
 \usage{
 last_draw_geometry(layer)
 }
@@ -17,8 +17,8 @@ again at draw time because the panel's pixels differed from those
 measured when the plot was built.
 }
 \description{
-For diagnostics: per panel, the device pixels the raster covered versus
-the number of bins it holds. A ratio of 1 means one bin per pixel.
+For diagnostics: per panel, the device pixels the image covered and the
+number of cells it holds. A ratio of 1 means one cell per pixel.
 }
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
@@ -32,7 +32,8 @@ the number of bins it holds. A ratio of 1 means one bin per pixel.
     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+    palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 library(ggplot2)
 set.seed(1)
 pts <- data.frame(x = rnorm(1e4), y = rnorm(1e4))

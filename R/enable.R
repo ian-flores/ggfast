@@ -1,4 +1,4 @@
-#' Use ggfast for every big line, area, scatter and binned plot, without changing any code
+#' Use the fast layers for every large plot, without changing any code
 #'
 #' `ggfast_enable()` makes plain `geom_line()`, `geom_step()`,
 #' `geom_area()`, `geom_ribbon()`, `geom_path()` and `geom_point()` layers
@@ -41,13 +41,16 @@
 #' Whether a switched layer then uses the fast path is decided each time
 #' the plot is built: only if the switch is still on and the layer has
 #' more than `line_rows` (lines, steps, areas, ribbons and paths),
-#' `point_rows` (points) or `bin_rows` (binned layers) rows. Otherwise it is drawn exactly as ggplot2 draws
-#' it. A stacked `geom_area()` that cannot be reduced exactly (see
+#' `point_rows` (points) or `bin_rows` (binned layers) rows. Otherwise it is
+#' drawn exactly as ggplot2 draws it, without a message; compare
+#' `nrow(layer_data(p))` with the rows of your data to see whether a layer
+#' was reduced. A stacked `geom_area()` that cannot be reduced exactly (see
 #' [geom_area_fast()]) is also drawn as ggplot2 draws it, without a message.
 #' Everything else is left alone.
 #'
 #' The switches change the picture by different amounts. The line-family
-#' swaps keep every bucket's extremes (paths: every point within 0.35 px),
+#' swaps keep every bucket's extremes (paths: every point within 0.35 px;
+#' a switched path is never drawn as an image, see [geom_path_fast()]),
 #' so the drawing looks nearly the same (see the "Not pixel-identical"
 #' sections of each layer). The point swap depends on the layer: with
 #' nothing set it draws counts per pixel instead of points (one raster per
@@ -117,7 +120,8 @@
 #'     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
 #'     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
 #'     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+#'     palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+#'     palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 #' library(ggplot2)
 #' set.seed(1)
 #' n <- 5e4

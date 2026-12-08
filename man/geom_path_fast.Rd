@@ -4,7 +4,7 @@
 \name{GeomPathFast}
 \alias{GeomPathFast}
 \alias{geom_path_fast}
-\title{Path layer that reduces the data before ggplot2 sees it}
+\title{Path layer reduced to a quarter pixel, or drawn as an image}
 \usage{
 geom_path_fast(
   mapping = NULL,
@@ -124,8 +124,12 @@ that define both data and aesthetics and shouldn't inherit behaviour from
 the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{annotation_borders()}}.}
 }
 \description{
-A drop-in for \code{geom_path()}: rows are drawn in data order and x need not
-be monotone, so the reduction works in the plane, not on x buckets.
+A drop-in for \code{geom_path()} that keeps a row each time the path has moved
+a quarter of a pixel, so the drawn path stays within 0.35 px of the full
+one. A dense path, such as a random walk, is drawn as one image per panel
+instead, stroked the way ragg strokes a polyline. Rows are drawn in data
+order and x need not be monotone, so the reduction works in the plane,
+not on x buckets.
 }
 \details{
 The tolerance is a unit of \code{1 / multiplier} device pixels (a quarter of a
@@ -158,7 +162,7 @@ same stroke outline (AGG's round joins and caps) and the same coverage
 arithmetic, clipped to the panel as ragg clips it. ggplot2 gets a few rows
 (one per group and two per panel) for the scales and the legend. With
 ragg the image is the same as \code{geom_path()}'s, pixel for pixel, for paths
-of one opaque colour; where pieces of a path (split by \code{NA}) or groups
+of one opaque colour (except the alpha 128 case below); where pieces of a path (split by \code{NA}) or groups
 overlap with \code{alpha} below 1 or in different colours, the colours are
 composited in floating point rather than in 8 bits per piece, within 3
 levels of 255; a pixel covered exactly half by black ink is stored with
@@ -169,7 +173,10 @@ an image. Raster mode needs a solid linetype, round joins (the default),
 no arrow, the identity position and \code{colour}, \code{alpha} and \code{linewidth}
 constant within each group (as \code{geom_path()} then draws each group as one
 polyline); otherwise, and when the coord does not clip to the panel, the
-reduced rows are drawn, with a message.
+reduced rows are drawn, with a message. Layers switched by
+\code{\link[=ggfast_enable]{ggfast_enable()}} do not use raster mode: a dense \code{geom_path()} is drawn
+from its reduced rows. The stroking code is a port to Rust of parts of
+Anti-Grain Geometry 2.4 (see the LICENSE.note file).
 
 Groups follow ggplot2 (the \code{group} aesthetic if mapped, otherwise every
 discrete mapped aesthetic, within each facet panel); rows of a group need
@@ -177,8 +184,8 @@ not be contiguous. A run of rows with a missing x or y breaks the path as
 in \code{geom_path()} and keeps its first and last row; rows with an infinite
 coordinate are all kept. Facets with free scales use each panel's own
 range. Transformed scales, coord and scale limits, \code{coord_flip()},
-non-linear coords (drawn unreduced with a message) and small data (at most
-\code{4 * n_bins} rows, drawn as it is) work as in \code{\link[=geom_line_fast]{geom_line_fast()}}.
+non-linear coords (the full data is drawn, with a message) and small data
+(at most \code{4 * n_bins} rows, drawn as it is) work as in \code{\link[=geom_line_fast]{geom_line_fast()}}.
 Arrows are drawn at the same ends.
 }
 \section{Not pixel-identical to geom_path()}{
@@ -209,7 +216,8 @@ pixel of either image was within 1 px of ink in the other.
     strip.text = ggplot2::element_text(colour = "#2b1f12", hjust = 0),
     geom = ggplot2::element_geom(ink = "#bf5a36", paper = "#fbf6ec"),
     palette.colour.discrete = c("#bf5a36", "#7c8a4e", "#3f5d72", "#d4a03c"),
-    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
+    palette.fill.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c"),
+    palette.colour.continuous = c("#eadbbd", "#d4a03c", "#bf5a36", "#5a2a1c")))}
 library(ggplot2)
 set.seed(1)
 n <- 1e5
