@@ -2273,29 +2273,39 @@ struct InkCells {
     hi: Vec<std::sync::atomic::AtomicI32>,
 }
 
-struct CellCursor<'a> {
-    cells: &'a InkCells,
+/// Where CellCursor puts each cell it completes (cover and area of the
+/// cell at column x, row y of the raster).
+trait CellSink {
+    fn add_cell(&self, x: i32, y: i32, cover: i32, area: i32);
+}
+
+impl CellSink for InkCells {
+    #[inline]
+    fn add_cell(&self, x: i32, y: i32, cover: i32, area: i32) {
+        if y >= 0 && y < self.h && x < self.w {
+            let col = if x < 0 { 0 } else { x + 1 };
+            let k = (y * (self.w + 1) + col) as usize;
+            self.cover[k].fetch_add(cover, Ordering::Relaxed);
+            self.area[k].fetch_add(area, Ordering::Relaxed);
+            self.lo[y as usize].fetch_min(col, Ordering::Relaxed);
+            self.hi[y as usize].fetch_max(col, Ordering::Relaxed);
+        }
+    }
+}
+
+struct CellCursor<'a, S: CellSink = InkCells> {
+    cells: &'a S,
     x: i32,
     y: i32,
     cover: i32,
     area: i32,
 }
 
-impl CellCursor<'_> {
+impl<S: CellSink> CellCursor<'_, S> {
     #[inline]
     fn flush(&mut self) {
-        if (self.cover | self.area) != 0
-            && self.y >= 0
-            && self.y < self.cells.h
-            && self.x < self.cells.w
-        {
-            let c = self.cells;
-            let col = if self.x < 0 { 0 } else { self.x + 1 };
-            let k = (self.y * (c.w + 1) + col) as usize;
-            c.cover[k].fetch_add(self.cover, Ordering::Relaxed);
-            c.area[k].fetch_add(self.area, Ordering::Relaxed);
-            c.lo[self.y as usize].fetch_min(col, Ordering::Relaxed);
-            c.hi[self.y as usize].fetch_max(col, Ordering::Relaxed);
+        if (self.cover | self.area) != 0 {
+            self.cells.add_cell(self.x, self.y, self.cover, self.area);
         }
         self.cover = 0;
         self.area = 0;
@@ -2516,7 +2526,7 @@ fn agg_mul_div(a: i32, b: i32, c: i32) -> i32 {
     agg_iround(a as f64 * b as f64 / c as f64)
 }
 
-impl CellCursor<'_> {
+impl<S: CellSink> CellCursor<'_, S> {
     /// rasterizer_sl_clip::line_clip_y(); coordinates in device subpixels.
     fn line_clip_y(&mut self, cb: &InkClip, x1: i32, y1: i32, x2: i32, y2: i32, f1: u32, f2: u32) {
         let (f1, f2) = (f1 & 10, f2 & 10);
@@ -2611,7 +2621,7 @@ impl CellCursor<'_> {
 /// device is first cut in floating point (a part beyond the left edge kept
 /// as a vertical line, which keeps its cover), so that the subpixel
 /// integers cannot overflow; AGG would overflow there.
-fn ink_edge(cur: &mut CellCursor, cb: &InkClip, a: (f64, f64), b: (f64, f64)) {
+fn ink_edge<S: CellSink>(cur: &mut CellCursor<S>, cb: &InkClip, a: (f64, f64), b: (f64, f64)) {
     const BIG: f64 = 1048576.0;
     let (mut a, mut b) = (a, b);
     if !(a.0.is_finite() && a.1.is_finite() && b.0.is_finite() && b.1.is_finite()) {
@@ -3814,6 +3824,382 @@ fn count_prep_raw(
     let si: Vec<i32> = rows.iter().map(|r| (r.0 + 1) as i32).collect();
     let sums: Vec<f64> = rows.iter().map(|r| r.1).collect();
     list!(standin = si, sum = sums).into_robj()
+}
+
+// ---------------------------------------------------------------------------
+// Per-group summaries (geom_boxplot_fast, stat_summary_fast)
+//
+// The stand-in reduction (bins_prep_raw, count_prep_raw) hands ggplot2 a few
+// rows per cell; these kernels compute from all rows what the stock stats
+// compute per group. A row belongs to slot `cell_slot[cell[i] - 1]` (1-based;
+// 0 = none; `cell` empty: every row is in cell 1) and takes part only if its
+// value, and its other position when one is given, is finite: ggplot2
+// removes the other rows before the stat runs.
+// ---------------------------------------------------------------------------
+
+/// The rows of each slot in row order (a stable counting sort): offsets
+/// (n_slots + 1) into the returned rows (0-based).
+fn slot_rows(
+    v: &[f64],
+    other: &[f64],
+    cell: &[i32],
+    cell_slot: &[i32],
+    n_slots: usize,
+) -> (Vec<usize>, Vec<u32>) {
+    let n = v.len();
+    if (!other.is_empty() && other.len() != n) || (!cell.is_empty() && cell.len() != n) {
+        throw_r_error("length mismatch");
+    }
+    if n > u32::MAX as usize {
+        throw_r_error("too many rows");
+    }
+    if cell_slot.is_empty() || cell_slot.iter().any(|&s| s < 0 || s as usize > n_slots) {
+        throw_r_error("slot id out of range");
+    }
+    if cell.iter().any(|&c| c < 1 || c as usize > cell_slot.len()) {
+        throw_r_error("cell id out of range");
+    }
+    let slot = |i: usize| -> usize {
+        if !v[i].is_finite() || (!other.is_empty() && !other[i].is_finite()) {
+            return 0;
+        }
+        let c = if cell.is_empty() { 1 } else { cell[i] as usize };
+        cell_slot[c - 1] as usize
+    };
+    let mut off = vec![0usize; n_slots + 1];
+    for i in 0..n {
+        let s = slot(i);
+        if s > 0 {
+            off[s] += 1;
+        }
+    }
+    for s in 1..=n_slots {
+        off[s] += off[s - 1];
+    }
+    let mut pos = off.clone();
+    let mut rows = vec![0u32; off[n_slots]];
+    for i in 0..n {
+        let s = slot(i);
+        if s > 0 {
+            rows[pos[s - 1]] = i as u32;
+            pos[s - 1] += 1;
+        }
+    }
+    (off, rows)
+}
+
+/// Puts the order statistics at the sorted, distinct 0-based positions
+/// `pos` in place (as sort(x, partial = pos + 1) does).
+fn select_positions(s: &mut [f64], pos: &[usize]) {
+    let mut start = 0usize;
+    for &k in pos {
+        if k < start || k >= s.len() {
+            continue;
+        }
+        s[start..].select_nth_unstable_by(k - start, |a, b| a.total_cmp(b));
+        start = k + 1;
+    }
+}
+
+/// The 0-based order statistics R's quantile(type = 7) reads for `probs`
+/// (in [0, 1]) of n > 0 values: floor and ceiling of 1 + (n - 1) p.
+fn q7_positions(n: usize, probs: &[f64]) -> Vec<usize> {
+    let nm1 = (n - 1) as f64;
+    let mut pos = Vec::with_capacity(2 * probs.len());
+    for &p in probs {
+        let index = 1.0 + nm1 * p;
+        pos.push(index.floor() as usize - 1);
+        pos.push(index.ceil() as usize - 1);
+    }
+    pos
+}
+
+/// R's quantile(x, probs, type = 7) from values whose order statistics at
+/// q7_positions() are in place: the same operations as quantile.default().
+fn q7_values(s: &[f64], probs: &[f64]) -> Vec<f64> {
+    let nm1 = (s.len() - 1) as f64;
+    probs
+        .iter()
+        .map(|&p| {
+            let index = 1.0 + nm1 * p;
+            let lo = index.floor();
+            let q = s[lo as usize - 1];
+            let xh = s[index.ceil() as usize - 1];
+            if index > lo && xh != q {
+                let h = index - lo;
+                (1.0 - h) * q + h * xh
+            } else {
+                q
+            }
+        })
+        .collect()
+}
+
+/// Sum with Neumaier's compensation: within a few units in the last place
+/// of the exact sum, whatever the number of terms. Falls back to the plain
+/// sum if that overflows.
+fn sum_comp<I: Iterator<Item = f64>>(it: I) -> f64 {
+    let (mut s, mut c) = (0.0f64, 0.0f64);
+    for x in it {
+        let t = s + x;
+        if s.abs() >= x.abs() {
+            c += (s - t) + x;
+        } else {
+            c += (x - t) + s;
+        }
+        s = t;
+    }
+    let r = s + c;
+    if r.is_finite() {
+        r
+    } else {
+        s
+    }
+}
+
+/// Boxplot statistics per slot, as StatBoxplot$compute_group() computes them
+/// without weights: quantiles of type 7 at 0, 0.25, 0.5, 0.75 and 1, the
+/// outliers (values below lower - coef * iqr or above upper + coef * iqr, in
+/// row order) and, if there are any, the whisker ends (range of the lower
+/// hinge, median, upper hinge and the other values). Returns list(n, stats,
+/// out, out_off): per slot the number of rows, five statistics (ymin, lower,
+/// middle, upper, ymax; NaN for an empty slot), the outliers of all slots
+/// one after the other, and n_slots + 1 offsets into them.
+/// @noRd
+#[extendr]
+fn boxplot_stats_raw(
+    v: &[f64],
+    other: &[f64],
+    cell: &[i32],
+    cell_slot: &[i32],
+    n_slots: i32,
+    coef: f64,
+    parallel: bool,
+) -> Robj {
+    let ns = n_slots.max(0) as usize;
+    let (off, rows) = slot_rows(v, other, cell, cell_slot, ns);
+    let one = |g: usize| -> (i32, [f64; 5], Vec<f64>) {
+        let r = &rows[off[g]..off[g + 1]];
+        if r.is_empty() {
+            return (0, [f64::NAN; 5], Vec::new());
+        }
+        let probs = [0.0, 0.25, 0.5, 0.75, 1.0];
+        let mut s: Vec<f64> = r.iter().map(|&i| v[i as usize]).collect();
+        let mut pos = q7_positions(s.len(), &probs);
+        pos.sort_unstable();
+        pos.dedup();
+        select_positions(&mut s, &pos);
+        let q = q7_values(&s, &probs);
+        let iqr = q[3] - q[1];
+        let lo_t = q[1] - coef * iqr;
+        let hi_t = q[3] + coef * iqr;
+        let mut out = Vec::new();
+        let (mut mn, mut mx) = (q[1].min(q[2]).min(q[3]), q[1].max(q[2]).max(q[3]));
+        for &i in r {
+            let y = v[i as usize];
+            if y < lo_t || y > hi_t {
+                out.push(y);
+            } else {
+                if y < mn {
+                    mn = y;
+                }
+                if y > mx {
+                    mx = y;
+                }
+            }
+        }
+        let stats = if out.is_empty() {
+            [q[0], q[1], q[2], q[3], q[4]]
+        } else {
+            [mn, q[1], q[2], q[3], mx]
+        };
+        (r.len() as i32, stats, out)
+    };
+    let res: Vec<(i32, [f64; 5], Vec<f64>)> = if parallel && ns > 1 {
+        with_pool(|| (0..ns).into_par_iter().map(one).collect())
+    } else {
+        (0..ns).map(one).collect()
+    };
+    let mut n = Vec::with_capacity(ns);
+    let mut stats = Vec::with_capacity(5 * ns);
+    let mut out = Vec::new();
+    let mut out_off = vec![0i32];
+    for (k, s, o) in res {
+        n.push(k);
+        stats.extend_from_slice(&s);
+        out.extend(o);
+        out_off.push(out.len() as i32);
+    }
+    list!(n = n, stats = stats, out = out, out_off = out_off).into_robj()
+}
+
+/// Summaries per slot and, if `key` is given, per distinct key value within
+/// the slot (0 and -0 alike), for stat_summary(). Each summary is of the
+/// values of its rows in row order. Always: n, sum (compensated), min, max.
+/// `flags`: 1 = mean as R's mean() computes it (sum / n, then the mean of
+/// the residuals added: both sums compensated); 2 = also the sum of squared
+/// deviations from that mean (var() = ss / (n - 1)); 4 = the sum of squared
+/// deviations from sum / n (Hmisc's smean.sdl(), smean.cl.normal()); 8 =
+/// order statistics: the median's (positions (n + 1) %/% 2 and the next)
+/// and quantile(type = 7) at `probs`. Returns list(slot, key, n, sum, min,
+/// max, mean, ss, ss_h, med_lo, med_hi, q), one value per summary (q:
+/// length(probs) per summary), NaN where not computed.
+/// @noRd
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn summary_stats_raw(
+    v: &[f64],
+    key: &[f64],
+    cell: &[i32],
+    cell_slot: &[i32],
+    n_slots: i32,
+    probs: &[f64],
+    flags: i32,
+    parallel: bool,
+) -> Robj {
+    let ns = n_slots.max(0) as usize;
+    if probs.iter().any(|p| !(0.0..=1.0).contains(p)) {
+        throw_r_error("probs must be in [0, 1]");
+    }
+    let (off, rows) = slot_rows(v, key, cell, cell_slot, ns);
+    let nq = probs.len();
+    // one summary: (slot, key, [n, sum, min, max, mean, ss, ss_h, lo, hi], q)
+    type Row = (i32, f64, [f64; 9], Vec<f64>);
+    let summarise = |slot: usize, kv: f64, x: &mut Vec<f64>| -> Row {
+        let n = x.len();
+        let nf = n as f64;
+        let sum = sum_comp(x.iter().copied());
+        let (mut mn, mut mx) = (f64::INFINITY, f64::NEG_INFINITY);
+        for &y in x.iter() {
+            if y < mn {
+                mn = y;
+            }
+            if y > mx {
+                mx = y;
+            }
+        }
+        let mut mean = f64::NAN;
+        let mut ss = f64::NAN;
+        let mut ss_h = f64::NAN;
+        if flags & 3 != 0 {
+            let m0 = sum / nf;
+            mean = if m0.is_finite() {
+                m0 + sum_comp(x.iter().map(|&y| y - m0)) / nf
+            } else {
+                m0
+            };
+            if flags & 2 != 0 {
+                ss = sum_comp(x.iter().map(|&y| (y - mean) * (y - mean)));
+            }
+        }
+        if flags & 4 != 0 {
+            let xbar = sum / nf;
+            ss_h = sum_comp(x.iter().map(|&y| (y - xbar) * (y - xbar)));
+        }
+        let (mut lo, mut hi) = (f64::NAN, f64::NAN);
+        let mut q = vec![f64::NAN; nq];
+        if flags & 8 != 0 {
+            let half = n.div_ceil(2); // (n + 1) %/% 2, 1-based
+            let mut pos = q7_positions(n, probs);
+            pos.push(half - 1);
+            if half < n {
+                pos.push(half);
+            }
+            pos.sort_unstable();
+            pos.dedup();
+            select_positions(x, &pos);
+            lo = x[half - 1];
+            hi = if half < n { x[half] } else { f64::NAN };
+            q = q7_values(x, probs);
+        }
+        (
+            (slot + 1) as i32,
+            kv,
+            [nf, sum, mn, mx, mean, ss, ss_h, lo, hi],
+            q,
+        )
+    };
+    let one = |g: usize| -> Vec<Row> {
+        let r = &rows[off[g]..off[g + 1]];
+        if r.is_empty() {
+            return Vec::new();
+        }
+        if key.is_empty() {
+            let mut x: Vec<f64> = r.iter().map(|&i| v[i as usize]).collect();
+            return vec![summarise(g, f64::NAN, &mut x)];
+        }
+        // rows ordered by key bits, then row: runs of equal keys
+        let mut kr: Vec<(u64, u32)> = r
+            .iter()
+            .map(|&i| (count_key_bits(key[i as usize]), i))
+            .collect();
+        kr.sort_unstable();
+        let mut out = Vec::new();
+        let mut a = 0usize;
+        while a < kr.len() {
+            let mut b = a + 1;
+            while b < kr.len() && kr[b].0 == kr[a].0 {
+                b += 1;
+            }
+            let first = kr[a].1 as usize;
+            let mut x: Vec<f64> = kr[a..b].iter().map(|p| v[p.1 as usize]).collect();
+            out.push(summarise(g, key[first], &mut x));
+            a = b;
+        }
+        out
+    };
+    let parts: Vec<Vec<Row>> = if parallel && ns > 1 {
+        with_pool(|| (0..ns).into_par_iter().map(one).collect())
+    } else {
+        (0..ns).map(one).collect()
+    };
+    let total: usize = parts.iter().map(|p| p.len()).sum();
+    let mut slot = Vec::with_capacity(total);
+    let mut kv = Vec::with_capacity(total);
+    let mut cols: Vec<Vec<f64>> = (0..9).map(|_| Vec::with_capacity(total)).collect();
+    let mut q = Vec::with_capacity(total * nq);
+    for (s, k, c, qq) in parts.into_iter().flatten() {
+        slot.push(s);
+        kv.push(k);
+        for (j, col) in cols.iter_mut().enumerate() {
+            col.push(c[j]);
+        }
+        q.extend(qq);
+    }
+    let n: Vec<i32> = cols[0].iter().map(|&x| x as i32).collect();
+    list!(
+        slot = slot,
+        key = kv,
+        n = n,
+        sum = cols[1].clone(),
+        min = cols[2].clone(),
+        max = cols[3].clone(),
+        mean = cols[4].clone(),
+        ss = cols[5].clone(),
+        ss_h = cols[6].clone(),
+        med_lo = cols[7].clone(),
+        med_hi = cols[8].clone(),
+        q = q
+    )
+    .into_robj()
+}
+
+/// The values of each slot in row order (rows as for slot_rows()), for
+/// geom_violin_fast(). Returns list(off, vals): the values of slot k (1-based)
+/// are vals at positions off(k) + 1 to off(k + 1).
+/// @noRd
+#[extendr]
+fn slot_values_raw(
+    v: &[f64],
+    other: &[f64],
+    cell: &[i32],
+    cell_slot: &[i32],
+    n_slots: i32,
+) -> Robj {
+    let (off, rows) = slot_rows(v, other, cell, cell_slot, n_slots.max(0) as usize);
+    let vals: Vec<f64> = rows.iter().map(|&i| v[i as usize]).collect();
+    let off: Vec<f64> = off.iter().map(|&o| o as f64).collect();
+    list!(off = off, vals = vals).into_robj()
 }
 
 /// Histogram counts: per bin of `breaks` (ggplot2's fuzzy breaks, closed on
@@ -5516,6 +5902,711 @@ fn stamp_points_raw(
     out.into_robj()
 }
 
+// Point shapes as ragg draws them (geom_point_fast() ink mode for every
+// shape other than a constant 16, 19, 20 or "." with nothing but size,
+// alpha and colour mapped). R's graphics engine (GESymbol() in engine.c)
+// turns a pch into rectangles, circles, polygons and lines; ragg 1.5
+// (AggDevice::drawRect / drawCircle / drawPolygon / drawLine) fills each
+// primitive and then strokes it with AGG (round joins and caps, the
+// defaults grid passes for points), each pass rendered and composited on
+// its own. Both passes go through the AGG port above (stroker, cell
+// rasteriser, clipping to the panel), so the coverage of every pass is
+// ragg's.
+
+/// One rendered pass of a shape: closed contours (offsets from the point's
+/// centre, device pixels, v down) filled with the non-zero rule, in the
+/// colour of `role` (0 = colour, 1 = fill). `snap`: the fill of a
+/// rectangle, which ragg snaps to whole pixels when it is not stroked;
+/// `prim_stroked`: the pass's primitive also has a stroke pass.
+struct ShapePass {
+    contours: Vec<Vec<(f64, f64)>>,
+    role: u8,
+    stroke: bool,
+    snap: bool,
+    prim_stroked: bool,
+}
+
+struct ShapeTemplate {
+    passes: Vec<ShapePass>,
+    reach: i64,
+}
+
+/// A primitive of GESymbol(): rectangle (corners as R passes them to
+/// GERect()), circle (radius), polygon or line, with the source of its
+/// fill (None, 0 = colour, 1 = fill) and whether it is stroked.
+enum ShapePrim {
+    Rect(f64, f64, f64, f64),
+    Circle(f64),
+    Poly(Vec<(f64, f64)>),
+    Line((f64, f64), (f64, f64)),
+}
+
+// GESymbol()'s constants
+const PCH_RADIUS: f64 = 0.375;
+const PCH_SMALL: f64 = 0.25;
+const PCH_SQRC: f64 = 0.886_226_925_452_758;
+const PCH_DMDC: f64 = 1.253_314_137_315_500_3;
+const PCH_TRC0: f64 = 1.555_120_301_556_214_2;
+const PCH_TRC1: f64 = 1.346_773_687_088_598_4;
+const PCH_TRC2: f64 = 0.777_560_150_778_107_1;
+
+/// The primitives GESymbol() draws for pch (0 to 25, or 46 for ".") at
+/// symbol size s device pixels (font size; square pixels), in device
+/// coordinates relative to the centre with v down (R's device y on ragg
+/// grows downwards, so R's "y + yc" with a negative device height yc is
+/// v - |yc| here). dot: half size of "." in pixels. Each entry:
+/// (primitive, fill source, stroked).
+fn pch_prims(pch: i32, s: f64, dot: f64) -> Option<Vec<(ShapePrim, Option<u8>, bool)>> {
+    use ShapePrim::*;
+    let a = PCH_RADIUS * s;
+    let b = std::f64::consts::SQRT_2 * PCH_RADIUS * s;
+    let rect = |c: f64| Rect(-c, c, c, -c);
+    let tri_up = |a: f64| {
+        Poly(vec![
+            (0.0, -PCH_TRC0 * a),
+            (PCH_TRC1 * a, PCH_TRC2 * a),
+            (-PCH_TRC1 * a, PCH_TRC2 * a),
+        ])
+    };
+    let tri_down = |a: f64| {
+        Poly(vec![
+            (0.0, PCH_TRC0 * a),
+            (PCH_TRC1 * a, -PCH_TRC2 * a),
+            (-PCH_TRC1 * a, -PCH_TRC2 * a),
+        ])
+    };
+    // GESymbol's diamonds 5 and 9 / 18 start at the left vertex
+    let diamond = |c: f64| Poly(vec![(-c, 0.0), (0.0, -c), (c, 0.0), (0.0, c)]);
+    let plus = |c: f64| vec![Line((-c, 0.0), (c, 0.0)), Line((0.0, c), (0.0, -c))];
+    let times = |c: f64| vec![Line((-c, c), (c, -c)), Line((-c, -c), (c, c))];
+    let open = |v: Vec<ShapePrim>| v.into_iter().map(|p| (p, None, true)).collect::<Vec<_>>();
+    let out = match pch {
+        0 => open(vec![rect(a)]),
+        1 => open(vec![Circle(a)]),
+        2 => open(vec![tri_up(a)]),
+        3 => open(plus(b)),
+        4 => open(times(a)),
+        5 => open(vec![diamond(b)]),
+        6 => open(vec![tri_down(a)]),
+        7 => {
+            let mut v = vec![rect(a)];
+            v.extend(times(a));
+            open(v)
+        }
+        8 => {
+            let mut v = times(a);
+            v.extend(plus(b));
+            open(v)
+        }
+        9 => {
+            let mut v = plus(b);
+            v.push(diamond(b));
+            open(v)
+        }
+        10 => {
+            let mut v = vec![Circle(a)];
+            v.extend(plus(a));
+            open(v)
+        }
+        11 => {
+            let h = 0.5 * (PCH_TRC2 * a + PCH_TRC0 * a);
+            let x = PCH_TRC1 * a;
+            open(vec![
+                Poly(vec![(0.0, PCH_TRC0 * a), (x, -h), (-x, -h)]),
+                Poly(vec![(0.0, -PCH_TRC0 * a), (x, h), (-x, h)]),
+            ])
+        }
+        12 => {
+            let mut v = plus(a);
+            v.push(rect(a));
+            open(v)
+        }
+        13 => {
+            let mut v = vec![Circle(a)];
+            v.extend(times(a));
+            open(v)
+        }
+        14 => open(vec![Poly(vec![(0.0, -a), (a, a), (-a, a)]), rect(a)]),
+        15 => vec![(
+            Poly(vec![(-a, a), (a, a), (a, -a), (-a, -a)]),
+            Some(0),
+            false,
+        )],
+        16 => vec![(Circle(a), Some(0), false)],
+        17 => vec![(tri_up(a), Some(0), false)],
+        18 => vec![(diamond(a), Some(0), false)],
+        19 => vec![(Circle(a), Some(0), true)],
+        20 => vec![(Circle(PCH_SMALL * s), Some(0), true)],
+        21 => vec![(Circle(a), Some(1), true)],
+        22 => vec![(rect(PCH_RADIUS * PCH_SQRC * s), Some(1), true)],
+        23 => {
+            let d = PCH_DMDC * a;
+            vec![(
+                Poly(vec![(0.0, d), (d, 0.0), (0.0, -d), (-d, 0.0)]),
+                Some(1),
+                true,
+            )]
+        }
+        24 => vec![(tri_up(a), Some(1), true)],
+        25 => vec![(tri_down(a), Some(1), true)],
+        46 => vec![(rect(dot), Some(0), false)],
+        _ => return None,
+    };
+    Some(out)
+}
+
+/// vertex_sequence: drops a vertex within 1e-14 px of the one before it
+/// (and, closed, of the first one); returns the vertices and the distances
+/// to the next vertex (closed: the last one to the first).
+fn agg_vertex_sequence(v: &[(f64, f64)], closed: bool) -> (Vec<(f64, f64)>, Vec<f64>) {
+    let d = |a: (f64, f64), b: (f64, f64)| {
+        ((b.0 - a.0) * (b.0 - a.0) + (b.1 - a.1) * (b.1 - a.1)).sqrt()
+    };
+    let mut out: Vec<(f64, f64)> = Vec::with_capacity(v.len());
+    for &p in v {
+        let keep = match out.last() {
+            Some(&q) => d(q, p) > 1e-14,
+            None => true,
+        };
+        if keep {
+            out.push(p);
+        }
+    }
+    if closed {
+        while out.len() > 1 && d(out[out.len() - 1], out[0]) <= 1e-14 {
+            out.pop();
+        }
+    }
+    let m = out.len();
+    let dist = (0..m)
+        .map(|i| {
+            if i + 1 < m {
+                d(out[i], out[i + 1])
+            } else {
+                d(out[i], out[0])
+            }
+        })
+        .collect();
+    (out, dist)
+}
+
+/// The outline contours vcgen_stroke makes of a polyline (closed: outer
+/// and inner outline, joins only; open: one contour with caps).
+fn agg_stroke_contours(st: &Stroker, v: &[(f64, f64)], closed: bool) -> Vec<Vec<(f64, f64)>> {
+    let (v, dist) = agg_vertex_sequence(v, closed);
+    let m = v.len();
+    let mut tmp = Vec::with_capacity(16);
+    if closed && m >= 3 {
+        let mut o1 = Vec::new();
+        for k in 0..m {
+            let p = (k + m - 1) % m;
+            st.join(&mut tmp, v[p], v[k], v[(k + 1) % m], dist[p], dist[k]);
+            o1.extend_from_slice(&tmp);
+        }
+        let mut o2 = Vec::new();
+        for k in (0..m).rev() {
+            let p = (k + m - 1) % m;
+            st.join(&mut tmp, v[(k + 1) % m], v[k], v[p], dist[k], dist[p]);
+            o2.extend_from_slice(&tmp);
+        }
+        return vec![o1, o2];
+    }
+    if m < 2 {
+        return Vec::new();
+    }
+    // an open polyline (a closed one of two vertices is stroked as open)
+    let dist = &dist[..m - 1];
+    let mut o = Vec::new();
+    for k in 0..2 * m - 2 {
+        st.part(&mut tmp, &v, dist, k);
+        o.extend_from_slice(&tmp);
+    }
+    vec![o]
+}
+
+/// Passes of pch at symbol size s px and line width lw px (lw <= 0: no
+/// stroke passes), for one point centred at the origin.
+fn shape_template(pch: i32, s: f64, lw: f64, dot: f64) -> Option<ShapeTemplate> {
+    let prims = pch_prims(pch, s, dot)?;
+    let st = Stroker {
+        width: lw / 2.0,
+        width_eps: lw / 2.0 / 1024.0,
+        line_join: 1,
+        cap: 1,
+        inner_miter_limit: 1.01,
+        approx_scale: 1.0,
+    };
+    let mut passes = Vec::new();
+    for (prim, fill, stroked) in prims {
+        let stroked = stroked && lw > 0.0;
+        let (path, closed, rect) = match prim {
+            ShapePrim::Rect(x0, y0, x1, y1) => {
+                (vec![(x0, y0), (x0, y1), (x1, y1), (x1, y0)], true, true)
+            }
+            ShapePrim::Circle(r) => {
+                let (r, nv) = ragg_circle(r);
+                (regular_polygon(0.0, 0.0, r, nv), true, false)
+            }
+            ShapePrim::Poly(v) => (v, true, false),
+            ShapePrim::Line(a, b) => (vec![a, b], false, false),
+        };
+        if let Some(role) = fill {
+            passes.push(ShapePass {
+                contours: vec![path.clone()],
+                role,
+                stroke: false,
+                snap: rect,
+                prim_stroked: stroked,
+            });
+        }
+        if stroked {
+            passes.push(ShapePass {
+                contours: agg_stroke_contours(&st, &path, closed),
+                role: 0,
+                stroke: true,
+                snap: false,
+                prim_stroked: true,
+            });
+        }
+    }
+    let mut ext: f64 = 0.0;
+    for p in &passes {
+        for c in &p.contours {
+            for &(u, v) in c {
+                ext = ext.max(u.abs()).max(v.abs());
+            }
+        }
+    }
+    if !ext.is_finite() {
+        return None;
+    }
+    Some(ShapeTemplate {
+        passes,
+        reach: ext.ceil() as i64 + 2,
+    })
+}
+
+/// Cell accumulator for one point at a time, as InkCells but for one
+/// thread (no atomics): a box of w x h pixels.
+struct PointCells {
+    w: i32,
+    h: i32,
+    cover: Vec<std::cell::Cell<i32>>,
+    area: Vec<std::cell::Cell<i32>>,
+    lo: Vec<std::cell::Cell<i32>>,
+    hi: Vec<std::cell::Cell<i32>>,
+}
+
+impl PointCells {
+    fn new(w: usize, h: usize) -> PointCells {
+        use std::cell::Cell;
+        let n = (w + 1) * h;
+        PointCells {
+            w: w as i32,
+            h: h as i32,
+            cover: (0..n).map(|_| Cell::new(0)).collect(),
+            area: (0..n).map(|_| Cell::new(0)).collect(),
+            lo: (0..h).map(|_| Cell::new(i32::MAX)).collect(),
+            hi: (0..h).map(|_| Cell::new(-1)).collect(),
+        }
+    }
+}
+
+impl CellSink for PointCells {
+    #[inline]
+    fn add_cell(&self, x: i32, y: i32, cover: i32, area: i32) {
+        if y >= 0 && y < self.h && x < self.w {
+            let col = if x < 0 { 0 } else { x + 1 };
+            let k = (y * (self.w + 1) + col) as usize;
+            self.cover[k].set(self.cover[k].get() + cover);
+            self.area[k].set(self.area[k].get() + area);
+            let (lo, hi) = (&self.lo[y as usize], &self.hi[y as usize]);
+            lo.set(lo.get().min(col));
+            hi.set(hi.get().max(col));
+        }
+    }
+}
+
+/// Pixels around the centre pixel a point of symbol size s and line width
+/// lw can touch (an upper bound of every shape's template reach).
+fn shape_reach_bound(s: f64, lw: f64, dot: f64) -> i64 {
+    (0.6 * s.max(0.0) + lw.max(0.0) + dot.max(0.5) + 1.0).ceil() as i64 + 2
+}
+
+/// Geometry of every pass of the shapes of pch 0 to 25 and 46 (".") for
+/// tests: list of passes (empty list for an unknown pch), each list(role,
+/// stroke, contours = list of offsets from the centre in device pixels, v
+/// down, as c(u, v) of each contour's vertices).
+/// @noRd
+#[extendr]
+fn shape_template_raw(pch: i32, s: f64, lw: f64, dot: f64) -> Robj {
+    let t = match shape_template(pch, s, lw, dot) {
+        Some(t) => t,
+        None => return List::from_values(Vec::<Robj>::new()).into_robj(),
+    };
+    let passes: Vec<Robj> = t
+        .passes
+        .iter()
+        .map(|p| {
+            let cs: Vec<Robj> = p
+                .contours
+                .iter()
+                .map(|c| {
+                    let mut v: Vec<f64> = c.iter().map(|q| q.0).collect();
+                    v.extend(c.iter().map(|q| q.1));
+                    v.into_robj()
+                })
+                .collect();
+            list!(
+                role = p.role as i32,
+                stroke = p.stroke,
+                contours = List::from_values(cs)
+            )
+            .into_robj()
+        })
+        .collect();
+    List::from_values(passes).into_robj()
+}
+
+/// Draws the points of one panel with per-row shape, size, line width,
+/// colour, fill and alpha, as ragg draws them (see pch_prims()), and
+/// returns the row-major nativeRaster (w x h ints, top row first). Per-row
+/// vectors (empty = the constant after it): shp (pch 0 to 25 or 46; others
+/// and NA not drawn) / shape0; fs, the symbol size in device pixels
+/// (font size, as grid passes it) / fs0; lw, the line width in device
+/// pixels / lw0; cid and fid, 1-based colour and fill entries of pal
+/// (4 straight RGBA values 0-1 per entry, NaN = missing colour) / cid0,
+/// fid0 (a missing colour: the row is not drawn, as geom_point() removes
+/// it; a missing fill: no fill); alpha (replaces the alpha of colour and fill after rounding to 8
+/// bits, as ggplot2::alpha(); NaN keeps it). dot: half size of "." in
+/// pixels. Passes are composited source-over in data order per pixel, in
+/// floating point (ragg rounds to 8 bits after every pass). Rows are split
+/// into bands drawn in parallel; each band draws its points in data order.
+/// @noRd
+#[extendr]
+fn stamp_shapes_raw(
+    x: &[f64],
+    y: &[f64],
+    panel: &[i32],
+    which_panel: i32,
+    map: &[f64],
+    w: i32,
+    h: i32,
+    origin: &[f64],
+    shp: &[i32],
+    shape0: i32,
+    fs: &[f64],
+    fs0: f64,
+    lw: &[f64],
+    lw0: f64,
+    cid: &[i32],
+    cid0: i32,
+    fid: &[i32],
+    fid0: i32,
+    pal: &[f64],
+    alpha: &[f64],
+    dot: f64,
+    parallel: bool,
+) -> Robj {
+    let n = x.len();
+    let bad = |v: usize| v != 0 && v != n;
+    if y.len() != n
+        || bad(panel.len())
+        || bad(shp.len())
+        || bad(fs.len())
+        || bad(lw.len())
+        || bad(cid.len())
+        || bad(fid.len())
+        || bad(alpha.len())
+    {
+        throw_r_error("length mismatch");
+    }
+    if pal.len() % 4 != 0 || origin.len() != 2 {
+        throw_r_error("bad palette or origin");
+    }
+    let dm = DevMap::from_slice(map);
+    let (w, h) = (w.max(0) as usize, h.max(0) as usize);
+    if w == 0 || h == 0 {
+        return Vec::<i32>::new().into_robj();
+    }
+    let npal = pal.len() / 4;
+    let cols: Vec<[f32; 4]> = (0..npal)
+        .map(|l| {
+            [
+                pal[4 * l] as f32,
+                pal[4 * l + 1] as f32,
+                pal[4 * l + 2] as f32,
+                pal[4 * l + 3] as f32,
+            ]
+        })
+        .collect();
+    let gf = |v: &[f64], c: f64, i: usize| if v.is_empty() { c } else { v[i] };
+    let gi = |v: &[i32], c: i32, i: usize| if v.is_empty() { c } else { v[i] };
+    // panel clip box in device subpixels (as path_ink_core())
+    let (ox, oy) = (origin[0].round(), origin[1].round());
+    let clip = InkClip {
+        x1: agg_iround((dm.el + ox) * INK_SCALE as f64),
+        y1: agg_iround((dm.et + oy) * INK_SCALE as f64),
+        x2: agg_iround((dm.er + ox) * INK_SCALE as f64),
+        y2: agg_iround((dm.eb + oy) * INK_SCALE as f64),
+        ox: 0,
+        oy: 0,
+    };
+    let reach_of = |i: usize| -> Option<i64> {
+        let (s, l) = (gf(fs, fs0, i), gf(lw, lw0, i));
+        if !s.is_finite() || !l.is_finite() {
+            return None;
+        }
+        Some(shape_reach_bound(s, l, dot))
+    };
+    let use_par = parallel && n > (1 << 12);
+    let nthreads = if use_par {
+        with_pool(rayon::current_num_threads).max(1)
+    } else {
+        1
+    };
+    let nbands = (nthreads * 4).min(h).max(1);
+    let band_rows = h.div_ceil(nbands);
+    let nbands = h.div_ceil(band_rows);
+    let bucket = |lo: usize, hi: usize| -> Vec<Vec<u32>> {
+        let mut b: Vec<Vec<u32>> = vec![Vec::new(); nbands];
+        for i in lo..hi {
+            if !in_panel(panel, which_panel, i) {
+                continue;
+            }
+            let reach = match reach_of(i) {
+                Some(k) => k,
+                None => continue,
+            };
+            if let Some((u, v)) = dm.map(x[i], y[i]) {
+                let (iu, iv) = (u.floor() as i64, v.floor() as i64);
+                if iu + reach < 0
+                    || iu - reach >= w as i64
+                    || iv + reach < 0
+                    || iv - reach >= h as i64
+                {
+                    continue;
+                }
+                let r0 = (iv - reach).max(0) as usize / band_rows;
+                let r1 = ((iv + reach).min(h as i64 - 1)) as usize / band_rows;
+                for bb in b.iter_mut().take(r1 + 1).skip(r0) {
+                    bb.push(i as u32);
+                }
+            }
+        }
+        b
+    };
+    let lists: Vec<Vec<u32>> = if use_par {
+        let chunk = n.div_ceil(nthreads * 4).max(1 << 12);
+        let starts: Vec<usize> = (0..n).step_by(chunk).collect();
+        let parts: Vec<Vec<Vec<u32>>> = with_pool(|| {
+            starts
+                .par_iter()
+                .map(|&s| bucket(s, (s + chunk).min(n)))
+                .collect()
+        });
+        (0..nbands)
+            .map(|bi| {
+                let mut v = Vec::with_capacity(parts.iter().map(|p| p[bi].len()).sum());
+                for p in parts.iter() {
+                    v.extend_from_slice(&p[bi]);
+                }
+                v
+            })
+            .collect()
+    } else {
+        bucket(0, n)
+    };
+    let colour_of = |id: i32, i: usize| -> Option<[f32; 4]> {
+        if id < 1 || id as usize > npal {
+            return None;
+        }
+        let mut c = cols[id as usize - 1];
+        if c[3].is_nan() || c[0].is_nan() {
+            return None;
+        }
+        if !alpha.is_empty() && !alpha[i].is_nan() {
+            // ggplot2::alpha() (farver): 8-bit alpha, ties to even
+            c[3] = ((alpha[i].clamp(0.0, 1.0) * 255.0).round_ties_even() / 255.0) as f32;
+        }
+        if c[3] <= 0.0 {
+            None
+        } else {
+            Some(c)
+        }
+    };
+    let draw_band = |bi: usize, rows: &mut [f32]| {
+        let row0 = (bi * band_rows) as i64;
+        let row1 = row0 + (rows.len() / (4 * w)) as i64;
+        let mut templates: std::collections::HashMap<(i32, u64, u64), std::rc::Rc<ShapeTemplate>> =
+            std::collections::HashMap::new();
+        // the template of the previous row (most rows share one)
+        let mut last: Option<((i32, u64, u64), std::rc::Rc<ShapeTemplate>)> = None;
+        let mut cellbufs: std::collections::HashMap<usize, PointCells> =
+            std::collections::HashMap::new();
+        let mut pts: Vec<(f64, f64)> = Vec::new();
+        for &iu32 in lists[bi].iter() {
+            let i = iu32 as usize;
+            let pch = gi(shp, shape0, i);
+            let (s, l) = (gf(fs, fs0, i), gf(lw, lw0, i));
+            // a missing colour removes the row (geom_point() drops rows with
+            // a missing colour, also when the shape has a fill)
+            let ci = gi(cid, cid0, i);
+            if ci < 1 || ci as usize > npal || cols[ci as usize - 1][0].is_nan() {
+                continue;
+            }
+            let col = colour_of(ci, i);
+            let fill = colour_of(gi(fid, fid0, i), i);
+            if col.is_none() && fill.is_none() {
+                continue;
+            }
+            let (u, v) = match dm.map(x[i], y[i]) {
+                Some(p) => p,
+                None => continue,
+            };
+            let key = (pch, s.to_bits(), l.max(0.0).to_bits());
+            if last.as_ref().map(|(k, _)| *k) != Some(key) {
+                if !templates.contains_key(&key) {
+                    if templates.len() >= 4096 {
+                        templates.clear();
+                    }
+                    match shape_template(pch, s, l, dot) {
+                        Some(t) => {
+                            templates.insert(key, std::rc::Rc::new(t));
+                        }
+                        None => continue,
+                    }
+                }
+                last = Some((key, templates[&key].clone()));
+            }
+            let t = &last.as_ref().unwrap().1;
+            let k = t.reach;
+            let side = (2 * k + 1) as usize;
+            let cells = cellbufs
+                .entry(side)
+                .or_insert_with(|| PointCells::new(side, side));
+            // centre in device pixels; the cell box's top-left device pixel
+            let (cu, cv) = (u + ox, v + oy);
+            let (bx, by) = (cu.floor() as i64 - k, cv.floor() as i64 - k);
+            let cb = InkClip {
+                ox: (bx as i32) * INK_SCALE,
+                oy: (by as i32) * INK_SCALE,
+                ..clip
+            };
+            let stroke_vis = col.is_some() && l > 0.0;
+            for p in &t.passes {
+                let c = match if p.role == 0 { col } else { fill } {
+                    Some(c) => c,
+                    None => continue,
+                };
+                let snap = p.snap && !(p.prim_stroked && stroke_vis);
+                {
+                    let mut cur = CellCursor {
+                        cells,
+                        x: i32::MIN,
+                        y: i32::MIN,
+                        cover: 0,
+                        area: 0,
+                    };
+                    for ct in &p.contours {
+                        pts.clear();
+                        if snap {
+                            pts.extend(
+                                ct.iter()
+                                    .map(|&(du, dv)| ((cu + du).round(), (cv + dv).round())),
+                            );
+                        } else {
+                            pts.extend(ct.iter().map(|&(du, dv)| (cu + du, cv + dv)));
+                        }
+                        let m = pts.len();
+                        for e in 0..m {
+                            ink_edge(&mut cur, &cb, pts[e], pts[(e + 1) % m]);
+                        }
+                    }
+                    cur.flush();
+                }
+                // sweep the cell box: coverage per pixel, composited into the
+                // band's rows; every cell is cleared
+                let wp = side + 1;
+                for j in 0..side {
+                    let lo = cells.lo[j].replace(i32::MAX);
+                    let hi = cells.hi[j].replace(-1);
+                    if lo > hi {
+                        continue;
+                    }
+                    let rr = by + j as i64 - oy as i64; // raster row
+                    let inside = rr >= row0 && rr < row1;
+                    let base = j * wp;
+                    let mut cover: i32 = 0;
+                    let mut colx = lo as usize;
+                    while colx < wp {
+                        let kk = base + colx;
+                        let cvv = cells.cover[kk].replace(0);
+                        let ar = cells.area[kk].replace(0);
+                        cover = cover.wrapping_add(cvv);
+                        if colx > 0 && inside {
+                            let rc = bx + colx as i64 - 1 - ox as i64; // raster column
+                            if rc >= 0 && rc < w as i64 {
+                                let a = agg_alpha((cover << (INK_SHIFT + 1)).wrapping_sub(ar));
+                                if a > 0 {
+                                    let o = c[3] * (a as f32 / 255.0);
+                                    let q = 4 * ((rr - row0) as usize * w + rc as usize);
+                                    let px = &mut rows[q..q + 4];
+                                    let t1 = 1.0 - o;
+                                    px[0] = px[0] * t1 + c[0] * o;
+                                    px[1] = px[1] * t1 + c[1] * o;
+                                    px[2] = px[2] * t1 + c[2] * o;
+                                    px[3] = px[3] * t1 + o;
+                                }
+                            }
+                        }
+                        colx += 1;
+                        if colx as i32 > hi && cover == 0 {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    };
+    let mut buf = vec![0f32; 4 * w * h];
+    let chunk_len = band_rows * w * 4;
+    if use_par {
+        with_pool(|| {
+            buf.par_chunks_mut(chunk_len)
+                .enumerate()
+                .for_each(|(bi, rows)| draw_band(bi, rows))
+        });
+    } else {
+        for (bi, rows) in buf.chunks_mut(chunk_len).enumerate() {
+            draw_band(bi, rows);
+        }
+    }
+    let to8 = |v: f32| -> u32 { (v * 255.0).round().clamp(0.0, 255.0) as u32 };
+    let out: Vec<i32> = buf
+        .chunks(4)
+        .map(|p| {
+            let a8 = to8(p[3]);
+            if a8 == 0 {
+                0
+            } else {
+                let inv = 1.0 / p[3];
+                let v = (to8(p[0] * inv)
+                    | (to8(p[1] * inv) << 8)
+                    | (to8(p[2] * inv) << 16)
+                    | (a8 << 24)) as i32;
+                // black at alpha 128 packs to INT_MIN (NA in R): red 1 instead
+                if v == i32::MIN {
+                    v | 1
+                } else {
+                    v
+                }
+            }
+        })
+        .collect();
+    out.into_robj()
+}
+
 /// Packed nativeRaster ints for colour strings "#RRGGBB" / "#RRGGBBAA"
 /// (NA string -> 0, transparent). Other strings (colour names) give NA, for
 /// the caller to convert with col2rgb().
@@ -5558,6 +6649,8 @@ extendr_module! {
     fn point_footprint_raw;
     fn point_raster_raw;
     fn stamp_points_raw;
+    fn shape_template_raw;
+    fn stamp_shapes_raw;
     fn hex_colours_native_raw;
     fn m4_indices_raw;
     fn bin2d_raw;
@@ -5583,6 +6676,9 @@ extendr_module! {
     fn ink_complete_raw;
     fn bins_prep_raw;
     fn count_prep_raw;
+    fn boxplot_stats_raw;
+    fn summary_stats_raw;
+    fn slot_values_raw;
     fn bin1d_raw;
     fn bin2d_cells_raw;
     fn hexbin_raw;

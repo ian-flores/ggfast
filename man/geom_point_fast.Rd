@@ -82,13 +82,19 @@ pixels are read again; if they differ from the measured ones (the plot
 drawn at another size, or text laid out differently than on the proxy)
 the panel's rows are binned again for the drawn pixels. The legend
 stays the one trained at build time: cells with more points than its
-maximum get the maximum's colour. With \code{coord_flip()} or a non-linear
-coord the image is binned on a grid of about the panel's size and
-scaled to the panel (with \code{coord_flip()} measured 7.6 percent off in
-width). \code{"estimate"} uses about 90 percent of the device size divided
+maximum get the maximum's colour. With \code{coord_flip()} the cells are
+the panel's device pixels as well, with the data's y across. On a
+non-linear coord (\code{coord_transform()}, \code{coord_polar()},
+\code{coord_radial()}) each point's position goes through the coord's
+\code{transform()} (with the panel's parameters from the measurement,
+checked again when the panel is drawn) and counts in the device pixel
+it lands in, so a cell is a device pixel there too; there only
+\code{"panel"} is available (otherwise \code{geom_point()} draws the layer, with
+a message). \code{"estimate"} uses about 90 percent of the device size divided
 by the facet layout (no fixed cost; measured 1-10 percent more bins
 than pixels with legends or facets, so some bin columns are dropped
-when the raster is resampled). Or an explicit \code{c(w, h)}. Without an
+when the raster is resampled). Or an explicit \code{c(w, h)} (columns and
+rows of the image: with \code{coord_flip()}, w bins the data's y). Without an
 open device \code{"panel"} bins like \code{"estimate"} at build time and bins
 again for the device pixels when drawn.}
 
@@ -130,10 +136,11 @@ colour legend and a "count" legend.
 \item A continuous \code{colour}: per pixel, a summary of the colour variable over
 the points in that pixel (see \code{colour_fun}), through the plot's colour
 scale, with the same colourbar as \code{\link[ggplot2:geom_point]{ggplot2::geom_point()}}.
-\item \code{size}, \code{alpha}, \code{shape} or \code{stroke} set as constants, or \code{size} or
-\code{alpha} mapped (with any colour: constant, discrete or numeric): the
-points themselves, each in its own colour, size and alpha, drawn as
-ragg draws them, with the same legends as \code{geom_point()}.
+\item \code{size}, \code{alpha}, \code{shape} or \code{stroke} set as constants, or \code{size},
+\code{alpha}, \code{shape}, \code{stroke} or \code{fill} mapped (with any colour:
+constant, discrete or numeric): the points themselves, each in its own
+shape, colour, fill, size and alpha, drawn as ragg draws them, with the
+same legends as \code{geom_point()}.
 }
 
 Whatever cannot be drawn this way is drawn by \code{geom_point()} itself, with
@@ -237,8 +244,8 @@ for pixel with \code{colour_fun = "last"}.
 
 \section{Size, alpha and shape}{
 
-With \code{size}, \code{alpha}, \code{shape} or \code{stroke} set as constants, or \code{size} or
-\code{alpha} mapped, every point
+With \code{size}, \code{alpha}, \code{shape} or \code{stroke} set as constants, or \code{size},
+\code{alpha}, \code{shape}, \code{stroke} or \code{fill} mapped, every point
 is drawn as ragg draws it, into one image per panel with a cell per
 device pixel: shape 19 (the default) is ragg's polygon for a circle of
 radius \code{0.375 * fontsize} (with \code{fontsize = size * .pt + stroke * .stroke / 2} as in \code{geom_point()}, converted at the device resolution) with as
@@ -290,6 +297,40 @@ with \code{alpha = 0.1} by at most 5 (mean 0.5), with three colours and
 Pixels on the panel's edge can differ more: ragg clips each point there
 separately, the image is clipped once.
 
+Other shapes (0 to 15, 17, 18, 21 to 25, by number or name), and every
+point when \code{shape}, \code{stroke} or \code{fill} is mapped, are drawn as R's
+graphics engine draws a symbol on ragg: the shape is split into the
+rectangles, circles (ragg's polygons), polygons and lines R uses for it,
+and each is filled and then stroked (round joins and caps, width
+\code{stroke * .stroke / 2}), each pass composited on its own. Shapes 21 to
+25 are filled with \code{fill}, the others with \code{colour}. The coverage of
+every pass is computed as ragg computes it, with a port of the Anti-Grain
+Geometry stroker and rasteriser ragg uses (the same algorithm and integer
+arithmetic, including the clipping to the panel and ragg's snapping of
+an unstroked square to whole pixels); only the compositing differs
+(ragg rounds to 8 bits after every pass, the image once). Measured
+against \code{geom_point()} on ragg at 72, 150 and 300 dpi, inside the panel:
+isolated points of every shape, with and without alpha, fill and
+stroke, at two panel offsets, differ by at most 2 levels; mapped shape,
+fill and stroke on 3000 points by at most 3, with identical legends; 1e6
+points of shape 21 with \code{alpha = 0.2} by at most 5 (mean 0.4). Points
+cut by the panel's edge differ more there: ragg lets them show up to
+about two pixels outside the panel, the image stops at the panel's
+partly covered edge pixels. Measured with points of size 3 centred on
+the edges at 72 and 150 dpi: up to 59 levels in the partly covered edge
+row or column and up to 131 in the two pixels outside it; nothing
+differs further out. A shape scale
+maps levels to its values as usual (6 at most for the default palette);
+a missing shape, size or colour removes the point, as in \code{geom_point()}
+(also when it has a fill), a missing stroke draws no border. A mapped
+stroke has no scale and is used as it is, as in \code{geom_point()}.
+
+On a non-linear coord (\code{coord_transform()}, \code{coord_polar()},
+\code{coord_radial()}) the rows' positions go through the coord's
+\code{transform()} when the panel is drawn, and the points (or the summary
+per pixel of a numeric colour) are drawn at those device positions, as
+\code{geom_point()} draws them.
+
 Positions outside the position scales' limits go through the scale's
 \code{oob} (censored rows are dropped, as \code{geom_point()} drops them), infinite
 positions are drawn on the panel edge, missing positions are dropped
@@ -301,16 +342,17 @@ positions are drawn on the panel edge, missing positions are dropped
 These cases are drawn by \code{geom_point()} itself (the full data, the same
 picture and speed), with a message saying why:
 \itemize{
-\item a mapped \code{shape}, \code{stroke} or \code{fill};
-\item a mapped \code{size} or \code{alpha} that is neither numeric nor discrete (e.g.
-dates);
-\item a set shape other than 16, 19, 20 and \code{"."}, or a negative or missing
-size or stroke;
+\item a set shape that R draws as text (a character other than \code{"."} and the
+shape names), or a negative or missing size or stroke;
+\item a mapped \code{size}, \code{alpha} or \code{fill} that is neither numeric nor
+discrete (e.g. dates), a mapped \code{stroke} that is not numeric (a
+numeric \code{shape} stops in ggplot2, as without ggfast);
 \item a colour mapping that is neither numeric nor discrete (e.g. dates);
-\item more than 64 colour levels with size or alpha set;
-\item a non-linear coord with a continuous colour or a set or mapped size or alpha;
-\item a theme whose default point shape is not one of the above (decided
-when the panel is drawn).
+\item more than 64 colour levels with size or alpha set, more than 64 levels
+of a mapped shape or fill;
+\item counts on a non-linear coord with \code{bins} other than \code{"panel"};
+\item a panel whose shape from the theme or a shape scale is drawn as text
+(decided when the panel is drawn).
 }
 
 The layer keeps the rows of its two most recent builds for drawing; an

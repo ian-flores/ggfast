@@ -52,6 +52,30 @@ point_raster_raw <- function(u, v, r, lw) .Call(wrap__point_raster_raw, u, v, r,
 #' @noRd
 stamp_points_raw <- function(x, y, panel, which_panel, code, cmin, lut, na_level, rgba, map, w, h, origin, shape, r, lw, dot_half, colid, alpha, rad, parallel) .Call(wrap__stamp_points_raw, x, y, panel, which_panel, code, cmin, lut, na_level, rgba, map, w, h, origin, shape, r, lw, dot_half, colid, alpha, rad, parallel)
 
+#' Geometry of every pass of the shapes of pch 0 to 25 and 46 (".") for
+#' tests: list of passes (empty list for an unknown pch), each list(role,
+#' stroke, contours = list of offsets from the centre in device pixels, v
+#' down, as c(u, v) of each contour's vertices).
+#' @noRd
+shape_template_raw <- function(pch, s, lw, dot) .Call(wrap__shape_template_raw, pch, s, lw, dot)
+
+#' Draws the points of one panel with per-row shape, size, line width,
+#' colour, fill and alpha, as ragg draws them (see pch_prims()), and
+#' returns the row-major nativeRaster (w x h ints, top row first). Per-row
+#' vectors (empty = the constant after it): shp (pch 0 to 25 or 46; others
+#' and NA not drawn) / shape0; fs, the symbol size in device pixels
+#' (font size, as grid passes it) / fs0; lw, the line width in device
+#' pixels / lw0; cid and fid, 1-based colour and fill entries of pal
+#' (4 straight RGBA values 0-1 per entry, NaN = missing colour) / cid0,
+#' fid0 (a missing colour: the row is not drawn, as geom_point() removes
+#' it; a missing fill: no fill); alpha (replaces the alpha of colour and fill after rounding to 8
+#' bits, as ggplot2::alpha(); NaN keeps it). dot: half size of "." in
+#' pixels. Passes are composited source-over in data order per pixel, in
+#' floating point (ragg rounds to 8 bits after every pass). Rows are split
+#' into bands drawn in parallel; each band draws its points in data order.
+#' @noRd
+stamp_shapes_raw <- function(x, y, panel, which_panel, map, w, h, origin, shp, shape0, fs, fs0, lw, lw0, cid, cid0, fid, fid0, pal, alpha, dot, parallel) .Call(wrap__stamp_shapes_raw, x, y, panel, which_panel, map, w, h, origin, shp, shape0, fs, fs0, lw, lw0, cid, cid0, fid, fid0, pal, alpha, dot, parallel)
+
 #' Packed nativeRaster ints for colour strings "#RRGGBB" / "#RRGGBBAA"
 #' (NA string -> 0, transparent). Other strings (colour names) give NA, for
 #' the caller to convert with col2rgb().
@@ -227,6 +251,37 @@ bins_prep_raw <- function(x, y, w, cell, n_cells) .Call(wrap__bins_prep_raw, x, 
 #' within chunks of rows and the chunk sums in chunk order.
 #' @noRd
 count_prep_raw <- function(a, b, cell, n_cells, w, parallel) .Call(wrap__count_prep_raw, a, b, cell, n_cells, w, parallel)
+
+#' Boxplot statistics per slot, as StatBoxplot$compute_group() computes them
+#' without weights: quantiles of type 7 at 0, 0.25, 0.5, 0.75 and 1, the
+#' outliers (values below lower - coef * iqr or above upper + coef * iqr, in
+#' row order) and, if there are any, the whisker ends (range of the lower
+#' hinge, median, upper hinge and the other values). Returns list(n, stats,
+#' out, out_off): per slot the number of rows, five statistics (ymin, lower,
+#' middle, upper, ymax; NaN for an empty slot), the outliers of all slots
+#' one after the other, and n_slots + 1 offsets into them.
+#' @noRd
+boxplot_stats_raw <- function(v, other, cell, cell_slot, n_slots, coef, parallel) .Call(wrap__boxplot_stats_raw, v, other, cell, cell_slot, n_slots, coef, parallel)
+
+#' Summaries per slot and, if `key` is given, per distinct key value within
+#' the slot (0 and -0 alike), for stat_summary(). Each summary is of the
+#' values of its rows in row order. Always: n, sum (compensated), min, max.
+#' `flags`: 1 = mean as R's mean() computes it (sum / n, then the mean of
+#' the residuals added: both sums compensated); 2 = also the sum of squared
+#' deviations from that mean (var() = ss / (n - 1)); 4 = the sum of squared
+#' deviations from sum / n (Hmisc's smean.sdl(), smean.cl.normal()); 8 =
+#' order statistics: the median's (positions (n + 1) %/% 2 and the next)
+#' and quantile(type = 7) at `probs`. Returns list(slot, key, n, sum, min,
+#' max, mean, ss, ss_h, med_lo, med_hi, q), one value per summary (q:
+#' length(probs) per summary), NaN where not computed.
+#' @noRd
+summary_stats_raw <- function(v, key, cell, cell_slot, n_slots, probs, flags, parallel) .Call(wrap__summary_stats_raw, v, key, cell, cell_slot, n_slots, probs, flags, parallel)
+
+#' The values of each slot in row order (rows as for slot_rows()), for
+#' geom_violin_fast(). Returns list(off, vals): the values of slot k (1-based)
+#' are vals at positions off(k) + 1 to off(k + 1).
+#' @noRd
+slot_values_raw <- function(v, other, cell, cell_slot, n_slots) .Call(wrap__slot_values_raw, v, other, cell, cell_slot, n_slots)
 
 #' Histogram counts: per bin of `breaks` (ggplot2's fuzzy breaks, closed on
 #' the right if `right`), the number of rows (w empty) or the sum of their

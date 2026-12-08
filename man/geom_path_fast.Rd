@@ -18,7 +18,7 @@ geom_path_fast(
   arrow.fill = NULL,
   n_bins = NULL,
   multiplier = 4,
-  raster = NA,
+  raster = getOption("ggfast.raster", raster_default()),
   na.rm = FALSE,
   show.legend = NA,
   inherit.aes = TRUE
@@ -105,7 +105,8 @@ number for both, or two); overrides \code{multiplier}.}
 
 \item{raster}{\code{NA} (default) draws a dense path as an image (see
 Details), \code{TRUE} always when supported, \code{FALSE} never (the reduced rows
-are drawn).}
+are drawn). The default comes from the option \code{ggfast.raster} (\code{NA}
+when it is not set), as for \code{\link[=geom_line_fast]{geom_line_fast()}}.}
 
 \item{na.rm}{If \code{FALSE}, the default, missing values are removed with
 a warning. If \code{TRUE}, missing values are silently removed.}

@@ -723,6 +723,10 @@ fallback_stock <- function(fname, stock) {
 #' draws hundreds of overlapping strokes per pixel column and the reduced
 #' one a few, so the reduced step is slightly lighter there; with the
 #' default `raster = NA` such a step is drawn as an image instead.
+#' @param raster `NA` (default) draws a noisy step as an image (see "Raster
+#'   mode"), `TRUE` always when supported, `FALSE` never (the M4 rows are
+#'   drawn). The default comes from the option `ggfast.raster` (`NA` when
+#'   it is not set), as for [geom_line_fast()].
 #'
 #' @inheritParams ggplot2::geom_step
 #' @inheritParams geom_line_fast
@@ -758,8 +762,8 @@ geom_step_fast <- function(mapping = NULL, data = NULL, position = "identity", .
                            orientation = NA, lineend = "butt", linejoin = "round",
                            linemitre = 10, arrow = NULL, arrow.fill = NULL,
                            direction = "hv", n_bins = NULL, multiplier = 4,
-                           raster = NA, na.rm = FALSE, show.legend = NA,
-                           inherit.aes = TRUE) {
+                           raster = getOption("ggfast.raster", raster_default()),
+                           na.rm = FALSE, show.legend = NA, inherit.aes = TRUE) {
   data <- source_arg(data)
   check_multiplier(multiplier, n_bins)
   check_raster(raster)
@@ -791,9 +795,18 @@ geom_step_fast <- function(mapping = NULL, data = NULL, position = "identity", .
   out
 }
 
-check_raster <- function(raster) {
+# The default of `raster` when the option ggfast.raster is not set (used by
+# geom_line_fast(), geom_step_fast(), geom_path_fast() and ggfast_enable()).
+raster_default <- function() NA
+
+check_raster <- function(raster, arg = "raster") {
   if (!is.logical(raster) || length(raster) != 1L) {
-    cli::cli_abort("{.arg raster} must be NA, TRUE or FALSE.")
+    opt <- getOption("ggfast.raster")
+    if (!is.null(opt) && identical(raster, opt)) {
+      cli::cli_abort(c("{.arg {arg}} must be NA, TRUE or FALSE.",
+                       "i" = "It comes from the option {.code ggfast.raster}, which is {.val {format(opt)}}."))
+    }
+    cli::cli_abort("{.arg {arg}} must be NA, TRUE or FALSE.")
   }
 }
 
@@ -1086,7 +1099,8 @@ geom_area_fast <- function(mapping = NULL, data = NULL, position = "stack", ...,
 #'   `NULL`.
 #' @param raster `NA` (default) draws a dense path as an image (see
 #'   Details), `TRUE` always when supported, `FALSE` never (the reduced rows
-#'   are drawn).
+#'   are drawn). The default comes from the option `ggfast.raster` (`NA`
+#'   when it is not set), as for [geom_line_fast()].
 #' @examples
 #' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
 #'   ggplot2::theme(
@@ -1128,7 +1142,8 @@ geom_area_fast <- function(mapping = NULL, data = NULL, position = "stack", ...,
 geom_path_fast <- function(mapping = NULL, data = NULL, position = "identity", ...,
                            lineend = "butt", linejoin = "round", linemitre = 10,
                            arrow = NULL, arrow.fill = NULL, n_bins = NULL,
-                           multiplier = 4, raster = NA, na.rm = FALSE,
+                           multiplier = 4,
+                           raster = getOption("ggfast.raster", raster_default()), na.rm = FALSE,
                            show.legend = NA, inherit.aes = TRUE) {
   data <- source_arg(data)
   check_multiplier(multiplier, n_bins, len = 2L)

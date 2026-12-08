@@ -314,7 +314,10 @@ bins_compute_layer <- function(stat) {
 }
 
 bins_clear <- function(stash) {
-  for (f in c("vals", "w", "perm", "ranges", "standin_key", "sums", "stream")) stash[[f]] <- NULL
+  for (f in c("vals", "w", "perm", "ranges", "standin_key", "sums", "cell", "res",
+              "res_keys", "stream")) {
+    stash[[f]] <- NULL
+  }
   invisible()
 }
 
@@ -540,7 +543,8 @@ StatBinhexFast <- ggplot2::ggproto(NULL, ggplot2::StatBinhex,
 bins_stats <- list(hist = StatBinFast, bin2d = StatBin2dFast, hex = StatBinhexFast)
 bins_stock_stats <- function() {
   list(hist = ggplot2::StatBin, bin2d = ggplot2::StatBin2d, hex = ggplot2::StatBinhex,
-       count = ggplot2::StatCount, sum = ggplot2::StatSum)
+       count = ggplot2::StatCount, sum = ggplot2::StatSum, boxplot = ggplot2::StatBoxplot,
+       summary = ggplot2::StatSummary, ydensity = ggplot2::StatYdensity)
 }
 
 # ---------------------------------------------------------------------------
@@ -671,6 +675,7 @@ bins_reduce <- function(self, data, plot, kind) {
   nm <- bins_mapped_names(self)
   if (is.null(nm)) return(data)
   if (kind %in% c("count", "sum")) return(count_reduce(self, data, plot, kind, nm))
+  if (kind %in% summ_kinds) return(summ_reduce(self, data, plot, kind, nm))
   ev <- bins_eval(self, data, plot, kind, nm)
   if (is.null(ev)) return(data)
   axes <- ev$axes

@@ -20,6 +20,8 @@ suppressPackageStartupMessages({
   library(data.table)
   library(scattermore)
 })
+# "default" cells measure the package defaults, whatever the session sets
+options(ggfast.raster = NULL)
 
 # ---- args -----------------------------------------------------------------
 parse_args <- function(args) {
@@ -111,7 +113,13 @@ line_cells <- list(
     i <- m4_indices_dt(d$x, d$y, NB)
     ggplot(data.frame(x = d$x[i], y = d$y[i]), aes(x, y)) + geom_line()
   },
-  j_line_fast_layer = function(d) ggplot(d, aes(x, y)) + geom_line_fast()
+  # geom_line_fast() as a user gets it: the package default of raster (the
+  # option ggfast.raster is unset below). On this random walk raster = NA
+  # draws the full line as an image.
+  j_line_fast_layer = function(d) ggplot(d, aes(x, y)) + geom_line_fast(),
+  # geom_line_fast() drawing its M4 rows (raster = FALSE; what
+  # j_line_fast_layer measured before the raster mode existed)
+  j2_line_fast_m4_rows = function(d) ggplot(d, aes(x, y)) + geom_line_fast(raster = FALSE)
 )
 scatter_cells <- list(
   e_pt_plain = function(d) ggplot(d, aes(x, y)) + geom_point(),
@@ -128,7 +136,8 @@ scatter_cells <- list(
   k2_point_fast_estimate = function(d) ggplot(d, aes(x, y)) + geom_point_fast(bins = "estimate"),
   k3_point_fast_colour = function(d) ggplot(d, aes(x, y, colour = cl)) + geom_point_fast()
 )
-big_cells <- c("c_line_pre_rust", "i_raster_pre_rust", "j_line_fast_layer", "k_point_fast_layer")
+big_cells <- c("c_line_pre_rust", "i_raster_pre_rust", "j_line_fast_layer",
+               "j2_line_fast_m4_rows", "k_point_fast_layer")
 all_cells <- c(line_cells, scatter_cells)
 if (!is.null(opt$cells)) all_cells <- all_cells[names(all_cells) %in% opt$cells]
 is_line <- function(nm) nm %in% names(line_cells)
@@ -242,7 +251,8 @@ if (!is.null(res) && nrow(res)) {
 
 # ---- time split -------------------------------------------------------------
 split_cells_old <- c("a_line_plain", "b_line_stat_m4", "e_pt_plain", "h_raster_in_layer")
-split_cells_new <- c("j_line_fast_layer", "k_point_fast_layer", "k3_point_fast_colour")
+split_cells_new <- c("j_line_fast_layer", "j2_line_fast_m4_rows", "k_point_fast_layer",
+                     "k3_point_fast_colour")
 for (n in opt$split) {
   # old cells only at the first split size (a and e take 15-45 s at 1e7)
   split_cells <- if (n == opt$split[1]) c(split_cells_old, split_cells_new) else split_cells_new

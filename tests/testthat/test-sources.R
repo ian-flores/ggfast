@@ -301,3 +301,34 @@ test_that("a Parquet path is read with DuckDB", {
   expect_source_same(ggplot(src, aes(x, y)) + geom_point_fast() + facet_wrap(~g),
                      ggplot(s$df, aes(x, y)) + geom_point_fast() + facet_wrap(~g))
 })
+
+test_that("the count image works under coord_flip(); non-linear coords read all rows", {
+  skip_if_no_duckdb()
+  s <- duck_src(src_data())
+  library(ggplot2)
+  expect_source_same(ggplot(s$src, aes(x, y)) + geom_point_fast() + coord_flip(),
+                     ggplot(s$df, aes(x, y)) + geom_point_fast() + coord_flip())
+  expect_same_png(ggplot(s$src, aes(x, y, colour = g)) + geom_point_fast() + coord_flip(),
+                  ggplot(s$df, aes(x, y, colour = g)) + geom_point_fast() + coord_flip())
+  compat_reset()
+  expect_message(suppressWarnings(layer_data(ggplot(s$src, aes(x, y)) + geom_point_fast() +
+                                               coord_radial())),
+                 "non-linear coord")
+})
+
+test_that("boxplots, violins and summaries read all rows of a source, with a message", {
+  skip_if_no_duckdb()
+  s <- duck_src(src_data())
+  library(ggplot2)
+  for (with in list(
+    function(d) ggplot(d, aes(g, y)) + geom_boxplot_fast(),
+    function(d) ggplot(d, aes(g, y)) + geom_violin_fast(),
+    function(d) ggplot(d, aes(g, y)) + stat_summary_fast()
+  )) {
+    compat_reset()
+    expect_message(a <- suppressWarnings(layer_data(with(s$src))), "reads all rows")
+    compat_reset()
+    b <- suppressWarnings(suppressMessages(layer_data(with(s$df))))
+    expect_identical(a, b)
+  }
+})

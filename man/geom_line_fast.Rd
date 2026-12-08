@@ -11,7 +11,7 @@ geom_line_fast(
   ...,
   n_bins = NULL,
   multiplier = 4,
-  raster = NA,
+  raster = getOption("ggfast.raster", raster_default()),
   na.rm = FALSE,
   show.legend = NA,
   inherit.aes = TRUE
@@ -85,7 +85,9 @@ lists which parameters it can accept.
 
 \item{raster}{\code{NA} (default) draws a noisy line as an image (see "Raster
 mode"), \code{TRUE} always when supported, \code{FALSE} never (the M4 rows are
-drawn).}
+drawn). The default comes from the option \code{ggfast.raster} (\code{NA} when
+it is not set), so \code{options(ggfast.raster = FALSE)} gives the M4 rows
+for the session; \code{\link[=ggfast_enable]{ggfast_enable()}} has the same argument.}
 
 \item{na.rm}{If \code{FALSE}, the default, missing values are removed with
 a warning. If \code{TRUE}, missing values are silently removed.}

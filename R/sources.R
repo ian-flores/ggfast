@@ -958,6 +958,11 @@ point_source_prepare <- function(self, src, plot) {
     return(source_collect_layer(self, src, plot,
                                 "an aesthetic or facet may depend on other rows", fname))
   }
+  space <- point_count_space(plot)
+  if (space == "npc") {
+    return(source_collect_layer(self, src, plot,
+                                "on a non-linear coord it bins every point's panel position", fname))
+  }
   colour_mode <- mode$mode == "colour"
   trx <- scale_trans(plot, "x")
   try_ <- scale_trans(plot, "y")
@@ -1095,6 +1100,12 @@ point_source_prepare <- function(self, src, plot) {
         cli::cli_abort("The {.fn ggfast_source} returned other rows when it was read again.")
       }
       if (length(pid)) pid <- cm$map[pid]
+      # coord_flip(): binned with data y across and data x up
+      if (space == "flip") {
+        tmp <- xt
+        xt <- yt
+        yt <- tmp
+      }
       res <- if (colour) {
         cv <- eval_mapped(m$colour, b)
         if (length(cv) == 1L) cv <- rep(cv, nrow(b))

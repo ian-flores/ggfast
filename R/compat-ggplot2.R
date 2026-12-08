@@ -58,11 +58,11 @@
 #     (bins_verify()). Fields read from a user scale: $limits (NULL when not
 #     set) and $na.value (C4).
 #  C12 (geom_point_fast() with a continuous colour, or a set or mapped
-#     size / alpha) The ScalesList in plot@scales that setup_layer()
-#     receives (C1) is the object ggplot_build() later adds default scales
-#     to, trains and sets palettes on (it is not copied after
-#     setup_layer()), so the colour, size and alpha scales can be looked up
-#     in it when the panel is drawn
+#     size / alpha / shape / stroke / fill) The ScalesList in plot@scales
+#     that setup_layer() receives (C1) is the object ggplot_build() later
+#     adds default scales to, trains and sets palettes on (it is not copied
+#     after setup_layer()), so the colour, fill, size and alpha scales can
+#     be looked up in it when the panel is drawn
 #     (ScalesList$get_scales(), C3). A scale's $map(x) maps transformed
 #     values as map_df() does, $get_limits() gives its limits in
 #     transformed space, $oob(x, range =) is its out-of-bounds function and
@@ -124,6 +124,30 @@
 #     orientations) with line_ink_vertices(), the R statement of the rules
 #     the kernel follows; if it fails, lines and steps draw their M4 rows
 #     (one message).
+#  C17 (summary layers only: geom_boxplot_fast(), stat_summary_fast()) The
+#     summary stats rely on C11 and on ggplot2 4.0's StatBoxplot and
+#     StatSummary. StatBoxplot: without weights, compute_group() takes R's
+#     quantile(type = 7) of y, the outliers beyond coef * IQR and the
+#     whisker ends from all rows of the group, and from x only its range,
+#     its number of distinct values and data$width; setup_params() takes
+#     the orientation from has_flipped_aes() (which looks at whether x or
+#     y is constant within groups) and the default width from resolution()
+#     of all x values (recomputed from the stored values for a continuous
+#     x). StatSummary: compute_panel(data, scales, fun, na.rm, flipped_aes)
+#     calls fun(df) once per group and x value (summarise_by_x()) and keeps
+#     the columns constant within each; setup_params() takes the orientation
+#     from has_flipped_aes(data, params) and builds `fun` with
+#     make_summary_fun() from fun.data / fun / fun.min / fun.max /
+#     fun.args, which call mean_se(), base functions and Hmisc's
+#     smean.sdl(), smean.cl.normal() and smedian.hilow() (mirrored in
+#     summ_row()). Stat$compute_panel() binds the first row's constant
+#     columns to each group's result. Checked once per session by
+#     bins_ok("boxplot") and bins_ok("summary") (layer_data() of the fast and
+#     stock layers on probe plots with exact sums); if a probe fails, that
+#     layer is the stock layer. At every build the stand-in rows are checked
+#     as in C11, every cell must reach the stat in one group (summ_slots())
+#     and stat_summary()'s orientation must be the one the reduction
+#     assumed.
 #  C19 (ggfast_source() only) Plot or layer data that is not a data frame
 #     reaches Layer$setup_layer() unchanged: ggplot() and layer() call the
 #     fortify() generic (ggfast's method for class "ggfast_source" returns
@@ -503,6 +527,12 @@ compat_draw_probe <- function() {
   stopifnot(!is.null(ss), identical(ss, b3$plot@scales$get_scales("size")),
             identical(ss$map(d$z), b3$data[[1]]$size),
             identical(sa$map(log10(d$z)), b3$data[[1]]$alpha))
+  # and for a default continuous fill scale
+  p4 <- ggplot2::ggplot(d, ggplot2::aes(x, y, fill = z)) + probe
+  b4 <- ggplot2::ggplot_build(p4)
+  sf <- rec$scales$get_scales("fill")
+  stopifnot(!is.null(sf), identical(sf, b4$plot@scales$get_scales("fill")),
+            identical(sf$map(d$z), b4$data[[1]]$fill))
   TRUE
 }
 

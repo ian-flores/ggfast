@@ -1,12 +1,14 @@
 # Constructors of the binned layers and the once-per-session check of the
 # fast binned and count stats against ggplot2 (contracts C10, C11 and C14).
 
-# TRUE if the fast layer of `kind` ("hist", "bin2d", "hex", "count" or
-# "sum") gives
+# TRUE if the fast layer of `kind` ("hist", "bin2d", "hex", "count", "sum",
+# or a summary kind: "boxplot", "summary", "ydensity", see summ_probe())
+# gives
 # ggplot2's layer_data() on a probe plot (cached per session and kind; one
 # faceted, grouped, weighted plot each, about 0.05 s). Probe failures make
 # the constructors return the stock layers, with one warning per session.
-bins_ok <- function(kind = c("hist", "bin2d", "hex", "count", "sum")) {
+bins_ok <- function(kind = c("hist", "bin2d", "hex", "count", "sum", "boxplot", "summary",
+                             "ydensity")) {
   kind <- match.arg(kind)
   key <- paste0("bins_ok_", kind)
   if (!is.null(.ggfast_state[[key]])) return(.ggfast_state[[key]])
@@ -20,6 +22,7 @@ bins_ok <- function(kind = c("hist", "bin2d", "hex", "count", "sum")) {
 
 bins_probe <- function(kind) {
   if (!compat_ok()) stop(.ggfast_state$why %||% "ggplot2 contract check failed")
+  if (kind %in% summ_kinds) return(summ_probe(kind))
   d <- data.frame(
     x = c(-3, -1, 0, 0, 0.5, 1, 1, 2.5, 3, NA, 4, 0.25),
     y = c(1, 2, 2, 3, NA, 1, 0, 2, 5, 1, 3, 2),

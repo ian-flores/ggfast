@@ -34,7 +34,11 @@ cat(sprintf("line data generation: %.2f s\n", t_gen_line))
 t_m4 <- el(i <- m4_indices(d$x, d$y, 6400L)); cat(sprintf("m4 kernel alone (6400 bins): %.3f s\n", t_m4))
 t_aes <- el({ xx <- rlang::eval_tidy(rlang::quo(x), d); yy <- rlang::eval_tidy(rlang::quo(y), d) })
 cat(sprintf("aesthetic evaluation x,y (column lookup): %.4f s\n", t_aes))
+# the package default of raster (option ggfast.raster unset): an image for
+# this random walk; and the M4 rows (raster = FALSE)
+options(ggfast.raster = NULL)
 run_cell("j_line_fast_layer", function() ggplot(d, aes(x, y)) + geom_line_fast())
+run_cell("j2_line_fast_m4_rows", function() ggplot(d, aes(x, y)) + geom_line_fast(raster = FALSE))
 rm(d, i, xx, yy); invisible(gc(FALSE))
 # ---- scatter data -----------------------------------------------------------
 mark("START gen_scatter", format(Sys.time(), "%s"))

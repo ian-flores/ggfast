@@ -26,8 +26,8 @@ Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.3
 Imports: ggplot2 (>= 4.0.0), grid, data.table, rlang, vctrs, cli, S7
 Suggests: testthat (>= 3.0.0), ragg, png, withr, scattermore, bench, hexbin,
-    knitr, rmarkdown, MASS, DBI (>= 1.2.0), dplyr, dbplyr, duckdb, arrow,
-    nanoarrow
+    Hmisc, knitr, rmarkdown, MASS, DBI (>= 1.2.0), dplyr, dbplyr, duckdb,
+    arrow, nanoarrow
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 Config/Needs/website: pkgdown

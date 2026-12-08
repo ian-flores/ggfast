@@ -352,6 +352,24 @@ q <- ggplot(pts, aes(x, colour = cluster)) + geom_density_fast()
 all.equal(layer_data(p), layer_data(q), tolerance = 1e-9)
 ```
 
+## Boxplots, violins and summaries
+
+`geom_boxplot_fast()`, `geom_violin_fast()` and `stat_summary_fast()`
+also leave the picture as it is. They compute each group's quantiles,
+outliers, density or summary from every row in Rust, and ggplot2 draws
+the result:
+
+```{r box, fig.alt = "Boxplots of the y values of the million points for the three clusters, with their outliers."}
+ggplot(pts, aes(cluster, y)) +
+  geom_boxplot_fast()
+```
+
+The boxes are identical to `geom_boxplot()`'s. `stat_summary_fast()`
+computes `mean_se()` (the default), `mean_sdl()`, `mean_cl_normal()`,
+`median_hilow()` and `fun = mean`, `median`, `min`, `max`, `sum` or
+`length`; means agree with ggplot2's to about 1e-12, the rest exactly.
+Your own summary functions are run by `stat_summary()` as usual.
+
 ## Data in DuckDB, a database or Arrow
 
 Data too large to hold comfortably in R can stay where it is.
@@ -405,17 +423,17 @@ To have the switch on in every session, add
 
 A fast layer that cannot draw a plot its own way draws it as ggplot2
 would, with a message that says why. `geom_point_fast()`, for example,
-draws shapes 16, 19, 20 and `"."` itself, and leaves other shapes to
-`geom_point()`:
+draws shapes 0 to 25 and `"."` itself, and leaves shapes that R draws as
+text to `geom_point()`:
 
-```{r fallback, fig.alt = "Five thousand points drawn as open circles by geom_point()."}
+```{r fallback, fig.alt = "Five thousand points drawn as the letter a by geom_point()."}
 ggplot(pts[1:5000, ], aes(x, y)) +
-  geom_point_fast(shape = 21)
+  geom_point_fast(shape = "a")
 ```
 
-The same happens for a mapped `shape`, `stroke` or `fill`, a stacked
-area whose groups have different x values, and a non-linear coord such
-as `coord_polar()`. The picture is then right but not faster. Each help
+The same happens for a discrete `stroke`, a stacked area whose groups
+have different x values, and a line on a non-linear coord such as
+`coord_polar()`. The picture is then right but not faster. Each help
 page lists its cases.
 
 Layers switched by `ggfast_enable()` fall back silently. To see whether
