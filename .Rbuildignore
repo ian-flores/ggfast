@@ -17,3 +17,4 @@
 ^tests/testthat/testthat-problems\.rds$
 ^vignettes/articles$
 ^README\.md$
+^man/figures$

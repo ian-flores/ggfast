@@ -6,6 +6,11 @@
 
 **ggplot2 layers for big data: lines and scatter plots of 10 million rows in under half a second.**
 
+<img src="man/figures/README-hero.png" alt="Four plots of 10 million rows each: a line, a scatter plot coloured by a third variable, a hexagon heatmap and a stacked area." width="100%" />
+
+These four plots hold 10 million rows each. Together they took about three
+seconds to draw on a laptop.
+
 A plot 1,600 pixels wide cannot show more than a few thousand distinct x
 positions, but `geom_line()` and `geom_point()` still train scales, map
 positions and draw shapes for every row. `ggfast` reduces the data to what
