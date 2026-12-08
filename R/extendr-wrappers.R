@@ -107,4 +107,36 @@ stack_extrema_raw <- function(x, y, panel, n_panels, sgroup, n_sgroups, lo, hi, 
 #' @noRd
 path_reduce_raw <- function(x, y, group, n_groups, windows, nx, ny) .Call(wrap__path_reduce_raw, x, y, group, n_groups, windows, nx, ny)
 
+#' Grouping for the stand-in reduction of the binned layers. Rows are in
+#' cells 1..n_cells (`cell` empty: all in cell 1). Returns
+#' list(standin, perm, ranges):
+#' * standin: sorted 1-based rows that stand in for the data in ggplot2's
+#'   pipeline: every row whose x (or y, when given) is not finite, and per
+#'   cell the first row with finite values, the rows with the lowest and
+#'   highest x and y (first occurrence), and the first row whose weight
+#'   differs from that first row's (if `w` is given).
+#' * perm: the rows with finite values, ordered by cell (stable, 0-based).
+#' * ranges: per cell the (start, end) positions of its rows in perm.
+#' @noRd
+bins_prep_raw <- function(x, y, w, cell, n_cells) .Call(wrap__bins_prep_raw, x, y, w, cell, n_cells)
+
+#' Histogram counts: per bin of `breaks` (ggplot2's fuzzy breaks, closed on
+#' the right if `right`), the number of rows (w empty) or the sum of their
+#' weights (NaN weights add 0). Returns doubles, one per bin.
+#' @noRd
+bin1d_raw <- function(x, w, perm, ranges, breaks, right, parallel) .Call(wrap__bin1d_raw, x, w, perm, ranges, breaks, right, parallel)
+
+#' 2D counts on the grid of x and y breaks (as bin1d_raw per axis). Returns
+#' list(n, s): per cell (x bin varying fastest) the number of rows and the
+#' sum of the weights (s is empty when w is).
+#' @noRd
+bin2d_cells_raw <- function(x, y, w, perm, ranges, xbreaks, xright, ybreaks, yright, parallel) .Call(wrap__bin2d_cells_raw, x, y, w, perm, ranges, xbreaks, xright, ybreaks, yright, parallel)
+
+#' Hexagon counts as hexbin::hexbin(x, y, xbins = size, shape, xbnds = rx,
+#' ybnds = ry) computes them. Returns list(n, s): per lattice cell
+#' (imax * jmax, hexbin's 1-based cell id - 1) the number of rows and the
+#' sum of the weights (s empty when w is).
+#' @noRd
+hexbin_raw <- function(x, y, w, perm, ranges, size, shape, rx, ry, imax, jmax, parallel) .Call(wrap__hexbin_raw, x, y, w, perm, ranges, size, shape, rx, ry, imax, jmax, parallel)
+
 # nolint end

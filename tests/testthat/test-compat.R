@@ -167,3 +167,63 @@ test_that("canary C8: update_ggplot() hook can be added and removed", {
   canary(identical(hits, 2L), "C8 (removed method is no longer called)")
   ggfast:::compat_reset()
 })
+
+# ---- C10 / C11: the binned layers -------------------------------------------
+
+test_that("canary C10/C11: the fast binned stats give ggplot2's layer data", {
+  ggfast:::compat_reset()
+  for (k in c("hist", "bin2d", "hex")) {
+    canary(ggfast:::bins_ok(k), paste("C10/C11 probe:", ggfast:::.ggfast_state$bins_why %||% ""))
+  }
+  canary(identical(class(geom_histogram()$stat), class(ggfast:::StatBinFast)) &&
+           identical(class(geom_bin_2d()$stat), class(ggfast:::StatBin2dFast)) &&
+           identical(class(geom_hex()$stat), class(ggfast:::StatBinhexFast)),
+         "C10 (stock stats StatBin, StatBin2d, StatBinhex)")
+  canary(identical(names(formals(environment(StatBin$compute_group)$f)),
+                   c("data", "scales", "binwidth", "bins", "center", "boundary", "closed",
+                     "pad", "breaks", "flipped_aes", "drop")),
+         "C10 (StatBin$compute_group arguments)")
+  ggfast:::compat_reset()
+})
+
+test_that("binned layers: stock layers when the probe fails, full data when an accessor breaks", {
+  d <- data.frame(x = rnorm(500), y = rnorm(500))
+  ggfast:::compat_reset()
+  local({
+    local_mocked_bindings(bins_ok = function(kind) FALSE)
+    expect_warning(l <- geom_histogram_fast(bins = 10), "slower fallback")
+    expect_identical(class(l$stat), class(StatBin))
+    expect_identical(l$stat, StatBin)
+    expect_no_warning(l2 <- geom_bin_2d_fast())
+    expect_identical(l2$stat, StatBin2d)
+    expect_identical(geom_hex_fast()$stat, StatBinhex)
+  })
+  ggfast:::compat_reset()
+  invisible(ggfast:::compat_ok()); invisible(ggfast:::bins_ok("hist"))
+  local_mocked_bindings(compat_get_scale = function(plot, aes) {
+    ggfast:::compat_abort("simulated: get_scales missing")
+  })
+  l <- geom_histogram_fast(bins = 10)
+  expect_warning(ld <- suppressMessages(layer_data(ggplot(d, aes(x)) + l)), "binned the full data")
+  expect_identical(ld, suppressWarnings(layer_data(ggplot(d, aes(x)) + geom_histogram(bins = 10))))
+  expect_identical(ggfast:::bins_last_build(l)$mode, "full")
+  ggfast:::compat_reset()
+})
+
+test_that("binned layers: a stand-in row that arrives changed stops the build", {
+  # simulates a scale that changes values on the way to the stat although
+  # the reduction was told it does not (here: na.value = 0 maps NA x to 0)
+  d <- data.frame(x = c(1, 2, 3, NA))
+  local_mocked_bindings(compat_scale_na_value_is_na = function(sc) TRUE)
+  p <- ggplot(d, aes(x)) + geom_histogram_fast(bins = 3) + scale_x_continuous(na.value = 0)
+  expect_error(suppressWarnings(layer_data(p)), "stand-in row reached the stat")
+})
+
+test_that("binned layers: breaks that differ from ggplot2's send the group to ggplot2's code", {
+  d <- data.frame(x = c(1, 2, 2, 3, 5))
+  l <- geom_histogram_fast(bins = 3)
+  local_mocked_bindings(bins_check_breaks = function(b, ref) FALSE)
+  expect_message(ld <- layer_data(ggplot(d, aes(x)) + l), "did not match")
+  expect_identical(ld, layer_data(ggplot(d, aes(x)) + geom_histogram(bins = 3)))
+  expect_identical(ggfast:::bins_last_build(l)$stock, 1L)
+})

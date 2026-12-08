@@ -38,8 +38,9 @@ reference:
 - title: Use it everywhere
   desc: >
     Switch plain `geom_line()`, `geom_step()`, `geom_area()`,
-    `geom_ribbon()`, `geom_path()` and `geom_point()` layers to the fast
-    layers, without editing code.
+    `geom_ribbon()`, `geom_path()`, `geom_point()`, `geom_histogram()`,
+    `geom_bin_2d()` and `geom_hex()` layers to the fast layers, without
+    editing code.
   contents:
   - ggfast_enable
 - title: Fast layers
@@ -54,6 +55,15 @@ reference:
   - geom_ribbon_fast
   - geom_path_fast
   - geom_point_fast
+- title: Fast binned layers
+  desc: >
+    Use these in place of the ggplot2 layer of the same name without
+    `_fast`. They give the same layer data; the counting runs in Rust and
+    ggplot2 processes a few rows per group instead of every row.
+  contents:
+  - geom_histogram_fast
+  - geom_bin_2d_fast
+  - geom_hex_fast
 - title: Lower-level stats and geoms
   desc: >
     Simpler building blocks that reduce the data later, while ggplot2 builds

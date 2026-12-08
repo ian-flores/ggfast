@@ -20,6 +20,9 @@ what is left. Each layer is used like the one it replaces:
 | `geom_area()` | `geom_area_fast()` | one area like a ribbon; stacks whose groups share their x values |
 | `geom_path()` | `geom_path_fast()` | rows in data order; the drawn path stays within 0.35 px of the full one |
 | `geom_point()` | `geom_point_fast()` | a count per pixel |
+| `geom_histogram()` | `geom_histogram_fast()` | the same bars: bins as ggplot2 computes them, counted in Rust |
+| `geom_bin_2d()` | `geom_bin_2d_fast()` | the same tiles, counted in Rust |
+| `geom_hex()` | `geom_hex_fast()` | the same hexagons as with hexbin, counted in Rust (hexbin not needed) |
 
 A line with at most 16 rows per pixel of device width is drawn as it is.
 
@@ -109,6 +112,12 @@ draws the counts as one image per panel, with a `count` legend. Map
 groups' colours, with a colour legend and a `count` legend. Because each
 point becomes a count, `size`, `shape`, `alpha` and continuous `colour`
 mappings are not supported.
+
+**Histograms, 2D bins and hexagons.** `geom_histogram_fast()`,
+`geom_bin_2d_fast()` and `geom_hex_fast()` change nothing in the picture:
+they give the same layer data as `geom_histogram()`, `geom_bin_2d()` and
+`geom_hex()`, and count faster (9 to 14 times faster than ggplot2 at 10
+million rows). Sums of non-integer weights can differ in the last digits.
 
 The layers rely on ggplot2 4.0 internals. If a future ggplot2 changes
 them, the layers fall back to slower paths that still draw the right

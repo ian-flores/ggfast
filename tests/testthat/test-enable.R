@@ -57,14 +57,16 @@ ggplot2_state <- function() {
 test_that("enable, disable and enabled report and restore the state", {
   before <- ggplot2_state()
   expect_false(ggfast_enabled())
-  all_on <- c("geom_line", "geom_step", "geom_area", "geom_ribbon", "geom_path", "geom_point")
+  all_on <- c("geom_line", "geom_step", "geom_area", "geom_ribbon", "geom_path", "geom_point",
+              "geom_histogram", "geom_bin_2d", "geom_hex")
   expect_message(on <- ggfast_enable(), paste0(
     "ggfast is on for: geom_line\\(\\), geom_step\\(\\), geom_area\\(\\), geom_ribbon\\(\\), ",
-    "geom_path\\(\\) above 100,000 rows, geom_point\\(\\) above 100,000 rows"))
+    "geom_path\\(\\) above 100,000 rows, geom_point\\(\\) above 100,000 rows, ",
+    "geom_histogram\\(\\), geom_bin_2d\\(\\), geom_hex\\(\\) above 100,000 rows\\."))
   on.exit(ggfast_disable())
   expect_identical(on, all_on)
   expect_true(ggfast_enabled())
-  for (k in c("lines", "points", "steps", "areas", "paths")) expect_true(ggfast_enabled(k))
+  for (k in c("lines", "points", "steps", "areas", "paths", "bins")) expect_true(ggfast_enabled(k))
   expect_false(identical(ggplot2_state()$methods, before$methods))
   expect_identical(ggfast_disable(), all_on)
   expect_false(ggfast_enabled())
@@ -77,7 +79,8 @@ test_that("enabling twice is harmless and updates the settings", {
   before <- ggplot2_state()
   ggfast_enable(quiet = TRUE)
   during <- ggplot2_state()
-  expect_message(on <- ggfast_enable(lines = FALSE, point_rows = 10), "geom_point\\(\\) above 10 rows\\.")
+  expect_message(on <- ggfast_enable(lines = FALSE, bins = FALSE, point_rows = 10),
+                 "geom_point\\(\\) above 10 rows\\.")
   expect_identical(on, "geom_point")
   expect_identical(ggplot2_state(), during)
   expect_false(ggfast_enabled("lines"))
@@ -85,15 +88,16 @@ test_that("enabling twice is harmless and updates the settings", {
   expect_identical(ggfast_disable(), "geom_point")
   expect_identical(ggplot2_state(), before)
   # the line family follows `lines` unless given
-  expect_identical(ggfast_enable(lines = FALSE, points = FALSE, paths = TRUE, quiet = TRUE), "geom_path")
+  expect_identical(ggfast_enable(lines = FALSE, points = FALSE, paths = TRUE, bins = FALSE,
+                                 quiet = TRUE), "geom_path")
   expect_false(ggfast_enabled("lines"))
   expect_true(ggfast_enabled("paths"))
-  expect_message(ggfast_enable(points = FALSE, areas = FALSE, line_rows = 10),
+  expect_message(ggfast_enable(points = FALSE, areas = FALSE, bins = FALSE, line_rows = 10),
                  "geom_line\\(\\), geom_step\\(\\), geom_path\\(\\) above 10 rows\\.")
   ggfast_disable()
   # all off is the same as disable
   ggfast_enable(quiet = TRUE)
-  expect_identical(ggfast_enable(lines = FALSE, points = FALSE), character())
+  expect_identical(ggfast_enable(lines = FALSE, points = FALSE, bins = FALSE), character())
   expect_false(ggfast_enabled())
   expect_identical(ggplot2_state(), before)
 })
@@ -114,6 +118,8 @@ test_that("arguments are checked", {
   expect_error(ggfast_enable(point_rows = c(1, 2)), "number of rows")
   expect_error(ggfast_enable(steps = NA), "TRUE or FALSE")
   expect_error(ggfast_enable(areas = 1), "TRUE or FALSE")
+  expect_error(ggfast_enable(bins = NA), "TRUE or FALSE")
+  expect_error(ggfast_enable(bin_rows = -1), "number of rows")
   expect_error(ggfast_enabled("ribbons"))
   expect_false(ggfast_enabled())
 })
@@ -401,4 +407,102 @@ test_that("a stacked area made while enabled is stock again after disable", {
   ggfast_disable()
   expect_identical(png_bytes(p), stock)
   expect_identical(p@layers[[1]]$position, p@layers[[1]]$ggfast_position)
+})
+
+# ---- binned layers ----------------------------------------------------------
+
+bins_data <- function(n = 3e4) {
+  set.seed(4)
+  data.frame(x = rnorm(n), y = rnorm(n), w = rpois(n, 2),
+             g = sample(c("a", "b", "c"), n, TRUE), f = sample(c("p", "q"), n, TRUE))
+}
+
+# layer_data() of p, built while the switch is in its current state.
+ld_quiet <- function(p) suppressWarnings(suppressMessages(layer_data(p)))
+
+test_that("decision table: binned layers", {
+  d <- bins_data()
+  local_enabled(bin_rows = 1e4)
+  expect_true(swapped(ggplot(d, aes(x)) + geom_histogram(bins = 20)))
+  expect_true(swapped(ggplot(d, aes(x, fill = g)) + geom_histogram(bins = 20, position = "dodge")))
+  expect_true(swapped(ggplot(d, aes(y = x)) + geom_histogram(bins = 20) + coord_polar()))
+  expect_true(swapped(ggplot(d, aes(x)) + stat_bin(bins = 20)))
+  expect_true(swapped(ggplot(d, aes(x, y)) + geom_bin_2d(bins = 20) + facet_wrap(~f)))
+  expect_true(swapped(ggplot(d, aes(x, y)) + stat_bin_2d(bins = 20)))
+  skip_if_not_installed("hexbin")
+  expect_true(swapped(ggplot(d, aes(x, y, weight = w)) + geom_hex(bins = 20)))
+  expect_false(swapped(ggplot(d[1:5000, ], aes(x)) + geom_histogram(bins = 20)))  # below threshold
+  # not wrapped: other geoms or stats, and the fast layers themselves
+  expect_true(swapped(ggplot(d, aes(x)) + geom_bar(stat = "bin", bins = 20)))
+  expect_true(swapped(ggplot(d, aes(x, y)) + geom_tile(stat = "bin2d", bins = 20)))
+  hist_count <- suppressWarnings(geom_histogram(stat = "count"))  # bins unknown to it
+  for (l in list(geom_freqpoly(bins = 20), hist_count,
+                 geom_point(stat = "bin2d"), geom_col(),
+                 geom_point(stat = "binhex"), geom_histogram_fast(), geom_bin_2d_fast(),
+                 geom_hex_fast())) {
+    expect_identical((ggplot(d, aes(x, y)) + l)@layers[[1]], l)
+  }
+})
+
+test_that("geom_hex() is left alone when hexbin is not installed", {
+  local_enabled(bin_rows = 1e4)
+  local_mocked_bindings(requireNamespace = function(package, ...) package != "hexbin",
+                        .package = "base")
+  l <- geom_hex()
+  expect_identical((ggplot(bins_data(), aes(x, y)) + l)@layers[[1]], l)
+})
+
+test_that("enabled binned layers give the stock layer data, through the Rust path", {
+  d <- bins_data()
+  cases <- list(
+    list(ggplot(d, aes(x, fill = g)), function() geom_histogram(bins = 25)),
+    list(ggplot(d, aes(x, weight = w)) + facet_wrap(~f, scales = "free"),
+         function() geom_histogram(binwidth = 0.2, boundary = 0)),
+    list(ggplot(d, aes(x, y)), function() geom_bin_2d(bins = 15)))
+  if (requireNamespace("hexbin", quietly = TRUE)) {
+    cases <- c(cases, list(list(ggplot(d, aes(x, y)), function() geom_hex(bins = 15))))
+  }
+  stock <- lapply(cases, function(cs) ld_quiet(cs[[1]] + cs[[2]]()))
+  local_enabled(bin_rows = 1e4)
+  for (i in seq_along(cases)) {
+    p <- cases[[i]][[1]] + cases[[i]][[2]]()
+    expect_identical(ld_quiet(p), stock[[i]])
+    st <- ggfast:::bins_last_build(p@layers[[1]])
+    expect_identical(st$mode, "reduced")
+    expect_gt(st$rust, 0L)
+    expect_identical(st$stock, 0L)
+    expect_true(p@layers[[1]]$ggfast_swapped)
+  }
+})
+
+test_that("binned switch on, off, and plots made in one state built in the other", {
+  d <- bins_data()
+  stock <- ld_quiet(ggplot(d, aes(x)) + geom_histogram(bins = 30))
+  local_enabled(lines = FALSE, points = FALSE, bins = FALSE, paths = TRUE, bin_rows = 1e4)
+  expect_false(ggfast_enabled("bins"))
+  l <- geom_histogram(bins = 30)
+  expect_identical((ggplot(d, aes(x)) + l)@layers[[1]], l)
+  ggfast_enable(bins = TRUE, lines = FALSE, points = FALSE, bin_rows = 1e4, quiet = TRUE)
+  expect_true(ggfast_enabled("bins"))
+  p <- ggplot(d, aes(x)) + geom_histogram(bins = 30)
+  expect_true(swapped(p))
+  ggfast_disable()
+  expect_false(swapped(p))                        # made while on, built while off
+  expect_identical(ld_quiet(p), stock)
+  expect_identical(p@layers[[1]]$stat, ggplot2::StatBin)
+})
+
+test_that("a failing binned fast path falls back to the stock layer", {
+  d <- bins_data()
+  stock <- ld_quiet(ggplot(d, aes(x)) + geom_histogram(bins = 30))
+  ggfast:::compat_reset()
+  invisible(ggfast:::bins_ok("hist"))
+  local_enabled(bin_rows = 1e4)
+  local_mocked_bindings(bins_reduce = function(...) stop("simulated"))
+  p <- ggplot(d, aes(x)) + geom_histogram(bins = 30)
+  expect_message(ld <- suppressWarnings(layer_data(p)), "fast path failed: simulated")
+  expect_identical(ld, stock)
+  expect_false(p@layers[[1]]$ggfast_swapped)
+  expect_identical(p@layers[[1]]$stat, ggplot2::StatBin)
+  ggfast:::compat_reset()
 })

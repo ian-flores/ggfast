@@ -2017,6 +2017,417 @@ fn path_reduce_raw(
     v.into_robj()
 }
 
+// ---------------------------------------------------------------------------
+// Binned layers (geom_histogram_fast, geom_bin_2d_fast, geom_hex_fast)
+//
+// The bins themselves (breaks, hexagon lattice) are computed in R exactly as
+// ggplot2 4.0 computes them; these kernels only assign rows to bins and add
+// up counts and weights. Rows are visited through "segments": with an empty
+// `perm`, each (start, end) pair of `ranges` is a range of row indices; with
+// a non-empty `perm`, it is a range of positions in `perm` (0-based rows).
+// Rows whose binned values are not finite are skipped (ggplot2 removes them
+// before its stat runs).
+// ---------------------------------------------------------------------------
+
+/// Row-to-bin assignment shared by the binned-layer kernels: per bin, the
+/// number of rows and (if `w` is not empty) the sum of their weights. A NaN
+/// weight adds nothing to the sum (the callers decide what that means).
+fn accumulate_bins<F>(
+    perm: &[i32],
+    ranges: &[i32],
+    w: &[f64],
+    n_out: usize,
+    parallel: bool,
+    bin_of: F,
+) -> (Vec<f64>, Vec<f64>)
+where
+    F: Fn(usize) -> Option<usize> + Sync,
+{
+    const CHUNK: usize = 1 << 16;
+    let weighted = !w.is_empty();
+    // split the segments into pieces of at most CHUNK rows
+    let mut segs: Vec<(usize, usize)> = Vec::new();
+    for p in ranges.chunks(2) {
+        if p.len() < 2 || p[0] < 0 || p[1] <= p[0] {
+            continue;
+        }
+        let (mut s, e) = (p[0] as usize, p[1] as usize);
+        while s < e {
+            let t = (s + CHUNK).min(e);
+            segs.push((s, t));
+            s = t;
+        }
+    }
+    let run = |acc: &mut (Vec<u64>, Vec<f64>), seg: &(usize, usize)| {
+        for k in seg.0..seg.1 {
+            let i = if perm.is_empty() { k } else { perm[k] as usize };
+            if let Some(b) = bin_of(i) {
+                acc.0[b] += 1;
+                if weighted {
+                    let wi = w[i];
+                    if !wi.is_nan() {
+                        acc.1[b] += wi;
+                    }
+                }
+            }
+        }
+    };
+    let ns = if weighted { n_out } else { 0 };
+    let total: usize = segs.iter().map(|s| s.1 - s.0).sum();
+    let (cnt, sum) = if parallel && total > CHUNK {
+        with_pool(|| {
+            segs.par_iter()
+                .fold(
+                    || (vec![0u64; n_out], vec![0f64; ns]),
+                    |mut acc, seg| {
+                        run(&mut acc, seg);
+                        acc
+                    },
+                )
+                .reduce(
+                    || (vec![0u64; n_out], vec![0f64; ns]),
+                    |mut a, b| {
+                        for (ai, bi) in a.0.iter_mut().zip(b.0.iter()) {
+                            *ai += *bi;
+                        }
+                        for (ai, bi) in a.1.iter_mut().zip(b.1.iter()) {
+                            *ai += *bi;
+                        }
+                        a
+                    },
+                )
+        })
+    } else {
+        let mut acc = (vec![0u64; n_out], vec![0f64; ns]);
+        for seg in &segs {
+            run(&mut acc, seg);
+        }
+        acc
+    };
+    (cnt.into_iter().map(|c| c as f64).collect(), sum)
+}
+
+fn check_segments(perm: &[i32], ranges: &[i32], n: usize) {
+    if ranges.len() % 2 != 0 {
+        throw_r_error("ranges must hold (start, end) pairs");
+    }
+    let lim = if perm.is_empty() { n } else { perm.len() };
+    for p in ranges.chunks(2) {
+        if p[0] < 0 || p[1] < p[0] || p[1] as usize > lim {
+            throw_r_error("range out of bounds");
+        }
+    }
+    if perm.iter().any(|&i| i < 0 || i as usize >= n) {
+        throw_r_error("perm out of bounds");
+    }
+}
+
+/// R's .bincode(x, breaks, right, include.lowest = TRUE), i.e. the bin
+/// cut(x, breaks, right = right, include.lowest = TRUE) puts x in (0-based),
+/// or None for NA. Same comparisons as the C code (binary search).
+#[inline(always)]
+fn bincode(v: f64, b: &[f64], right: bool) -> Option<usize> {
+    let nb1 = b.len() - 1;
+    let lft = !right;
+    if v.is_nan() || v < b[0] || b[nb1] < v {
+        return None;
+    }
+    let (mut lo, mut hi) = (0usize, nb1);
+    while hi - lo >= 2 {
+        let mid = (hi + lo) / 2;
+        if v > b[mid] || (lft && v == b[mid]) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    Some(lo)
+}
+
+fn check_breaks(b: &[f64], what: &str) {
+    if b.len() < 2 || b.iter().any(|v| v.is_nan()) || b.windows(2).any(|p| p[0] >= p[1]) {
+        throw_r_error(format!("{what} must be at least two increasing values"));
+    }
+}
+
+/// Grouping for the stand-in reduction of the binned layers. Rows are in
+/// cells 1..n_cells (`cell` empty: all in cell 1). Returns
+/// list(standin, perm, ranges):
+/// * standin: sorted 1-based rows that stand in for the data in ggplot2's
+///   pipeline: every row whose x (or y, when given) is not finite, and per
+///   cell the first row with finite values, the rows with the lowest and
+///   highest x and y (first occurrence), and the first row whose weight
+///   differs from that first row's (if `w` is given).
+/// * perm: the rows with finite values, ordered by cell (stable, 0-based).
+/// * ranges: per cell the (start, end) positions of its rows in perm.
+/// @noRd
+#[extendr]
+fn bins_prep_raw(x: &[f64], y: &[f64], w: &[f64], cell: &[i32], n_cells: i32) -> Robj {
+    let n = x.len();
+    let two_d = !y.is_empty();
+    if (two_d && y.len() != n) || (!w.is_empty() && w.len() != n) {
+        throw_r_error("length mismatch");
+    }
+    if !cell.is_empty() && cell.len() != n {
+        throw_r_error("cell must have one value per row");
+    }
+    let nc = if cell.is_empty() {
+        1
+    } else {
+        n_cells.max(1) as usize
+    };
+    let finite = |i: usize| x[i].is_finite() && (!two_d || y[i].is_finite());
+    // per cell: first, xmin, xmax, ymin, ymax, first differing weight
+    let mut keep = vec![[NONE; 6]; nc];
+    let mut ext = vec![[0f64; 4]; nc];
+    let mut count = vec![0usize; nc];
+    let mut standin: Vec<usize> = Vec::new();
+    for i in 0..n {
+        let c = if cell.is_empty() {
+            0
+        } else {
+            let c = cell[i];
+            if c < 1 || c as usize > nc {
+                throw_r_error("cell id out of range");
+            }
+            c as usize - 1
+        };
+        if !finite(i) {
+            standin.push(i);
+            continue;
+        }
+        count[c] += 1;
+        let k = &mut keep[c];
+        let e = &mut ext[c];
+        let yi = if two_d { y[i] } else { 0.0 };
+        if k[0] == NONE {
+            *k = [i, i, i, i, i, NONE];
+            *e = [x[i], x[i], yi, yi];
+            continue;
+        }
+        if x[i] < e[0] {
+            e[0] = x[i];
+            k[1] = i;
+        }
+        if x[i] > e[1] {
+            e[1] = x[i];
+            k[2] = i;
+        }
+        if two_d {
+            if yi < e[2] {
+                e[2] = yi;
+                k[3] = i;
+            }
+            if yi > e[3] {
+                e[3] = yi;
+                k[4] = i;
+            }
+        }
+        if !w.is_empty() && k[5] == NONE && w[i] != w[k[0]] {
+            k[5] = i;
+        }
+    }
+    for k in &keep {
+        standin.extend(k.iter().filter(|&&i| i != NONE));
+    }
+    standin.sort_unstable();
+    standin.dedup();
+    // counting sort of the finite rows by cell
+    let mut ranges = vec![0i32; 2 * nc];
+    let mut pos = vec![0usize; nc];
+    let mut acc = 0usize;
+    for c in 0..nc {
+        pos[c] = acc;
+        ranges[2 * c] = acc as i32;
+        acc += count[c];
+        ranges[2 * c + 1] = acc as i32;
+    }
+    let mut perm = vec![0i32; acc];
+    for i in 0..n {
+        if !finite(i) {
+            continue;
+        }
+        let c = if cell.is_empty() {
+            0
+        } else {
+            cell[i] as usize - 1
+        };
+        perm[pos[c]] = i as i32;
+        pos[c] += 1;
+    }
+    let si: Vec<i32> = standin.into_iter().map(|i| (i + 1) as i32).collect();
+    list!(standin = si, perm = perm, ranges = ranges).into_robj()
+}
+
+/// Histogram counts: per bin of `breaks` (ggplot2's fuzzy breaks, closed on
+/// the right if `right`), the number of rows (w empty) or the sum of their
+/// weights (NaN weights add 0). Returns doubles, one per bin.
+/// @noRd
+#[extendr]
+fn bin1d_raw(
+    x: &[f64],
+    w: &[f64],
+    perm: &[i32],
+    ranges: &[i32],
+    breaks: &[f64],
+    right: bool,
+    parallel: bool,
+) -> Robj {
+    if !w.is_empty() && w.len() != x.len() {
+        throw_r_error("length mismatch");
+    }
+    check_segments(perm, ranges, x.len());
+    check_breaks(breaks, "breaks");
+    let nb = breaks.len() - 1;
+    let (cnt, sum) = accumulate_bins(perm, ranges, w, nb, parallel, |i| {
+        let v = x[i];
+        if v.is_finite() {
+            bincode(v, breaks, right)
+        } else {
+            None
+        }
+    });
+    if w.is_empty() {
+        cnt.into_robj()
+    } else {
+        sum.into_robj()
+    }
+}
+
+/// 2D counts on the grid of x and y breaks (as bin1d_raw per axis). Returns
+/// list(n, s): per cell (x bin varying fastest) the number of rows and the
+/// sum of the weights (s is empty when w is).
+/// @noRd
+#[extendr]
+fn bin2d_cells_raw(
+    x: &[f64],
+    y: &[f64],
+    w: &[f64],
+    perm: &[i32],
+    ranges: &[i32],
+    xbreaks: &[f64],
+    xright: bool,
+    ybreaks: &[f64],
+    yright: bool,
+    parallel: bool,
+) -> Robj {
+    if y.len() != x.len() || (!w.is_empty() && w.len() != x.len()) {
+        throw_r_error("length mismatch");
+    }
+    check_segments(perm, ranges, x.len());
+    check_breaks(xbreaks, "xbreaks");
+    check_breaks(ybreaks, "ybreaks");
+    let nx = xbreaks.len() - 1;
+    let ny = ybreaks.len() - 1;
+    let (cnt, sum) = accumulate_bins(perm, ranges, w, nx * ny, parallel, |i| {
+        let (xi, yi) = (x[i], y[i]);
+        if !(xi.is_finite() && yi.is_finite()) {
+            return None;
+        }
+        match (bincode(xi, xbreaks, xright), bincode(yi, ybreaks, yright)) {
+            (Some(bx), Some(by)) => Some(bx + by * nx),
+            _ => None,
+        }
+    });
+    list!(n = cnt, s = sum).into_robj()
+}
+
+/// hexbin's hbin (Fortran, hexbin 1.28): the hexagon cell of each row.
+/// `size` is xbins, `rx` / `ry` the x / y bounds, `jmax` / `imax` the
+/// lattice dimensions (hexbin's dimen). The Fortran source uses the
+/// single-precision constants sqrt(3.) and 1.0/3.0, kept here; gfortran
+/// contracts the squared distances into fused multiply-adds on arm64 (as in
+/// the hexbin binaries built there), so this does too on aarch64 and not
+/// elsewhere.
+#[inline(always)]
+fn hex_cell(xi: f64, yi: f64, xmin: f64, ymin: f64, c1: f64, c2: f64, iinc: i32, lat: i32) -> i64 {
+    const CON1: f64 = 0.25;
+    let con2: f64 = (1.0f32 / 3.0f32) as f64;
+    let sx = (xi - xmin) * c1;
+    let sy = (yi - ymin) * c2;
+    let j1 = (sx + 0.5) as i32;
+    let i1 = (sy + 0.5) as i32;
+    let dist = |dx: f64, dy: f64| -> f64 {
+        #[cfg(target_arch = "aarch64")]
+        {
+            dx.mul_add(dx, dy * dy * 3.0)
+        }
+        #[cfg(not(target_arch = "aarch64"))]
+        {
+            dx * dx + dy * dy * 3.0
+        }
+    };
+    let dist1 = dist(sx - j1 as f64, sy - i1 as f64);
+    let l1 = i1 as i64 * iinc as i64 + j1 as i64 + 1;
+    if dist1 < CON1 {
+        return l1;
+    }
+    let j2 = sx as i32;
+    let i2 = sy as i32;
+    let l2 = i2 as i64 * iinc as i64 + j2 as i64 + lat as i64;
+    if dist1 > con2 {
+        return l2;
+    }
+    let dist2 = dist(sx - j2 as f64 - 0.5, sy - i2 as f64 - 0.5);
+    if dist2 >= dist1 {
+        l1
+    } else {
+        l2
+    }
+}
+
+/// Hexagon counts as hexbin::hexbin(x, y, xbins = size, shape, xbnds = rx,
+/// ybnds = ry) computes them. Returns list(n, s): per lattice cell
+/// (imax * jmax, hexbin's 1-based cell id - 1) the number of rows and the
+/// sum of the weights (s empty when w is).
+/// @noRd
+#[extendr]
+fn hexbin_raw(
+    x: &[f64],
+    y: &[f64],
+    w: &[f64],
+    perm: &[i32],
+    ranges: &[i32],
+    size: f64,
+    shape: f64,
+    rx: &[f64],
+    ry: &[f64],
+    imax: i32,
+    jmax: i32,
+    parallel: bool,
+) -> Robj {
+    if y.len() != x.len() || (!w.is_empty() && w.len() != x.len()) {
+        throw_r_error("length mismatch");
+    }
+    if rx.len() != 2 || ry.len() != 2 || imax < 1 || jmax < 1 {
+        throw_r_error("bad lattice");
+    }
+    check_segments(perm, ranges, x.len());
+    let lmax = imax as i64 * jmax as i64;
+    if lmax > (1i64 << 31) {
+        throw_r_error("too many hexagons");
+    }
+    let sqrt3f = 3.0f32.sqrt() as f64;
+    let (xmin, ymin) = (rx[0], ry[0]);
+    let c1 = size / (rx[1] - xmin);
+    let c2 = size * shape / ((ry[1] - ymin) * sqrt3f);
+    let iinc = 2 * jmax;
+    let lat = jmax + 1;
+    let (cnt, sum) = accumulate_bins(perm, ranges, w, lmax as usize, parallel, |i| {
+        let (xi, yi) = (x[i], y[i]);
+        if !(xi.is_finite() && yi.is_finite()) {
+            return None;
+        }
+        let l = hex_cell(xi, yi, xmin, ymin, c1, c2, iinc, lat);
+        if l >= 1 && l <= lmax {
+            Some((l - 1) as usize)
+        } else {
+            None
+        }
+    });
+    list!(n = cnt, s = sum).into_robj()
+}
+
 extendr_module! {
     mod ggfast;
     fn m4_indices_raw;
@@ -2036,4 +2447,8 @@ extendr_module! {
     fn extrema_grouped_raw;
     fn stack_extrema_raw;
     fn path_reduce_raw;
+    fn bins_prep_raw;
+    fn bin1d_raw;
+    fn bin2d_cells_raw;
+    fn hexbin_raw;
 }

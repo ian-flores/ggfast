@@ -33,6 +33,29 @@
 #     (ymin / ymax, no width) per x position as R/stack_fast.R replicates in
 #     vectorised form. Checked once per session by stack_fast_ok(); if it
 #     fails, the stock position is used (same picture, slower).
+#  C10 (binned layers only) The fast stats mirror ggplot2 4.0's internal
+#     binning code: compute_bins(), bins(), bin_breaks_width(),
+#     bin_breaks_bins(), bin_vector() / bin_out(), inner_runs(), the
+#     tapply_df() step of StatSummary2d$compute_group(), hexBinSummarise()
+#     (with hexbin 1.28's hexbin() and hcell2xy()) and scales::zero_range().
+#     The breaks are checked at every build against ggplot2's own
+#     StatBin$compute_group() on the scale range (bins_check_breaks());
+#     the whole output once per session and layer by bins_ok(), which
+#     compares layer_data() of the fast and stock layers on a probe plot. If
+#     the probe fails, that fast binned layer is the stock layer.
+#  C11 (binned layers only) The reduction adds a column to the layer data in
+#     setup_layer() and an aesthetic (ggfast_cell, no scale) to
+#     computed_mapping (C2); compute_aesthetics() evaluates it into a column
+#     that reaches Stat$compute_layer() unchanged; the layer's
+#     compute_aesthetics(data, plot) can be overridden like setup_layer()
+#     (C1) and is called once per build after the layout is set up;
+#     Layer$compute_statistic() passes a stat_params entry named in the
+#     stat's compute_group() formals on to compute_group(); and a continuous
+#     position scale without limits and with na.value NA does not change
+#     finite or infinite values in map_position(). Also checked by bins_ok();
+#     at every build the stat checks each stand-in row's values
+#     (bins_verify()). Fields read from a user scale: $limits (NULL when not
+#     set) and $na.value (C4).
 #  geom_area_fast() also relies on stat_align() leaving a panel with one
 #  group unchanged and aligning several groups at the union of their x
 #  values (documented behaviour); the band-boundary tests in
@@ -117,6 +140,25 @@ compat_scale_limits <- function(sc) {
   if (is.null(sc)) return(NULL)
   lim <- compat_guard("Scale$limits", sc$limits)
   if (is.numeric(lim) && length(lim) == 2) as.double(lim) else NULL
+}
+
+# TRUE if the scale has no user limits (C4: NULL field when not set).
+compat_scale_limits_unset <- function(sc) {
+  if (is.null(sc)) return(TRUE)
+  is.null(compat_guard("Scale$limits", sc$limits))
+}
+
+compat_scale_na_value_is_na <- function(sc) {
+  if (is.null(sc)) return(TRUE)
+  v <- compat_guard("Scale$na.value", sc$na.value)
+  length(v) == 1L && is.na(v)
+}
+
+# The stock compute_aesthetics of a layer extended with compat_extend_layer()
+# (C11), unguarded like compat_parent_setup_layer_plain(): errors in the
+# user's mapping stay ggplot2's.
+compat_parent_compute_aesthetics <- function(base, self, data, plot) {
+  ggplot2::ggproto_parent(base, self)$compute_aesthetics(data, plot)
 }
 
 compat_coord_limits <- function(plot, aes) {

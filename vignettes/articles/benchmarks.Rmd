@@ -23,6 +23,7 @@ big     <- do.call(rbind, lapply(1:3, function(i)
     cbind(run = i, res(sprintf("bench_1e8_rep%d.csv", i)))))
 colmode <- res("char_colour_20261207-141153_summary.csv")
 family  <- res("line_family_20261207-165554.csv")
+binned  <- res("bins_20261207-181216.csv")
 
 fmt_s <- function(v) ifelse(is.na(v), "", ifelse(v >= 10, sprintf("%.1f s", v),
                                                   sprintf("%.2f s", v)))
@@ -148,6 +149,40 @@ million rows its steps are about a pixel long, so 85 percent of the rows
 are needed to stay within 0.35 px of the full path. At 10 million rows the
 steps are shorter and 45 percent are kept.
 
+## Histograms, 2D bins and hexagons
+
+The binned layers against their ggplot2 counterparts, on the scatter
+data (a normal x, and a y skewed by x): `geom_histogram(bins = 100)` with
+one group and with three stacked groups (`fill`), `geom_bin_2d(bins =
+100)` and `geom_hex(bins = 60)`. The fast layers give the same layer data
+as the ggplot2 layers (checked with `identical()` before each timing), so
+the picture is the same. "Rows to ggplot2" is how many rows the fast
+layer passed on to ggplot2's pipeline; every row is counted.
+
+```{r binned-table}
+bin_lab <- c(histogram = "histogram", histogram_fill = "histogram, 3 stacked groups",
+             bin_2d = "2D bins", hex = "hexagons")
+bin_row <- function(cl, n) {
+    f <- binned[binned$cell == cl & binned$n == n, ]
+    st <- f$median_s[f$layer == "stock"]; fa <- f$median_s[f$layer == "fast"]
+    stopifnot(all(f$same_layer_data))
+    data.frame(layer = bin_lab[[cl]], rows = fmt_n(n), ggplot2 = fmt_s(st),
+               ggfast = fmt_s(fa), `times faster` = fmt_x(st / fa),
+               `rows to ggplot2` = format(f$rows_to_ggplot2[f$layer == "fast"],
+                                          big.mark = ","),
+               check.names = FALSE)
+}
+bin_tab <- do.call(rbind, lapply(names(bin_lab), function(cl)
+    do.call(rbind, lapply(sort(unique(binned$n)), function(n) bin_row(cl, n)))))
+knitr::kable(bin_tab, align = c("l", "l", "r", "r", "r", "r"), row.names = FALSE)
+```
+
+The gain grows with the data because the fast layers' time is mostly
+ggplot2 building and drawing a plot of 100 bars or a few thousand tiles,
+which does not depend on the number of rows. ggplot2's own time is
+mostly per-row work before its stat runs (evaluating, transforming and
+splitting the data), not the counting.
+
 ## Where the time goes
 
 At 10 million rows the reduction itself is a small part of the total.
@@ -265,8 +300,10 @@ costs more than it saves, and about twice as fast at 10 million.
 ## Conditions
 
 Measured on 7 December 2026 on an Apple M1 Pro laptop (10 cores, 16 GB)
-with R 4.5.2, ggplot2 4.0.5, ragg 1.5.0, scattermore 1.2 and data.table
-1.18.6, drawing to a 1600 x 1000 PNG at 72 dpi. Other software was
+with R 4.5.2, ggplot2 4.0.5, ragg 1.5.0, scattermore 1.2, hexbin 1.28.6
+and data.table 1.18.6, drawing to a 1600 x 1000 PNG at 72 dpi. The
+binned layers were timed with a load average of about 4 to 5 (recorded in
+their results file). Other software was
 running on the laptop during every run, so absolute times vary from run
 to run: in a few cells the slowest of three renders took a third longer
 than the fastest, or more. The gaps between layers are much larger than
@@ -280,4 +317,6 @@ To run them yourself, from the package source after installing it:
 Rscript bench/bench.R --sizes=1e5,1e6,1e7 --big= --split=1e6,1e7 \
   --kernels=1e6,1e7
 sh bench/run_1e8.sh 1e8   # needs about 4 GB of free memory
+Rscript bench/line_family.R --sizes=1e6,1e7
+Rscript bench/bins.R --sizes=1e6,1e7
 ```

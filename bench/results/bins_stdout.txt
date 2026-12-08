@@ -1,0 +1,23 @@
+# binned layers benchmark 20261207-181216 
+R R version 4.5.2 (2025-10-31) | ggplot2 4.0.5 | ggfast 0.1.0 | hexbin 1.28.6 | ragg 1.5.0 | threads 10 
+n = 1e+06, load average before: 4.92 3.68 3.90
+  histogram       n=1e+06  fast  median    0.091 s  min    0.089  max    0.093  (3 runs)  rows to ggplot2 3, same layer data TRUE
+  histogram       n=1e+06  stock median    0.290 s  min    0.279  max    0.331  (3 runs)
+  histogram_fill  n=1e+06  fast  median    0.133 s  min    0.122  max    0.166  (3 runs)  rows to ggplot2 9, same layer data TRUE
+  histogram_fill  n=1e+06  stock median    0.329 s  min    0.327  max    0.329  (3 runs)
+  bin_2d          n=1e+06  fast  median    0.118 s  min    0.118  max    0.123  (3 runs)  rows to ggplot2 5, same layer data TRUE
+  bin_2d          n=1e+06  stock median    0.430 s  min    0.385  max    0.431  (3 runs)
+  hex             n=1e+06  fast  median    0.127 s  min    0.126  max    0.127  (3 runs)  rows to ggplot2 5, same layer data TRUE
+  hex             n=1e+06  stock median    0.378 s  min    0.368  max    0.381  (3 runs)
+n = 1e+06, load average after: 4.85 3.69 3.90
+n = 1e+07, load average before: 4.54 3.64 3.88
+  histogram       n=1e+07  fast  median    0.162 s  min    0.159  max    0.162  (3 runs)  rows to ggplot2 3, same layer data TRUE
+  histogram       n=1e+07  stock median    1.827 s  min    1.769  max    1.829  (3 runs)
+  histogram_fill  n=1e+07  fast  median    0.217 s  min    0.209  max    0.243  (3 runs)  rows to ggplot2 9, same layer data TRUE
+  histogram_fill  n=1e+07  stock median    1.943 s  min    1.917  max    1.989  (3 runs)
+  bin_2d          n=1e+07  fast  median    0.211 s  min    0.209  max    0.278  (3 runs)  rows to ggplot2 5, same layer data TRUE
+  bin_2d          n=1e+07  stock median    2.877 s  min    2.785  max    2.877  (3 runs)
+  hex             n=1e+07  fast  median    0.205 s  min    0.205  max    0.213  (3 runs)  rows to ggplot2 5, same layer data TRUE
+  hex             n=1e+07  stock median    2.339 s  min    2.317  max    2.463  (3 runs)
+n = 1e+07, load average after: 4.23 3.65 3.87
+wrote bench/results/bins_20261207-181216.csv 

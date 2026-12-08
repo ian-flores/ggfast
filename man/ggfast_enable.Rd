@@ -4,7 +4,7 @@
 \alias{ggfast_enable}
 \alias{ggfast_disable}
 \alias{ggfast_enabled}
-\title{Use ggfast for every big line, area and scatter plot, without changing any code}
+\title{Use ggfast for every big line, area, scatter and binned plot, without changing any code}
 \usage{
 ggfast_enable(
   lines = TRUE,
@@ -14,12 +14,16 @@ ggfast_enable(
   quiet = FALSE,
   steps = lines,
   areas = lines,
-  paths = lines
+  paths = lines,
+  bins = TRUE,
+  bin_rows = 1e+05
 )
 
 ggfast_disable()
 
-ggfast_enabled(layer = c("any", "lines", "points", "steps", "areas", "paths"))
+ggfast_enabled(
+  layer = c("any", "lines", "points", "steps", "areas", "paths", "bins")
+)
 }
 \arguments{
 \item{lines, points}{Switch \code{geom_line()} and \code{geom_point()} layers.}
@@ -37,8 +41,14 @@ with \code{geom_ribbon()}, and \code{geom_path()} layers. They follow \code{line
 unless given, so \code{ggfast_enable(lines = FALSE)} leaves the whole line
 family alone.}
 
+\item{bins}{Switch \code{geom_histogram()}, \code{geom_bin_2d()} and \code{geom_hex()}
+layers.}
+
+\item{bin_rows}{Use the fast path only for binned layers with more rows
+than this.}
+
 \item{layer}{Which switch to report: \code{"any"}, \code{"lines"}, \code{"points"},
-\code{"steps"}, \code{"areas"} or \code{"paths"}.}
+\code{"steps"}, \code{"areas"}, \code{"paths"} or \code{"bins"}.}
 }
 \value{
 \code{ggfast_enable()} and \code{ggfast_disable()} return, invisibly, the
@@ -49,8 +59,10 @@ returns \code{TRUE} or \code{FALSE}.
 \code{ggfast_enable()} makes plain \code{geom_line()}, \code{geom_step()},
 \code{geom_area()}, \code{geom_ribbon()}, \code{geom_path()} and \code{geom_point()} layers
 draw through \code{\link[=geom_line_fast]{geom_line_fast()}}, \code{\link[=geom_step_fast]{geom_step_fast()}}, \code{\link[=geom_area_fast]{geom_area_fast()}},
-\code{\link[=geom_ribbon_fast]{geom_ribbon_fast()}}, \code{\link[=geom_path_fast]{geom_path_fast()}} and \code{\link[=geom_point_fast]{geom_point_fast()}} when
-their data is big, for the rest of the session. Your own code and every
+\code{\link[=geom_ribbon_fast]{geom_ribbon_fast()}}, \code{\link[=geom_path_fast]{geom_path_fast()}} and \code{\link[=geom_point_fast]{geom_point_fast()}}, and
+plain \code{geom_histogram()}, \code{geom_bin_2d()} and \code{geom_hex()} layers bin
+through \code{\link[=geom_histogram_fast]{geom_histogram_fast()}}, \code{\link[=geom_bin_2d_fast]{geom_bin_2d_fast()}} and
+\code{\link[=geom_hex_fast]{geom_hex_fast()}}, when their data is big, for the rest of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. \code{ggfast_disable()} turns it off.
 }
@@ -68,13 +80,19 @@ that \code{geom_area()} keeps its defaults \code{stat_align()} and
 (\code{coord_cartesian()}, \code{coord_flip()}, \code{coord_fixed()});
 \item for points, nothing is set (as in \code{geom_point(size = 2)}) and the only
 mapped aesthetics are x, y, \code{group} and a discrete \code{colour} with at
-most 64 levels.
+most 64 levels;
+\item for binned layers, the geom and stat are those of \code{geom_histogram()},
+\code{geom_bin_2d()} or \code{geom_hex()}, or of \code{stat_bin()}, \code{stat_bin_2d()} or
+\code{stat_bin_hex()} with their default geoms (any position, coord and
+arguments; not \code{geom_freqpoly()});
+\code{geom_hex()} is switched only if the hexbin package is installed, so
+that a plot that fails without it still fails.
 }
 
 Whether a switched layer then uses the fast path is decided each time
 the plot is built: only if the switch is still on and the layer has
-more than \code{line_rows} (lines, steps, areas, ribbons and paths) or
-\code{point_rows} (points) rows. Otherwise it is drawn exactly as ggplot2 draws
+more than \code{line_rows} (lines, steps, areas, ribbons and paths),
+\code{point_rows} (points) or \code{bin_rows} (binned layers) rows. Otherwise it is drawn exactly as ggplot2 draws
 it. A stacked \code{geom_area()} that cannot be reduced exactly (see
 \code{\link[=geom_area_fast]{geom_area_fast()}}) is also drawn as ggplot2 draws it, without a message.
 Everything else is left alone.
@@ -83,8 +101,10 @@ The switches change the picture by different amounts. The line-family
 swaps keep every bucket's extremes (paths: every point within 0.35 px),
 so the drawing looks nearly the same (see the "Not pixel-identical"
 sections of each layer). The point swap draws counts per pixel instead
-of points: one raster per panel with a "count" legend. Turn any family
-off with its argument, e.g. \code{points = FALSE}.
+of points: one raster per panel with a "count" legend. The binned swaps
+draw the same bars, tiles and hexagons as ggplot2 (see the "Same output"
+sections of each layer). Turn any family off with its argument, e.g.
+\code{points = FALSE}.
 
 The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
 at 1e5 rows \code{geom_line()} takes 0.22 s against 0.11 s for
@@ -131,7 +151,7 @@ n <- 5e4
 walk <- data.frame(x = seq_len(n), y = cumsum(rnorm(n)))
 
 # Lower thresholds than the defaults, to keep the example small
-ggfast_enable(line_rows = 1e4, point_rows = 1e4)
+ggfast_enable(line_rows = 1e4, point_rows = 1e4, bin_rows = 1e4)
 ggfast_enabled()
 
 # Drawn by geom_line_fast()
@@ -145,6 +165,10 @@ ggplot(walk, aes(x, y)) +
 # Drawn by geom_area_fast()
 ggplot(walk, aes(x, abs(y))) +
   geom_area()
+
+# Binned by geom_histogram_fast(): the same bars
+ggplot(walk, aes(y)) +
+  geom_histogram(bins = 40)
 
 # Not plain (size is set): drawn by geom_point()
 ggplot(walk[1:2000, ], aes(x, y)) +

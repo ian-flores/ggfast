@@ -1,10 +1,12 @@
-#' Use ggfast for every big line, area and scatter plot, without changing any code
+#' Use ggfast for every big line, area, scatter and binned plot, without changing any code
 #'
 #' `ggfast_enable()` makes plain `geom_line()`, `geom_step()`,
 #' `geom_area()`, `geom_ribbon()`, `geom_path()` and `geom_point()` layers
 #' draw through [geom_line_fast()], [geom_step_fast()], [geom_area_fast()],
-#' [geom_ribbon_fast()], [geom_path_fast()] and [geom_point_fast()] when
-#' their data is big, for the rest of the session. Your own code and every
+#' [geom_ribbon_fast()], [geom_path_fast()] and [geom_point_fast()], and
+#' plain `geom_histogram()`, `geom_bin_2d()` and `geom_hex()` layers bin
+#' through [geom_histogram_fast()], [geom_bin_2d_fast()] and
+#' [geom_hex_fast()], when their data is big, for the rest of the session. Your own code and every
 #' package that builds plots with ggplot2 get the fast layers without being
 #' edited. `ggfast_disable()` turns it off.
 #'
@@ -22,12 +24,18 @@
 #'   (`coord_cartesian()`, `coord_flip()`, `coord_fixed()`);
 #' * for points, nothing is set (as in `geom_point(size = 2)`) and the only
 #'   mapped aesthetics are x, y, `group` and a discrete `colour` with at
-#'   most 64 levels.
+#'   most 64 levels;
+#' * for binned layers, the geom and stat are those of `geom_histogram()`,
+#'   `geom_bin_2d()` or `geom_hex()`, or of `stat_bin()`, `stat_bin_2d()` or
+#'   `stat_bin_hex()` with their default geoms (any position, coord and
+#'   arguments; not `geom_freqpoly()`);
+#'   `geom_hex()` is switched only if the hexbin package is installed, so
+#'   that a plot that fails without it still fails.
 #'
 #' Whether a switched layer then uses the fast path is decided each time
 #' the plot is built: only if the switch is still on and the layer has
-#' more than `line_rows` (lines, steps, areas, ribbons and paths) or
-#' `point_rows` (points) rows. Otherwise it is drawn exactly as ggplot2 draws
+#' more than `line_rows` (lines, steps, areas, ribbons and paths),
+#' `point_rows` (points) or `bin_rows` (binned layers) rows. Otherwise it is drawn exactly as ggplot2 draws
 #' it. A stacked `geom_area()` that cannot be reduced exactly (see
 #' [geom_area_fast()]) is also drawn as ggplot2 draws it, without a message.
 #' Everything else is left alone.
@@ -36,8 +44,10 @@
 #' swaps keep every bucket's extremes (paths: every point within 0.35 px),
 #' so the drawing looks nearly the same (see the "Not pixel-identical"
 #' sections of each layer). The point swap draws counts per pixel instead
-#' of points: one raster per panel with a "count" legend. Turn any family
-#' off with its argument, e.g. `points = FALSE`.
+#' of points: one raster per panel with a "count" legend. The binned swaps
+#' draw the same bars, tiles and hexagons as ggplot2 (see the "Same output"
+#' sections of each layer). Turn any family off with its argument, e.g.
+#' `points = FALSE`.
 #'
 #' The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
 #' at 1e5 rows `geom_line()` takes 0.22 s against 0.11 s for
@@ -68,13 +78,17 @@
 #'   with `geom_ribbon()`, and `geom_path()` layers. They follow `lines`
 #'   unless given, so `ggfast_enable(lines = FALSE)` leaves the whole line
 #'   family alone.
+#' @param bins Switch `geom_histogram()`, `geom_bin_2d()` and `geom_hex()`
+#'   layers.
 #' @param line_rows Use the fast path only for line, step, area, ribbon and
 #'   path layers with more rows than this.
 #' @param point_rows Use the fast path only for point layers with more rows
 #'   than this.
+#' @param bin_rows Use the fast path only for binned layers with more rows
+#'   than this.
 #' @param quiet If `FALSE` (the default), say what was switched.
 #' @param layer Which switch to report: `"any"`, `"lines"`, `"points"`,
-#'   `"steps"`, `"areas"` or `"paths"`.
+#'   `"steps"`, `"areas"`, `"paths"` or `"bins"`.
 #' @return `ggfast_enable()` and `ggfast_disable()` return, invisibly, the
 #'   names of the layer functions switched on or off. `ggfast_enabled()`
 #'   returns `TRUE` or `FALSE`.
@@ -97,7 +111,7 @@
 #' walk <- data.frame(x = seq_len(n), y = cumsum(rnorm(n)))
 #'
 #' # Lower thresholds than the defaults, to keep the example small
-#' ggfast_enable(line_rows = 1e4, point_rows = 1e4)
+#' ggfast_enable(line_rows = 1e4, point_rows = 1e4, bin_rows = 1e4)
 #' ggfast_enabled()
 #'
 #' # Drawn by geom_line_fast()
@@ -112,6 +126,10 @@
 #' ggplot(walk, aes(x, abs(y))) +
 #'   geom_area()
 #'
+#' # Binned by geom_histogram_fast(): the same bars
+#' ggplot(walk, aes(y)) +
+#'   geom_histogram(bins = 40)
+#'
 #' # Not plain (size is set): drawn by geom_point()
 #' ggplot(walk[1:2000, ], aes(x, y)) +
 #'   geom_point(size = 0.5)
@@ -121,7 +139,8 @@
 #' @export
 ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
                           point_rows = 1e5, quiet = FALSE, steps = lines,
-                          areas = lines, paths = lines) {
+                          areas = lines, paths = lines, bins = TRUE,
+                          bin_rows = 1e5) {
   check_flag <- function(x, arg) {
     if (!is.logical(x) || length(x) != 1L || is.na(x)) {
       cli::cli_abort("{.arg {arg}} must be TRUE or FALSE.")
@@ -134,8 +153,10 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
   }
   check_flag(lines, "lines"); check_flag(points, "points"); check_flag(quiet, "quiet")
   check_flag(steps, "steps"); check_flag(areas, "areas"); check_flag(paths, "paths")
+  check_flag(bins, "bins")
   check_rows(line_rows, "line_rows"); check_rows(point_rows, "point_rows")
-  if (!lines && !points && !steps && !areas && !paths) {
+  check_rows(bin_rows, "bin_rows")
+  if (!lines && !points && !steps && !areas && !paths && !bins) {
     ggfast_disable()
     return(invisible(character()))
   }
@@ -165,15 +186,20 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
   .auto$steps <- steps
   .auto$areas <- areas
   .auto$paths <- paths
+  .auto$bins <- bins
   .auto$line_rows <- as.double(line_rows)
   .auto$point_rows <- as.double(point_rows)
+  .auto$bin_rows <- as.double(bin_rows)
   on <- auto_switched()
   if (!quiet) {
     rows <- function(x) format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
-    fam <- setdiff(on, "geom_point")
+    binned <- c("geom_histogram", "geom_bin_2d", "geom_hex")
+    fam <- setdiff(on, c("geom_point", binned))
     what <- c(if (length(fam)) paste0(paste0(fam, "()", collapse = ", "), " above ",
                                       rows(line_rows), " rows"),
-              if (points) paste0("geom_point() above ", rows(point_rows), " rows"))
+              if (points) paste0("geom_point() above ", rows(point_rows), " rows"),
+              if (bins) paste0(paste0(binned, "()", collapse = ", "), " above ",
+                               rows(bin_rows), " rows"))
     message("ggfast is on for: ", paste(what, collapse = ", "),
             ". Turn it off with ggfast_disable().")
   }
@@ -184,7 +210,8 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
 auto_switched <- function() {
   c(if (isTRUE(.auto$lines)) "geom_line", if (isTRUE(.auto$steps)) "geom_step",
     if (isTRUE(.auto$areas)) c("geom_area", "geom_ribbon"),
-    if (isTRUE(.auto$paths)) "geom_path", if (isTRUE(.auto$points)) "geom_point")
+    if (isTRUE(.auto$paths)) "geom_path", if (isTRUE(.auto$points)) "geom_point",
+    if (isTRUE(.auto$bins)) c("geom_histogram", "geom_bin_2d", "geom_hex"))
 }
 
 #' @rdname ggfast_enable
@@ -199,7 +226,8 @@ ggfast_disable <- function() {
 
 #' @rdname ggfast_enable
 #' @export
-ggfast_enabled <- function(layer = c("any", "lines", "points", "steps", "areas", "paths")) {
+ggfast_enabled <- function(layer = c("any", "lines", "points", "steps", "areas", "paths",
+                                     "bins")) {
   layer <- match.arg(layer)
   if (is.null(.auto$hook)) return(FALSE)
   if (layer == "any") return(length(auto_switched()) > 0L)
@@ -208,7 +236,7 @@ ggfast_enabled <- function(layer = c("any", "lines", "points", "steps", "areas",
 
 # State while the switch is on: hook (what compat_hook_remove() needs),
 # next_method (ggplot2's method for adding a layer), lines, points, steps,
-# areas, paths, line_rows, point_rows. Empty while it is off.
+# areas, paths, bins, line_rows, point_rows, bin_rows. Empty while it is off.
 .auto <- new.env(parent = emptyenv())
 
 # Leave no method behind that points into an unloaded namespace.
@@ -224,10 +252,11 @@ auto_update_ggplot <- function(object, plot, ...) {
 layer_instance_class <- c("LayerInstance", "Layer", "ggproto", "gg")
 
 # The kind of switch ("lines", "steps", "areas", "ribbons", "paths",
-# "points") or NULL: what is fixed when the layer is made.
+# "points", "bins") or NULL: what is fixed when the layer is made.
 auto_kind <- function(l) {
   if (!identical(class(l), layer_instance_class)) return(NULL)
   if (!is.null(l$ggfast_auto)) return(NULL)
+  if (!is.null(auto_bins_kind(l))) return(if (isTRUE(.auto$bins)) "bins" else NULL)
   pos_class <- class(l$position)
   pos_identity <- identical(pos_class, class(ggplot2::PositionIdentity))
   if (identical(l$geom, ggplot2::GeomArea)) {
@@ -296,6 +325,7 @@ auto_failed <- function(e) {
 # setup_layer() decides at each build whether to reduce the data.
 auto_wrap <- function(layer, kind) {
   force(layer)
+  if (kind == "bins") return(auto_wrap_bins(layer))
   if (kind %in% c("steps", "areas", "ribbons", "paths")) return(auto_wrap_family(layer, kind))
   if (kind == "lines") {
     return(compat_extend_layer(layer, NULL,
@@ -405,3 +435,60 @@ auto_point_geom <- function(fast) {
 }
 GeomPointAutoStock <- auto_point_geom(FALSE)
 GeomPointAutoFast <- auto_point_geom(TRUE)
+
+# "hist", "bin2d" or "hex" for a plain geom_histogram(), geom_bin_2d() or
+# geom_hex() layer, or stat_bin(), stat_bin_2d() or stat_bin_hex() with its
+# default geom (the geom and stat those functions make), else NULL.
+auto_bins_kind <- function(l) {
+  g <- l$geom
+  st <- l$stat
+  if (identical(g, ggplot2::GeomBar) && identical(st, ggplot2::StatBin)) return("hist")
+  if ((identical(g, ggplot2::GeomBin2d) || identical(g, ggplot2::GeomTile)) &&
+      identical(st, ggplot2::StatBin2d)) return("bin2d")
+  if (identical(g, ggplot2::GeomHex) && identical(st, ggplot2::StatBinhex) &&
+      requireNamespace("hexbin", quietly = TRUE)) return("hex")
+  NULL
+}
+
+# A binned layer: the stock layer, whose setup_layer() swaps in the fast
+# stat and reduces the data when the layer is big enough (the same steps as
+# bins_fast_layer()); otherwise the stock stat bins it.
+auto_wrap_bins <- function(layer) {
+  force(layer)
+  kind <- auto_bins_kind(layer)
+  stock <- layer$stat
+  fast <- bins_stats[[kind]]
+  stash <- new.env(parent = emptyenv())
+  compat_extend_layer(layer, NULL,
+    ggfast_auto = "bins", ggfast_swapped = FALSE, ggfast_bins = stash,
+    ggfast_mapping = NULL,
+    stat_params = c(layer$stat_params, list(ggfast_stash = stash)),
+    setup_layer = function(self, data, plot) {
+      data <- compat_parent_setup_layer_plain(layer, self, data, plot)
+      self$stat <- stock
+      self$ggfast_swapped <- FALSE
+      self$ggfast_mapping <- NULL
+      bins_clear(stash)
+      stash$mode <- NULL
+      stash$paths <- list()
+      rows <- .auto$bin_rows
+      if (!isTRUE(.auto$bins) || is.null(rows) || !is.data.frame(data) ||
+          nrow(data) <= rows || !bins_ok(kind)) return(data)
+      mapping <- self$computed_mapping
+      out <- tryCatch(bins_reduce(self, data, plot, kind), error = function(e) {
+        self$computed_mapping <- mapping
+        self$ggfast_mapping <- NULL
+        bins_clear(stash)
+        auto_failed(e)
+      })
+      if (is.null(out)) return(data)
+      self$stat <- fast
+      self$ggfast_swapped <- TRUE
+      out
+    },
+    compute_aesthetics = function(self, data, plot) {
+      out <- compat_parent_compute_aesthetics(layer, self, data, plot)
+      if (!is.null(self$ggfast_mapping)) self$computed_mapping <- self$ggfast_mapping
+      out
+    })
+}
