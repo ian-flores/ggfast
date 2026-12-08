@@ -178,6 +178,23 @@ path_ink_raw <- function(x, y, group, order, rgba, hw, cap, map, w, h, origin, p
 #' @noRd
 bins_prep_raw <- function(x, y, w, cell, n_cells) .Call(wrap__bins_prep_raw, x, y, w, cell, n_cells)
 
+#' Stand-in reduction of the count layers (stat_count(), stat_sum()). Rows
+#' are keyed by (cell, a, b): `cell` as for bins_prep_raw(), `a` the
+#' counted position (or a code of a discrete one), `b` the second position
+#' of stat_sum() (empty for stat_count()). Returns list(standin, sum):
+#' * standin: sorted 1-based rows that stand in for the data in ggplot2's
+#'   pipeline: every row whose a (or b) is not finite, per key the first
+#'   row and the first row whose weight differs from the first row's (if
+#'   `w` is given; so the same columns are constant within each group).
+#' * sum: per stand-in row the sum of the weights of the rows of its key
+#'   (the number of rows when `w` is empty) on the key's first row, 0 on
+#'   every other stand-in row.
+#'
+#' Weights must be finite (the caller checks). Sums are added in row order
+#' within chunks of rows and the chunk sums in chunk order.
+#' @noRd
+count_prep_raw <- function(a, b, cell, n_cells, w, parallel) .Call(wrap__count_prep_raw, a, b, cell, n_cells, w, parallel)
+
 #' Histogram counts: per bin of `breaks` (ggplot2's fuzzy breaks, closed on
 #' the right if `right`), the number of rows (w empty) or the sum of their
 #' weights (NaN weights add 0). Returns doubles, one per bin.

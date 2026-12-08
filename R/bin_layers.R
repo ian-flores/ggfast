@@ -1,11 +1,12 @@
 # Constructors of the binned layers and the once-per-session check of the
-# fast binned stats against ggplot2 (contracts C10 and C11).
+# fast binned and count stats against ggplot2 (contracts C10, C11 and C14).
 
-# TRUE if the fast binned layer of `kind` ("hist", "bin2d" or "hex") gives
+# TRUE if the fast layer of `kind` ("hist", "bin2d", "hex", "count" or
+# "sum") gives
 # ggplot2's layer_data() on a probe plot (cached per session and kind; one
 # faceted, grouped, weighted plot each, about 0.05 s). Probe failures make
 # the constructors return the stock layers, with one warning per session.
-bins_ok <- function(kind = c("hist", "bin2d", "hex")) {
+bins_ok <- function(kind = c("hist", "bin2d", "hex", "count", "sum")) {
   kind <- match.arg(kind)
   key <- paste0("bins_ok_", kind)
   if (!is.null(.ggfast_state[[key]])) return(.ggfast_state[[key]])
@@ -50,7 +51,15 @@ bins_probe <- function(kind) {
       if (!requireNamespace("hexbin", quietly = TRUE)) return(TRUE)
       same(ggplot2::geom_hex(aes_w, binwidth = c(1, 1.5)),
            ggplot2::ggplot(d, ggplot2::aes(x, y, group = g)) + ggplot2::facet_wrap(~f))
-    })
+    },
+    # discrete x with weights and dodged fill; continuous x (with a missing
+    # and repeated values) stacked by fill
+    count = same(ggplot2::geom_bar(aes_w, position = "dodge"),
+                 ggplot2::ggplot(d, ggplot2::aes(g, fill = f)) + ggplot2::facet_wrap(~f)) &&
+      same(ggplot2::geom_bar(),
+           ggplot2::ggplot(d, ggplot2::aes(y, fill = g)) + ggplot2::facet_wrap(~f)),
+    sum = same(ggplot2::geom_count(aes_w),
+               ggplot2::ggplot(d, ggplot2::aes(g, y, colour = f)) + ggplot2::facet_wrap(~f)))
 }
 
 bins_fallback <- function(fname, stock) {

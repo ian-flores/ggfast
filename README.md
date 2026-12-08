@@ -105,7 +105,7 @@ measured.
   shows whichever point was drawn last. With `size` or `alpha`, dense
   translucent regions differ slightly from ragg, which rounds to 8 bits
   after every point.
-* **Histograms, 2D bins, hexagons.** Nothing changes; only sums of
+* **Histograms, 2D bins, hexagons, bars, counts.** Nothing changes; only sums of
   non-integer weights can differ in the last digits.
 
 What a layer cannot draw this way, such as a mapped `shape`, it leaves to

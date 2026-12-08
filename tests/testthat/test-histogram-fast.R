@@ -103,6 +103,9 @@ test_that("groups and fill with stack, dodge, identity and fill positions", {
                    geom_histogram_fast(bins = 8))
   expect_bins_same(ggplot(d, aes(x, group = f, fill = g)), geom_histogram(bins = 8),
                    geom_histogram_fast(bins = 8))
+  # a constant group (stored in the mapping as a number, not a quosure)
+  expect_bins_same(ggplot(d, aes(x, fill = g, group = 1)), geom_histogram(bins = 8),
+                   geom_histogram_fast(bins = 8))
   expect_bins_same(ggplot(d, aes(x, fill = g)), geom_histogram(bins = 8, fill = "grey40"),
                    geom_histogram_fast(bins = 8, fill = "grey40"))
   # legends and labels are the same objects

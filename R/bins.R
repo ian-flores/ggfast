@@ -282,7 +282,7 @@ bins_compute_layer <- function(stat) {
   function(self, data, params, layout) {
     stash <- params$ggfast_stash
     if (!is.null(data$ggfast_cell)) {
-      if (!is.environment(stash) || is.null(stash$perm)) {
+      if (!is.environment(stash) || is.null(stash$standin_key)) {
         compat_abort("binned layer data without its stored values")
       }
       bins_verify(data, stash)
@@ -295,7 +295,7 @@ bins_compute_layer <- function(stat) {
 }
 
 bins_clear <- function(stash) {
-  for (f in c("vals", "w", "perm", "ranges", "standin_key")) stash[[f]] <- NULL
+  for (f in c("vals", "w", "perm", "ranges", "standin_key", "sums")) stash[[f]] <- NULL
   invisible()
 }
 
@@ -519,7 +519,8 @@ StatBinhexFast <- ggplot2::ggproto(NULL, ggplot2::StatBinhex,
 
 bins_stats <- list(hist = StatBinFast, bin2d = StatBin2dFast, hex = StatBinhexFast)
 bins_stock_stats <- function() {
-  list(hist = ggplot2::StatBin, bin2d = ggplot2::StatBin2d, hex = ggplot2::StatBinhex)
+  list(hist = ggplot2::StatBin, bin2d = ggplot2::StatBin2d, hex = ggplot2::StatBinhex,
+       count = ggplot2::StatCount, sum = ggplot2::StatSum)
 }
 
 # ---------------------------------------------------------------------------
@@ -562,7 +563,8 @@ bins_reduce <- function(self, data, plot, kind) {
   # aesthetics evaluated later (after_stat, after_scale, stage) are left to
   # ggplot2; stage() also has a start value, so it is not modelled
   calc <- vapply(nm, function(a) {
-    e <- rlang::quo_get_expr(m[[a]])
+    # a constant (aes(group = 1)) is stored as itself, not as a quosure
+    e <- if (rlang::is_quosure(m[[a]])) rlang::quo_get_expr(m[[a]]) else m[[a]]
     if (!is.call(e)) return(FALSE)
     fn <- e[[1]]
     if (identical(fn, quote(stage)) || identical(fn, quote(ggplot2::stage))) return(NA)
@@ -571,6 +573,7 @@ bins_reduce <- function(self, data, plot, kind) {
   }, NA)
   if (anyNA(calc)) return(data)
   nm <- nm[!calc]
+  if (kind %in% c("count", "sum")) return(count_reduce(self, data, plot, kind, nm))
   axes <- if (kind == "hist") intersect(c("x", "y"), nm) else c("x", "y")
   if (length(axes) != (if (kind == "hist") 1L else 2L) || !all(axes %in% nm)) return(data)
   p <- self$stat_params

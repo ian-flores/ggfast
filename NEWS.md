@@ -66,13 +66,20 @@ to what the device can show before ggplot2 processes it.
   needing hexbin), checked against ggplot2's own breaks at every build,
   and pass ggplot2 a few stand-in rows per group and panel. Sums of
   non-integer weights can differ in the last digits.
+* `geom_bar_fast()` and `geom_count_fast()` give the same layer data as
+  `geom_bar()` and `geom_count()`: they count the rows per position, group
+  and panel in Rust and pass ggplot2 one row per bar or location, whose
+  counts `stat_count()` / `stat_sum()` then sum. About 12 to 16 times
+  faster at 10 million rows in the benchmarks.
+* Binned layers with a constant mapped aesthetic such as
+  `aes(group = 1)` no longer fail while setting up the layer.
 
 ## Everywhere at once
 
 * `ggfast_enable()` switches plain `geom_line()`, `geom_step()`,
   `geom_area()`, `geom_ribbon()`, `geom_path()`, `geom_point()`,
-  `geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()` and `geom_hex()`
-  layers (and `stat_bin()`, `stat_bin_2d()` and `stat_bin_hex()` layers
+  `geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()`, `geom_hex()`,
+  `geom_bar()` and `geom_count()` layers (and `stat_bin()`, `stat_bin_2d()` and `stat_bin_hex()` layers
   they cover) to the fast layers above a row threshold, for the session.
   Families switch separately (`lines`, `steps`, `areas`, `paths`,
   `points`, `bins`) with thresholds `line_rows`, `point_rows` and

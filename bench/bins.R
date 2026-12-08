@@ -1,6 +1,9 @@
-# Benchmark of the binned layers against their ggplot2 counterparts:
-# geom_histogram() (one group, and three stacked groups), geom_freqpoly()
-# (three groups), geom_bin_2d() and geom_hex().
+# Benchmark of the binned and count layers against their ggplot2
+# counterparts: geom_histogram() (one group, and three stacked groups),
+# geom_freqpoly() (three groups), geom_bin_2d(), geom_hex(), geom_bar()
+# (a discrete x with 5 levels, alone and dodged by a 3-level fill; a
+# continuous x rounded to 3 decimals, about 8,000 distinct values at 1e7
+# rows) and geom_count() (x and y rounded to 1 decimal).
 #
 # Usage (from the package root, after R CMD INSTALL .):
 #   Rscript bench/bins.R [--sizes=1e6,1e7] [--out=bench/results] [--cells=freqpoly,hex]
@@ -46,8 +49,13 @@ render <- function(make) {
 
 make_data <- function(n) {
   set.seed(1)
-  data.frame(x = rnorm(n), y = rnorm(n) + rnorm(n)^2 / 4,
-             g = sample(c("a", "b", "c"), n, TRUE))
+  d <- data.frame(x = rnorm(n), y = rnorm(n) + rnorm(n)^2 / 4,
+                  g = sample(c("a", "b", "c"), n, TRUE))
+  d$k <- sample(c("v", "w", "x", "y", "z"), n, TRUE)
+  d$xr <- round(d$x, 3)
+  d$xc <- round(d$x, 1)
+  d$yc <- round(d$y, 1)
+  d
 }
 
 cells <- function(d) list(
@@ -65,7 +73,19 @@ cells <- function(d) list(
     fast = function() ggplot(d, aes(x, y)) + geom_bin_2d_fast(bins = 100)),
   hex = list(
     stock = function() ggplot(d, aes(x, y)) + geom_hex(bins = 60),
-    fast = function() ggplot(d, aes(x, y)) + geom_hex_fast(bins = 60))
+    fast = function() ggplot(d, aes(x, y)) + geom_hex_fast(bins = 60)),
+  bar = list(
+    stock = function() ggplot(d, aes(k)) + geom_bar(),
+    fast = function() ggplot(d, aes(k)) + geom_bar_fast()),
+  bar_fill = list(
+    stock = function() ggplot(d, aes(k, fill = g)) + geom_bar(position = "dodge"),
+    fast = function() ggplot(d, aes(k, fill = g)) + geom_bar_fast(position = "dodge")),
+  bar_continuous = list(
+    stock = function() ggplot(d, aes(xr)) + geom_bar(),
+    fast = function() ggplot(d, aes(xr)) + geom_bar_fast()),
+  count = list(
+    stock = function() ggplot(d, aes(xc, yc)) + geom_count(),
+    fast = function() ggplot(d, aes(xc, yc)) + geom_count_fast())
 )
 
 cat("# binned layers benchmark", stamp, "\n")

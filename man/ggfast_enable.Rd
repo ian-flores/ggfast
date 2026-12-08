@@ -41,12 +41,12 @@ with \code{geom_ribbon()}, and \code{geom_path()} layers. They follow \code{line
 unless given, so \code{ggfast_enable(lines = FALSE)} leaves the whole line
 family alone.}
 
-\item{bins}{Switch \code{geom_histogram()}, \code{geom_freqpoly()}, \code{geom_bin_2d()}
-and \code{geom_hex()} layers, and \code{stat_bin()} layers drawn as lines, steps,
-areas or points.}
+\item{bins}{Switch \code{geom_histogram()}, \code{geom_freqpoly()}, \code{geom_bin_2d()},
+\code{geom_hex()}, \code{geom_bar()} and \code{geom_count()} layers, and \code{stat_bin()}
+layers drawn as lines, steps, areas or points.}
 
-\item{bin_rows}{Use the fast path only for binned layers with more rows
-than this.}
+\item{bin_rows}{Use the fast path only for binned and count layers with
+more rows than this.}
 
 \item{layer}{Which switch to report: \code{"any"}, \code{"lines"}, \code{"points"},
 \code{"steps"}, \code{"areas"}, \code{"paths"} or \code{"bins"}.}
@@ -61,9 +61,10 @@ returns \code{TRUE} or \code{FALSE}.
 \code{geom_area()}, \code{geom_ribbon()}, \code{geom_path()} and \code{geom_point()} layers
 draw through \code{\link[=geom_line_fast]{geom_line_fast()}}, \code{\link[=geom_step_fast]{geom_step_fast()}}, \code{\link[=geom_area_fast]{geom_area_fast()}},
 \code{\link[=geom_ribbon_fast]{geom_ribbon_fast()}}, \code{\link[=geom_path_fast]{geom_path_fast()}} and \code{\link[=geom_point_fast]{geom_point_fast()}}, and
-plain \code{geom_histogram()}, \code{geom_freqpoly()}, \code{geom_bin_2d()} and
-\code{geom_hex()} layers bin through \code{\link[=geom_histogram_fast]{geom_histogram_fast()}},
-\code{\link[=geom_freqpoly_fast]{geom_freqpoly_fast()}}, \code{\link[=geom_bin_2d_fast]{geom_bin_2d_fast()}} and \code{\link[=geom_hex_fast]{geom_hex_fast()}}, when
+plain \code{geom_histogram()}, \code{geom_freqpoly()}, \code{geom_bin_2d()},
+\code{geom_hex()}, \code{geom_bar()} and \code{geom_count()} layers bin or count through
+\code{\link[=geom_histogram_fast]{geom_histogram_fast()}}, \code{\link[=geom_freqpoly_fast]{geom_freqpoly_fast()}}, \code{\link[=geom_bin_2d_fast]{geom_bin_2d_fast()}},
+\code{\link[=geom_hex_fast]{geom_hex_fast()}}, \code{\link[=geom_bar_fast]{geom_bar_fast()}} and \code{\link[=geom_count_fast]{geom_count_fast()}}, when
 their data is big, for the rest of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. \code{ggfast_disable()} turns it off.
@@ -89,9 +90,11 @@ switched);
 \item for binned layers, the geom and stat are those of \code{geom_histogram()},
 \code{geom_freqpoly()}, \code{geom_bin_2d()} or \code{geom_hex()}, or of \code{stat_bin()},
 \code{stat_bin_2d()} or \code{stat_bin_hex()} with their default geoms, or of
-\code{stat_bin()} with \code{geom = "line"}, \code{"step"}, \code{"area"} or \code{"point"}
-(any position, coord and arguments). A layer with \code{stat = "bin"} is
-only ever switched as a binned layer, never as a line or point layer;
+\code{stat_bin()} with \code{geom = "line"}, \code{"step"}, \code{"area"} or \code{"point"},
+and for count layers those of \code{geom_bar()} / \code{stat_count()} and
+\code{geom_count()} / \code{stat_sum()} (any position, coord and arguments). A
+layer with \code{stat = "bin"} or \code{stat = "sum"} is only ever switched as a
+binned or count layer, never as a line or point layer;
 \code{geom_hex()} is switched only if the hexbin package is installed, so
 that a plot that fails without it still fails.
 }
@@ -99,7 +102,8 @@ that a plot that fails without it still fails.
 Whether a switched layer then uses the fast path is decided each time
 the plot is built: only if the switch is still on and the layer has
 more than \code{line_rows} (lines, steps, areas, ribbons and paths),
-\code{point_rows} (points) or \code{bin_rows} (binned layers) rows. Otherwise it is
+\code{point_rows} (points) or \code{bin_rows} (binned and count layers) rows.
+Otherwise it is
 drawn exactly as ggplot2 draws it, without a message; compare
 \code{nrow(layer_data(p))} with the rows of your data to see whether a layer
 was reduced. A stacked \code{geom_area()} that cannot be reduced exactly (see
@@ -117,8 +121,8 @@ value per pixel through the plot's colour scale (same colourbar); with
 size, alpha, shape or stroke set or size or alpha mapped, the points
 themselves as ragg draws them, each in its own colour (within a few
 levels of 255 per pixel, see \code{\link[=geom_point_fast]{geom_point_fast()}}).
-The binned swaps
-draw the same bars, tiles and hexagons as ggplot2 (see the "Same output"
+The binned and count swaps
+draw the same bars, tiles, hexagons and points as ggplot2 (see the "Same output"
 sections of each layer). Turn any family off with its argument, e.g.
 \code{points = FALSE}.
 
