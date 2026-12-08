@@ -72,10 +72,14 @@
 #' Everything else is left alone.
 #'
 #' The switches change the picture by different amounts. The line-family
-#' swaps keep every bucket's extremes (paths: every point within 0.35 px;
-#' a switched path is never drawn as an image, see [geom_path_fast()]),
+#' swaps keep every bucket's extremes (paths: every point within 0.35 px),
 #' so the drawing looks nearly the same (see the "Not pixel-identical"
-#' sections of each layer). The point swap depends on the layer: with
+#' sections of each layer). Switched lines, steps and paths are drawn as
+#' an image under the same conditions as [geom_line_fast()],
+#' [geom_step_fast()] and [geom_path_fast()] (a noisy line or a dense
+#' path; `raster = FALSE` draws their reduced rows instead), which on ragg
+#' gives the same pixels as the stock layer for one
+#' opaque colour. The point swap depends on the layer: with
 #' nothing set it draws counts per pixel instead of points (one raster per
 #' panel with a "count" legend); with a numeric colour, the mean colour
 #' value per pixel through the plot's colour scale (same colourbar); with
@@ -137,6 +141,13 @@
 #'   `stat_summary()` layers with a summary computed in Rust.
 #' @param summary_rows Use the fast path only for boxplot, violin and summary
 #'   layers with more rows than this.
+#' @param raster How switched `geom_line()`, `geom_step()` and `geom_path()`
+#'   layers are drawn, as the argument of the same name of
+#'   [geom_line_fast()], [geom_step_fast()] and [geom_path_fast()]: `NA`
+#'   draws a noisy line or a dense path as an image, `TRUE` always when
+#'   supported, `FALSE` never (the reduced rows are drawn). Defaults to the
+#'   option `ggfast.raster` (`NA` when it is not set), read when
+#'   `ggfast_enable()` is called.
 #' @param quiet If `FALSE` (the default), say what was switched.
 #' @param layer Which switch to report: `"any"`, `"lines"`, `"points"`,
 #'   `"steps"`, `"areas"`, `"paths"`, `"bins"`, `"density"` or `"summaries"`.
@@ -197,7 +208,8 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
                           point_rows = 1e5, quiet = FALSE, steps = lines,
                           areas = lines, paths = lines, bins = TRUE,
                           bin_rows = 1e5, density = TRUE, density_rows = 1e5,
-                          summaries = TRUE, summary_rows = 1e5) {
+                          summaries = TRUE, summary_rows = 1e5,
+                          raster = getOption("ggfast.raster", raster_default())) {
   check_flag <- function(x, arg) {
     if (!is.logical(x) || length(x) != 1L || is.na(x)) {
       cli::cli_abort("{.arg {arg}} must be TRUE or FALSE.")
@@ -215,6 +227,7 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
   check_rows(line_rows, "line_rows"); check_rows(point_rows, "point_rows")
   check_rows(bin_rows, "bin_rows"); check_rows(density_rows, "density_rows")
   check_rows(summary_rows, "summary_rows")
+  check_raster(raster)
   if (!lines && !points && !steps && !areas && !paths && !bins && !density && !summaries) {
     ggfast_disable()
     return(invisible(character()))
@@ -253,6 +266,7 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
   .auto$density_rows <- as.double(density_rows)
   .auto$summaries <- summaries
   .auto$summary_rows <- as.double(summary_rows)
+  .auto$raster <- raster
   on <- auto_switched()
   if (!quiet) {
     rows <- function(x) format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
@@ -274,6 +288,14 @@ ggfast_enable <- function(lines = TRUE, points = TRUE, line_rows = 1e5,
             ". Turn it off with ggfast_disable().")
   }
   invisible(on)
+}
+
+# The raster argument switched lines, steps and paths use (set by
+# ggfast_enable(); a layer made while on and built after disable is not
+# reduced, so the fallback does not matter).
+auto_raster <- function() {
+  r <- .auto$raster
+  if (is.null(r)) raster_default() else r
 }
 
 # Names of the layer functions the current settings switch.
@@ -444,12 +466,17 @@ auto_wrap <- function(layer, kind) {
   if (kind == "summaries") return(auto_wrap_bins(layer, auto_summary_kind(layer)))
   if (kind %in% c("steps", "areas", "ribbons", "paths")) return(auto_wrap_family(layer, kind))
   if (kind == "lines") {
+    store <- new.env(parent = emptyenv())
     return(compat_extend_layer(layer, NULL,
       ggfast_auto = "lines", ggfast_swapped = FALSE,
       n_bins = NULL, multiplier = 4, last_reduction = NULL,
+      raster = NA, ggfast_store = store, geom = GeomLineFast,
+      geom_params = c(layer$geom_params, list(ggfast_store = store)),
       setup_layer = function(self, data, plot) {
         data <- compat_parent_setup_layer_plain(layer, self, data, plot)
         self$ggfast_swapped <- FALSE
+        self$last_reduction <- NULL
+        self$raster <- auto_raster()
         if (!auto_eligible(self, data, plot, "lines")) return(data)
         out <- tryCatch(line_fast_reduce(self, data, plot), error = auto_failed)
         if (is.null(out)) return(data)
@@ -494,15 +521,23 @@ auto_wrap_family <- function(layer, kind) {
     areas = function(self, data, plot) area_fast_reduce(self, data, plot, quiet = TRUE),
     ribbons = ribbon_fast_reduce,
     paths = path_fast_reduce)
-  compat_extend_layer(layer, NULL,
+  # paths and steps can draw a dense layer as an image (raster mode), with
+  # the stock geom class
+  ink <- switch(kind, steps = GeomStepFast, paths = GeomPathAuto, NULL)
+  store <- if (is.null(ink)) NULL else new.env(parent = emptyenv())
+  ink_fields <- if (is.null(ink)) list() else list(
+    raster = NA, ggfast_store = store, geom = ink,
+    geom_params = c(layer$geom_params, list(ggfast_store = store)))
+  args <- c(list(layer, NULL,
     ggfast_auto = kind, ggfast_swapped = FALSE,
     n_bins = NULL, multiplier = 4, last_reduction = NULL,
-    ggfast_position = layer$position,
+    ggfast_position = layer$position), ink_fields, list(
     setup_layer = function(self, data, plot) {
       data <- compat_parent_setup_layer_plain(layer, self, data, plot)
       self$ggfast_swapped <- FALSE
       self$last_reduction <- NULL
       self$position <- self$ggfast_position
+      if (!is.null(self$ggfast_store)) self$raster <- auto_raster()
       if (!auto_eligible(self, data, plot, kind)) return(data)
       out <- tryCatch(reduce(self, data, plot), error = function(e) {
         self$position <- self$ggfast_position
@@ -511,7 +546,8 @@ auto_wrap_family <- function(layer, kind) {
       if (is.null(out)) return(data)
       self$ggfast_swapped <- TRUE
       out
-    })
+    }))
+  do.call(compat_extend_layer, args)
 }
 
 # The geom of a switched point layer: GeomPoint (same class) that can also

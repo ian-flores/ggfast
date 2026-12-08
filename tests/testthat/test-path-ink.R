@@ -191,6 +191,7 @@ test_that("raster mode hands ggplot2 a few rows, independent of the data size", 
 })
 
 test_that("auto mode: a random walk is drawn as an image, a smooth path as rows", {
+  withr::local_options(ggfast.raster = NA)
   # with no device open the layer assumes 2000 x 1250 px: the image is used
   # when the kernel keeps more than 156250 rows and more than n / 16
   t <- seq(0, 6 * pi, length.out = 3e5)

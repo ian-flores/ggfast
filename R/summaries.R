@@ -21,7 +21,7 @@
 #     the first row and the first row whose weight differs
 #     (count_prep_raw()), so stat_summary()'s groups of rows by x are the
 #     same.
-# The parts of ggplot2 this relies on are listed as contract C16 in
+# The parts of ggplot2 this relies on are listed as contract C17 in
 # compat-ggplot2.R.
 
 summ_kinds <- c("boxplot", "summary", "ydensity")

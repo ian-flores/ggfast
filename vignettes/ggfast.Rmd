@@ -93,15 +93,16 @@ nrow(layer_data(p))
 `geom_line_fast()` splits the x axis into buckets, four per pixel of the
 device width, and keeps four rows of the line in each: the first, the
 last, the lowest and the highest. That keeps every peak and the line's
-full range. The picture is close to `geom_line()` but not identical:
-where the line is dense and noisy, the reduced one is slightly thinner
-and lighter. `multiplier` sets the buckets per pixel; more keep more rows
-and get closer, at some cost in speed. Use `geom_line()` when the picture
-has to match exactly.
+full range. For a smooth line the picture is nearly that of
+`geom_line()`. Where the line is dense and noisy, the reduced one would
+come out thinner and lighter, so such a line is drawn as an image of all
+its rows instead, the way ragg draws it (`raster = FALSE` turns that
+off). `multiplier` sets the buckets per pixel; more keep more rows and
+get closer, at some cost in speed.
 
 ```{r multiplier, eval = FALSE}
 ggplot(walk, aes(x, y)) +
-  geom_line_fast(multiplier = 16)
+  geom_line_fast(raster = FALSE, multiplier = 16)
 ```
 
 ## Lines, steps, ribbons and areas

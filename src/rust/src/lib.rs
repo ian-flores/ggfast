@@ -2720,6 +2720,65 @@ fn agg_alpha(area: i32) -> i32 {
     cover.min(255)
 }
 
+/// How path_ink_core() orders and expands the rows of each group.
+/// geom_path(): rows in data order, one vertex per row. geom_line(): rows
+/// sorted by the run coordinate (x, or y for orientation "y"), stable, NaN
+/// last, as GeomLine$setup_data() orders them. geom_step(): rows sorted the
+/// same way (as stairstep() sorts them) and expanded into stair vertices on
+/// the fly, as stairstep() expands them.
+pub struct InkOpts<'a> {
+    /// sort each group's rows by the run coordinate
+    pub sort: bool,
+    /// the run coordinate is y
+    pub run_y: bool,
+    /// 0 one vertex per row; stair vertices: 1 "hv", 2 "vh", 3 "mid"
+    /// (in run / value terms: 1 = value changes after the run step)
+    pub step: i32,
+    /// 0-based rows left out (rows geom_step() drops as missing first)
+    pub skip: &'a [i32],
+}
+
+impl InkOpts<'_> {
+    pub const PATH: InkOpts<'static> = InkOpts {
+        sort: false,
+        run_y: false,
+        step: 0,
+        skip: &[],
+    };
+}
+
+/// Order of two run values as R's order() puts them: NaN (NA) last.
+#[inline]
+fn cmp_nan_last(a: f64, b: f64) -> std::cmp::Ordering {
+    match (a.is_nan(), b.is_nan()) {
+        (false, false) => a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal),
+        (true, false) => std::cmp::Ordering::Greater,
+        (false, true) => std::cmp::Ordering::Less,
+        (true, true) => std::cmp::Ordering::Equal,
+    }
+}
+
+/// Sorts rows (indices into r) by r, stable, NaN last; leaves sorted input
+/// untouched (one pass). Large inputs are sorted as (value, row) pairs in
+/// parallel (stable merge sort).
+fn sort_rows_nan_last(rows: &mut [u32], r: &[f64]) {
+    let sorted = rows
+        .windows(2)
+        .all(|w| cmp_nan_last(r[w[0] as usize], r[w[1] as usize]) != std::cmp::Ordering::Greater);
+    if sorted {
+        return;
+    }
+    let mut kv: Vec<(f64, u32)> = rows.iter().map(|&i| (r[i as usize], i)).collect();
+    if kv.len() >= 1 << 16 {
+        with_pool(|| kv.par_sort_by(|a, b| cmp_nan_last(a.0, b.0)));
+    } else {
+        kv.sort_by(|a, b| cmp_nan_last(a.0, b.0));
+    }
+    for (o, (_, i)) in rows.iter_mut().zip(kv) {
+        *o = i;
+    }
+}
+
 /// Draws paths into a w x h canvas (row-major, top row first) as ragg draws
 /// them: the rows of each group in `order` (ids as in `group`, 1-based;
 /// empty group = all rows are group 1), in data order, split into pieces at
@@ -2743,6 +2802,7 @@ pub fn path_ink_core(
     h: usize,
     origin: (f64, f64),
     parallel: bool,
+    opts: &InkOpts,
 ) -> Vec<f32> {
     let n = x.len();
     let dm = DevMap::from_slice(map);
@@ -2799,6 +2859,15 @@ pub fn path_ink_core(
     } else {
         1
     };
+    let mut skip = Vec::new();
+    if !opts.skip.is_empty() {
+        skip = vec![false; n];
+        for &i in opts.skip {
+            if i >= 0 && (i as usize) < n {
+                skip[i as usize] = true;
+            }
+        }
+    }
     let mut v: Vec<(f64, f64)> = Vec::new();
     let mut dist: Vec<f64> = Vec::new();
     let draw_piece =
@@ -2904,9 +2973,8 @@ pub fn path_ink_core(
             v.clear();
             dist.clear();
         };
-        for &r in &rows[start[g]..start[g + 1]] {
-            let i = r as usize;
-            match dm.map(x[i], y[i]) {
+        let mut emit = |px: f64, py: f64, v: &mut Vec<(f64, f64)>, dist: &mut Vec<f64>| {
+            match dm.map(px, py) {
                 Some((pu, pv)) => {
                     let p = (pu + ox, pv + oy);
                     // vertex_sequence: drop a vertex within 1e-14 of the
@@ -2921,7 +2989,63 @@ pub fn path_ink_core(
                         v.push(p);
                     }
                 }
-                None => flush(&mut v, &mut dist, &mut canvas),
+                None => flush(v, dist, &mut canvas),
+            }
+        };
+        let grows = &rows[start[g]..start[g + 1]];
+        if !opts.sort && opts.step == 0 && skip.is_empty() {
+            for &r in grows {
+                let i = r as usize;
+                emit(x[i], y[i], &mut v, &mut dist);
+            }
+        } else {
+            let mut gr: Vec<u32> = if skip.is_empty() {
+                grows.to_vec()
+            } else {
+                grows
+                    .iter()
+                    .copied()
+                    .filter(|&r| !skip[r as usize])
+                    .collect()
+            };
+            let (rv, vv) = if opts.run_y { (y, x) } else { (x, y) };
+            if opts.sort {
+                sort_rows_nan_last(&mut gr, rv);
+            }
+            // a vertex given as (run, value)
+            let mut emit_rv = |a: f64, b: f64, v: &mut Vec<(f64, f64)>, dist: &mut Vec<f64>| {
+                if opts.run_y {
+                    emit(b, a, v, dist)
+                } else {
+                    emit(a, b, v, dist)
+                }
+            };
+            let mut prev: Option<usize> = None;
+            for &r in &gr {
+                let i = r as usize;
+                match (opts.step, prev) {
+                    (0, _) | (_, None) => emit_rv(rv[i], vv[i], &mut v, &mut dist),
+                    (1, Some(j)) => {
+                        emit_rv(rv[i], vv[j], &mut v, &mut dist);
+                        emit_rv(rv[i], vv[i], &mut v, &mut dist);
+                    }
+                    (2, Some(j)) => {
+                        emit_rv(rv[j], vv[i], &mut v, &mut dist);
+                        emit_rv(rv[i], vv[i], &mut v, &mut dist);
+                    }
+                    (_, Some(j)) => {
+                        // stairstep(): data$x[-n] + gaps / 2
+                        let m = rv[j] + (rv[i] - rv[j]) / 2.0;
+                        emit_rv(m, vv[j], &mut v, &mut dist);
+                        emit_rv(m, vv[i], &mut v, &mut dist);
+                    }
+                }
+                prev = Some(i);
+            }
+            if let (3, Some(j)) = (opts.step, prev) {
+                if gr.len() >= 2 {
+                    emit_rv(rv[j], vv[j], &mut v, &mut dist);
+                }
             }
         }
         flush(&mut v, &mut dist, &mut canvas);
@@ -2971,7 +3095,288 @@ fn path_ink_raw(
         h,
         (origin[0], origin[1]),
         parallel,
+        &InkOpts::PATH,
     );
+    ink_to_native(&canvas)
+}
+
+/// geom_line_fast() / geom_step_fast() raster mode: path_ink_raw() with the
+/// rows of each group sorted by the run coordinate (y when run_y) and, for
+/// step 1 / 2 / 3, expanded into "hv" / "vh" / "mid" stairs (direction as
+/// stairstep() sees it, i.e. already swapped for orientation "y"). skip:
+/// 1-based rows left out.
+/// @noRd
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn line_ink_raw(
+    x: &[f64],
+    y: &[f64],
+    group: &[i32],
+    order: &[i32],
+    rgba: &[f64],
+    hw: &[f64],
+    cap: i32,
+    map: &[f64],
+    w: i32,
+    h: i32,
+    origin: &[f64],
+    parallel: bool,
+    run_y: bool,
+    step: i32,
+    skip: &[i32],
+) -> Robj {
+    let n = x.len();
+    if y.len() != n || (!group.is_empty() && group.len() != n) {
+        throw_r_error("length mismatch");
+    }
+    if rgba.len() != 4 * order.len() || hw.len() != order.len() || origin.len() != 2 {
+        throw_r_error("rgba must have 4 values and hw one value per group drawn");
+    }
+    if !(0..=2).contains(&cap) || !(0..=3).contains(&step) {
+        throw_r_error("cap must be 0, 1 or 2 and step 0 to 3");
+    }
+    let skip0: Vec<i32> = skip.iter().map(|&i| i - 1).collect();
+    let (w, h) = (w.max(0) as usize, h.max(0) as usize);
+    let canvas = path_ink_core(
+        x,
+        y,
+        group,
+        order,
+        rgba,
+        hw,
+        cap,
+        map,
+        w,
+        h,
+        (origin[0], origin[1]),
+        parallel,
+        &InkOpts {
+            sort: true,
+            run_y,
+            step,
+            skip: &skip0,
+        },
+    );
+    ink_to_native(&canvas)
+}
+
+/// Rows of each group (group empty = all rows in group 1; ids outside
+/// 1..=ng dropped), each list in data order.
+fn rows_by_group(group: &[i32], n: usize, ng: usize) -> Vec<Vec<u32>> {
+    let mut out = vec![Vec::new(); ng.max(1)];
+    if group.is_empty() {
+        out[0] = (0..n as u32).collect();
+    } else {
+        for (i, &g) in group.iter().enumerate() {
+            if g >= 1 && g as usize <= ng {
+                out[g as usize - 1].push(i as u32);
+            }
+        }
+    }
+    out
+}
+
+/// Vertical travel of a line: per group, rows sorted by the run coordinate
+/// (stable, NaN last), the sum of |value change| between consecutive rows
+/// whose run and value are both finite. Returns c(travel of all rows,
+/// travel of the rows in idx (1-based), min and max finite value).
+/// geom_line_fast() compares the two travels to tell a noisy line (whose M4
+/// rows travel much less) from a smooth one.
+/// @noRd
+#[extendr]
+fn line_travel_raw(run: &[f64], val: &[f64], group: &[i32], n_groups: i32, idx: &[i32]) -> Robj {
+    let n = run.len();
+    if val.len() != n || (!group.is_empty() && group.len() != n) {
+        throw_r_error("length mismatch");
+    }
+    let ng = n_groups.max(1) as usize;
+    // travel over rows in the given order; false if they are not sorted
+    let walk = |rows: &mut dyn Iterator<Item = usize>| -> (f64, bool) {
+        let mut t = 0.0;
+        let mut last: Option<f64> = None;
+        let mut prev_run = f64::NEG_INFINITY;
+        let mut sorted = true;
+        for i in rows {
+            let (a, b) = (run[i], val[i]);
+            if sorted && cmp_nan_last(prev_run, a) == std::cmp::Ordering::Greater {
+                sorted = false;
+            }
+            prev_run = a;
+            if a.is_finite() && b.is_finite() {
+                if let Some(q) = last {
+                    t += (b - q).abs();
+                }
+                last = Some(b);
+            } else {
+                last = None;
+            }
+        }
+        (t, sorted)
+    };
+    let travel = |rows: &mut Vec<u32>| -> f64 {
+        sort_rows_nan_last(rows, run);
+        walk(&mut rows.iter().map(|&r| r as usize)).0
+    };
+    let full = if group.is_empty() {
+        match walk(&mut (0..n)) {
+            (t, true) => t,
+            _ => travel(&mut (0..n as u32).collect()),
+        }
+    } else {
+        let mut all = rows_by_group(group, n, ng);
+        with_pool(|| all.par_iter_mut().map(travel).sum())
+    };
+    let mut kept = vec![Vec::new(); ng];
+    for &i in idx {
+        if i < 1 || i as usize > n {
+            continue;
+        }
+        let r = (i - 1) as u32;
+        let g = if group.is_empty() {
+            1
+        } else {
+            group[r as usize]
+        };
+        if g >= 1 && g as usize <= ng {
+            kept[g as usize - 1].push(r);
+        }
+    }
+    let red: f64 = kept.iter_mut().map(travel).sum();
+    let (lo, hi) = val
+        .iter()
+        .filter(|v| v.is_finite())
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &v| {
+            (lo.min(v), hi.max(v))
+        });
+    vec![full, red, lo, hi].into_robj()
+}
+
+/// Per group (ids 1..=n_groups, empty = one group) the first and last row
+/// (1-based, data order; 0 when none) whose x and y are both not NaN, and
+/// the rows GeomPath$handle_na() removes in data order: the rows of a group
+/// before its first or after its last such row (all rows of a group without
+/// one). Returns list(first, last, any = first row of the group whatever
+/// its values, removed = count, drop = those rows (1-based) when want_drop,
+/// else empty).
+/// @noRd
+#[extendr]
+fn ink_complete_raw(x: &[f64], y: &[f64], group: &[i32], n_groups: i32, want_drop: bool) -> Robj {
+    let n = x.len();
+    if y.len() != n || (!group.is_empty() && group.len() != n) {
+        throw_r_error("length mismatch");
+    }
+    let ng = n_groups.max(1) as usize;
+    let gof = |i: usize| -> Option<usize> {
+        if group.is_empty() {
+            Some(0)
+        } else {
+            let g = group[i];
+            (g >= 1 && g as usize <= ng).then(|| g as usize - 1)
+        }
+    };
+    let mut first = vec![0i32; ng];
+    let mut last = vec![0i32; ng];
+    let mut any = vec![0i32; ng];
+    for i in 0..n {
+        let Some(g) = gof(i) else { continue };
+        if any[g] == 0 {
+            any[g] = i as i32 + 1;
+        }
+        if x[i].is_nan() || y[i].is_nan() {
+            continue;
+        }
+        if first[g] == 0 {
+            first[g] = i as i32 + 1;
+        }
+        last[g] = i as i32 + 1;
+    }
+    let mut removed = 0i32;
+    let mut drop: Vec<i32> = Vec::new();
+    for i in 0..n {
+        let Some(g) = gof(i) else { continue };
+        let r = i as i32 + 1;
+        if first[g] == 0 || r < first[g] || r > last[g] {
+            removed += 1;
+            if want_drop {
+                drop.push(r);
+            }
+        }
+    }
+    list!(
+        first = first,
+        last = last,
+        any = any,
+        removed = removed,
+        drop = drop
+    )
+    .into_robj()
+}
+
+/// The number of rows GeomPath$handle_na() removes from a line: per group,
+/// rows sorted by the run coordinate (stable, NaN last), the rows before
+/// the first and after the last row whose run and value are both not NaN.
+/// @noRd
+#[extendr]
+fn line_na_removed_raw(run: &[f64], val: &[f64], group: &[i32], n_groups: i32) -> i32 {
+    let n = run.len();
+    if val.len() != n || (!group.is_empty() && group.len() != n) {
+        throw_r_error("length mismatch");
+    }
+    let ng = n_groups.max(1) as usize;
+    // per group the first and last complete row in sorted order: (run, row)
+    // compared lexicographically, as a stable sort orders them
+    let mut lo: Vec<Option<(f64, usize)>> = vec![None; ng];
+    let mut hi: Vec<Option<(f64, usize)>> = vec![None; ng];
+    let gof = |i: usize| -> Option<usize> {
+        if group.is_empty() {
+            Some(0)
+        } else {
+            let g = group[i];
+            if g >= 1 && g as usize <= ng {
+                Some(g as usize - 1)
+            } else {
+                None
+            }
+        }
+    };
+    for i in 0..n {
+        let Some(g) = gof(i) else { continue };
+        if run[i].is_nan() || val[i].is_nan() {
+            continue;
+        }
+        let k = (run[i], i);
+        match lo[g] {
+            Some(q) if q.0 <= k.0 => {}
+            _ => lo[g] = Some(k),
+        }
+        match hi[g] {
+            Some(q) if q.0 > k.0 => {}
+            _ => hi[g] = Some(k),
+        }
+    }
+    let mut removed = 0i32;
+    for i in 0..n {
+        let Some(g) = gof(i) else { continue };
+        if !(run[i].is_nan() || val[i].is_nan()) {
+            continue;
+        }
+        let out = match (lo[g], hi[g]) {
+            (Some(a), Some(b)) => {
+                let r = run[i];
+                r.is_nan() || r < a.0 || (r == a.0 && i < a.1) || r > b.0 || (r == b.0 && i > b.1)
+            }
+            _ => true,
+        };
+        if out {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+/// Premultiplied float canvas to nativeRaster ints (straight RGBA, 0 =
+/// transparent).
+fn ink_to_native(canvas: &[f32]) -> Robj {
     let to8 = |v: f32| -> u32 { (v * 255.0).round().clamp(0.0, 255.0) as u32 };
     let out: Vec<i32> = canvas
         .chunks(4)
@@ -5548,6 +5953,10 @@ extendr_module! {
     fn stack_extrema_raw;
     fn path_reduce_raw;
     fn path_ink_raw;
+    fn line_ink_raw;
+    fn line_travel_raw;
+    fn line_na_removed_raw;
+    fn ink_complete_raw;
     fn bins_prep_raw;
     fn count_prep_raw;
     fn boxplot_stats_raw;

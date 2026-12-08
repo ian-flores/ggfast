@@ -94,6 +94,12 @@ lighter. On a million-row random walk with the default `multiplier = 4`,
 61 percent of pixel columns had their top and bottom ink within one
 pixel of the full drawing; with `multiplier = 64` it was 94 percent, at
 400,000 rows instead of 30,000. `?geom_line_fast` has the full table.
+So by default such a noisy line is not drawn from its M4 rows but as an
+image of the full line ([below](#dense-paths-as-images)): when the
+line's rows travel up and down more than its M4 rows do, by more than
+0.05 device pixels per pixel column. A smooth line has no such excess
+and keeps its M4 rows, which differ from `geom_line()` in 0.16 percent of
+the pixels, by at most 2 levels.
 
 ## Steps
 
@@ -107,7 +113,8 @@ bucket; with `"mid"` the jumps sit halfway between rows. M4 keeps every
 bucket's first, last, lowest and highest row, so it keeps all of these.
 
 `geom_step_fast()` therefore keeps the M4 rows and draws them with
-`geom_step()`. **Guarantee:** every bucket spans exactly the same values
+`geom_step()`, or, for a noisy step, draws the full step as an image as
+`geom_line_fast()` does. **Guarantee:** every bucket spans exactly the same values
 and joins its neighbours at the same place. Only inside a bucket, a
 quarter of a pixel wide by default, does the reduced step hold its values
 over different stretches. The tests check this bucket by bucket for all
@@ -425,6 +432,16 @@ each group. Otherwise the reduced rows are drawn, with a message.
 `raster = FALSE` never draws an image and `raster = TRUE` always does
 when it can.
 
+`geom_line_fast()` and `geom_step_fast()` draw a noisy line the same
+way, with the rows of each group sorted along the line as `geom_line()`
+and `geom_step()` sort them; a step's stair corners are made while the
+image is drawn, as `stairstep()` makes them. On a random walk of 1e6 and
+1e7 rows the image differed from `geom_line()` and `geom_step()` in at
+most 0.002 percent of the pixels, by one level, against 0.5 to 1.7
+percent, by up to 255 levels, for the M4 rows. It strokes every row, so
+it is slower than the M4 rows (0.96 s against 0.26 s for a line of 10
+million rows) but still about 15 times faster than `geom_line()`.
+
 ## Legends and scales stay ggplot2's
 
 The scales and legends are ggplot2's own. The only scale a layer adds is
@@ -470,8 +487,8 @@ where noted it says so in a message.
   `geom_point()`.
 * **Stacked areas** whose groups do not share their x values, have
   missing values or both signs, and `position_fill()`.
-* **Paths drawn as images** need what is listed above; otherwise the
-  reduced rows are drawn.
+* **Paths, lines and steps drawn as images** need what is listed above;
+  otherwise the reduced rows are drawn.
 * **Scatter aesthetics.** A mapped `shape`, `stroke` or `fill`, shapes
   other than 16, 19, 20 and `"."`, sizes, alphas or colours that are
   neither numeric nor discrete (such as dates), and more than 64 colour
@@ -485,9 +502,8 @@ where noted it says so in a message.
 function `+` calls to add a layer to a plot; no ggplot2 function is
 replaced. It wraps only plain layers, and a wrapped layer that is at or below its
 row threshold, or turns out not to be reducible, is drawn by ggplot2
-without a message. Layers it
-switches use the reductions above but not the path image: a dense
-`geom_path()` is drawn from its reduced rows.
+without a message. Lines, steps and paths it switches are drawn as images
+under the same conditions as the fast layers.
 
 ## Threads
 
@@ -501,18 +517,19 @@ else all cores.
 
 Each of these is described above; they are collected here.
 
-* **Not pixel-identical.** Lines, steps, ribbons, areas and reduced paths
-  differ from the ggplot2 layers in anti-aliased pixels, most visibly in
-  dense, noisy stretches. Each layer's help page gives what was measured.
+* **Not pixel-identical.** Ribbons, areas, reduced paths and smooth lines
+  and steps drawn from their M4 rows differ from the ggplot2 layers in
+  anti-aliased pixels. Noisy lines and steps, where the M4 rows would
+  differ most, are drawn as images. Each layer's help page gives what was
+  measured.
 * **Stacked areas** are reduced only when the groups share their x values
   and have one sign.
 * **A numeric colour alone** shows the mean per pixel (`colour_fun`),
   which differs from `geom_point()`.
 * **Dense translucent points** come out slightly different from ragg's
   8-bit compositing.
-* **The dense-path image** matches ragg pixel for pixel only for one
-  opaque colour; other devices get an image close to their own drawing,
-  and layers switched by `ggfast_enable()` do not use it.
+* **The path and line images** match ragg pixel for pixel only for one
+  opaque colour; other devices get an image close to their own drawing.
 * **`coord_flip()` and non-linear coords** use an older measurement for
   count images: a grid of about the panel's size, scaled to the panel
   (with `coord_flip()` measured 7.6 percent off in width).

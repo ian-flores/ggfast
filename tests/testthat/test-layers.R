@@ -56,7 +56,7 @@ test_that("row-level M4 guarantee holds end to end through geom_line_fast", {
   d <- data.frame(x = sort(runif(n)), y = cumsum(rnorm(n)),
                   g = factor(sample(c("a", "b", "c"), n, TRUE)))
   nb <- 250
-  ld <- layer_data(ggplot(d, aes(x, y, colour = g)) + geom_line_fast(n_bins = nb))
+  ld <- layer_data(ggplot(d, aes(x, y, colour = g)) + geom_line_fast(raster = FALSE, n_bins = nb))
   lo <- min(d$x); hi <- max(d$x)
   b <- pmin(floor((d$x - lo) * (nb / (hi - lo))), nb - 1)
   grp_of <- as.integer(d$g)
@@ -89,7 +89,7 @@ test_that("visual difference regression guard at default multiplier (1e6 pts)", 
   f_full <- withr::local_tempfile(fileext = ".png")
   f_fast <- withr::local_tempfile(fileext = ".png")
   render_png(ggplot(d, aes(x, y)) + geom_line(), f_full)
-  render_png(ggplot(d, aes(x, y)) + geom_line_fast(), f_fast)
+  render_png(ggplot(d, aes(x, y)) + geom_line_fast(raster = FALSE), f_fast)
   g <- gray_mad(f_full, f_fast)
   p <- pixel_diff(f_full, f_fast)
   msg <- sprintf("visual guard 1e6 m=4: mad_all %.6f, mad_ink %.4f, any-channel %.7f",

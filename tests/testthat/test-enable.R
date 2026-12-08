@@ -245,13 +245,20 @@ test_that("other packages' geoms and layers are untouched", {
 })
 
 test_that("an enabled geom_line() draws the same pixels as geom_line_fast()", {
+  withr::local_options(ggfast.raster = NA)
   d <- walk_data()
   explicit <- png_bytes(ggplot(d, aes(x, y)) + geom_line_fast())
   stock <- png_bytes(ggplot(d, aes(x, y)) + geom_line())
   local_enabled(line_rows = 1e4)
-  auto <- png_bytes(ggplot(d, aes(x, y)) + geom_line())
+  p <- ggplot(d, aes(x, y)) + geom_line()
+  auto <- png_bytes(p)
   expect_identical(auto, explicit)
-  expect_false(identical(auto, stock))
+  expect_true(p@layers[[1]]$ggfast_swapped)
+  # a dense random walk: drawn as an image, the same as geom_line() but for
+  # pixels covered exactly half (see geom_line_fast())
+  expect_identical(p@layers[[1]]$last_reduction$mode, "raster")
+  # the M4 rows draw a different picture
+  expect_false(identical(png_bytes(ggplot(d, aes(x, y)) + geom_line_fast(raster = FALSE)), stock))
 })
 
 test_that("an enabled geom_point() draws the same pixels as geom_point_fast()", {
@@ -440,10 +447,10 @@ test_that("enabled steps, areas, ribbons and paths draw the same pixels as the f
     stack = function(l) ggplot(st, aes(x, y, fill = g)) + l,
     ribbon = function(l) ggplot(d, aes(x, ymin = lo, ymax = hi)) + l,
     path = function(l) ggplot(d, aes(x, y, colour = f)) + l + facet_wrap(~f))
-  # switched geom_path() layers draw the reduced rows (no raster mode)
+  # switched geom_path() layers choose rows or raster mode as geom_path_fast()
   fast <- list(step = geom_step_fast(direction = "mid"), area = geom_area_fast(),
                stack = geom_area_fast(), ribbon = geom_ribbon_fast(),
-               path = geom_path_fast(raster = FALSE))
+               path = geom_path_fast())
   ref <- lapply(names(plots), function(k) png_bytes(plots[[k]](fast[[k]])))
   stock <- lambda <- NULL
   local_enabled(line_rows = 1e4)
@@ -456,6 +463,129 @@ test_that("enabled steps, areas, ribbons and paths draw the same pixels as the f
     expect_identical(png_bytes(p), ref[[i]], label = k)
     expect_true(p@layers[[1]]$ggfast_swapped, label = k)
   }
+})
+
+test_that("enabled lines, steps and paths use raster mode as the explicit layers do", {
+  withr::local_options(ggfast.raster = NA)
+  # dense random walks: the explicit layers draw them as images (raster =
+  # NA), and so do the switched stock layers
+  d <- walk_data(4e4)
+  d$y[c(5, 20000)] <- NA
+  set.seed(4)
+  d$u <- d$x + runif(nrow(d))
+  w2 <- data.frame(x = cumsum(rnorm(4e4)), y = cumsum(rnorm(4e4)))
+  plots <- list(
+    line = function(l) ggplot(d, aes(x, y)) + l,
+    step = function(l) ggplot(d, aes(u, y)) + l,
+    path = function(l) ggplot(w2, aes(x, y)) + l)
+  explicit <- list(line = geom_line_fast(), step = geom_step_fast(), path = geom_path_fast())
+  plain <- list(line = geom_line, step = geom_step, path = geom_path)
+  warns <- function(p) {
+    w <- character()
+    img <- withCallingHandlers(png_bytes(p), warning = function(e) {
+      w <<- c(w, conditionMessage(e)); invokeRestart("muffleWarning")
+    })
+    list(img = img, w = w)
+  }
+  ref <- lapply(names(plots), function(k) png_bytes(plots[[k]](explicit[[k]])))
+  stock <- lapply(names(plots), function(k) warns(plots[[k]](plain[[k]]())))
+  for (i in seq_along(plots)) {
+    # built at the device's size (raster mode depends on it)
+    p <- plots[[i]](explicit[[i]])
+    invisible(png_bytes(p))
+    expect_identical(p@layers[[1]]$last_reduction$mode, "raster", label = names(plots)[i])
+  }
+  # on: the same pixels as the explicit layer, the stock geom class and
+  # ggplot2's own missing-values warning
+  local({
+    local_enabled(line_rows = 1e4)
+    for (i in seq_along(plots)) {
+      k <- names(plots)[i]
+      p <- plots[[k]](plain[[k]]())
+      got <- warns(p)
+      expect_identical(got$img, ref[[i]], label = k)
+      expect_true(p@layers[[1]]$ggfast_swapped, label = k)
+      expect_identical(p@layers[[1]]$last_reduction$mode, "raster", label = k)
+      expect_identical(class(p@layers[[1]]$geom), class(plain[[k]]()$geom), label = k)
+      expect_identical(got$w, stock[[i]]$w, label = k)
+    }
+    # raster mode is decided per build: a smooth line keeps its M4 rows
+    sm <- data.frame(x = seq_len(4e4), y = sin(seq_len(4e4) / 4000))
+    p <- ggplot(sm, aes(x, y)) + geom_line()
+    expect_true(swapped(p))
+    expect_identical(p@layers[[1]]$last_reduction$mode, "rows")
+  })
+  # untouched: below the threshold and with the switch for lines off, the
+  # stock picture byte for byte
+  local({
+    local_enabled(line_rows = 1e5)
+    for (i in seq_along(plots)) {
+      k <- names(plots)[i]
+      p <- plots[[k]](plain[[k]]())
+      expect_false(swapped(p), label = k)
+      expect_identical(png_bytes(p), stock[[i]]$img, label = k)
+    }
+  })
+  local({
+    local_enabled(lines = FALSE, line_rows = 1e4)
+    for (i in seq_along(plots)) {
+      k <- names(plots)[i]
+      expect_identical(png_bytes(plots[[k]](plain[[k]]())), stock[[i]]$img, label = k)
+    }
+  })
+  # off: stock again
+  expect_false(ggfast_enabled())
+  for (i in seq_along(plots)) {
+    k <- names(plots)[i]
+    expect_identical(png_bytes(plots[[k]](plain[[k]]())), stock[[i]]$img, label = k)
+  }
+})
+
+test_that("ggfast_enable(raster =) sets how switched lines, steps and paths are drawn", {
+  d <- walk_data(4e4)
+  set.seed(4)
+  d$u <- d$x + runif(nrow(d))
+  w2 <- data.frame(x = cumsum(rnorm(4e4)), y = cumsum(rnorm(4e4)))
+  plots <- list(line = function() ggplot(d, aes(x, y)) + geom_line(),
+                step = function() ggplot(d, aes(u, y)) + geom_step(),
+                path = function() ggplot(w2, aes(x, y)) + geom_path())
+  explicit <- list(line = function(r) ggplot(d, aes(x, y)) + geom_line_fast(raster = r),
+                   step = function(r) ggplot(d, aes(u, y)) + geom_step_fast(raster = r),
+                   path = function(r) ggplot(w2, aes(x, y)) + geom_path_fast(raster = r))
+  mode_after_draw <- function(p) {
+    img <- png_bytes(p)   # built at the device's size
+    list(img = img, mode = p@layers[[1]]$last_reduction$mode)
+  }
+  for (r in list(FALSE, TRUE, NA)) {
+    want <- if (isFALSE(r)) "rows" else "raster"
+    ref <- lapply(explicit, function(f) png_bytes(f(r)))
+    # the argument wins over the option
+    withr::with_options(list(ggfast.raster = if (isFALSE(r)) TRUE else FALSE), {
+      local({
+        local_enabled(line_rows = 1e4, raster = r)
+        for (k in names(plots)) {
+          p <- plots[[k]]()
+          got <- mode_after_draw(p)
+          lab <- paste(k, format(r))
+          expect_true(p@layers[[1]]$ggfast_swapped, label = lab)
+          expect_identical(got$mode, want, label = lab)
+          expect_identical(got$img, ref[[k]], label = lab)
+        }
+      })
+    })
+  }
+  # the default is the option, read when ggfast_enable() is called
+  local({
+    withr::local_options(ggfast.raster = FALSE)
+    local_enabled(line_rows = 1e4)
+    p <- plots$line()
+    expect_identical(mode_after_draw(p)$mode, "rows")
+  })
+  expect_error(ggfast_enable(raster = "yes"), "must be NA, TRUE or FALSE")
+  withr::with_options(list(ggfast.raster = 2), {
+    expect_error(ggfast_enable(), "ggfast.raster")
+  })
+  expect_false(ggfast_enabled())
 })
 
 test_that("a stacked area made while enabled is stock again after disable", {

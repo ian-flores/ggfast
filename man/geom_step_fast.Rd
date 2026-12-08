@@ -18,6 +18,7 @@ geom_step_fast(
   direction = "hv",
   n_bins = NULL,
   multiplier = 4,
+  raster = getOption("ggfast.raster", raster_default()),
   na.rm = FALSE,
   show.legend = NA,
   inherit.aes = TRUE
@@ -110,6 +111,11 @@ adjacent x-values.}
 
 \item{multiplier}{Buckets per device pixel when \code{n_bins} is \code{NULL}.}
 
+\item{raster}{\code{NA} (default) draws a noisy step as an image (see "Raster
+mode"), \code{TRUE} always when supported, \code{FALSE} never (the M4 rows are
+drawn). The default comes from the option \code{ggfast.raster} (\code{NA} when
+it is not set), as for \code{\link[=geom_line_fast]{geom_line_fast()}}.}
+
 \item{na.rm}{If \code{FALSE}, the default, missing values are removed with
 a warning. If \code{TRUE}, missing values are silently removed.}
 
@@ -132,7 +138,10 @@ per pixel: it keeps the same rows as \code{\link[=geom_line_fast]{geom_line_fast
 bucket, the first and last row and the rows with the lowest and highest
 y) and draws them with \code{geom_step()}. Every bucket spans exactly the same
 values as the full step; the picture differs only in anti-aliased pixels
-(see "Not pixel-identical to geom_step()").
+(see "Not pixel-identical to geom_step()"). A noisy step, one that goes
+up and down many times within a pixel column, is drawn as an image of
+the full step instead, which on ragg has the same pixels as
+\code{geom_step()} (see "Raster mode").
 }
 \details{
 Why the M4 rows are the right rows for a step: in a pixel column, a step
@@ -154,8 +163,26 @@ coords (the full data is drawn, with a message), \code{n_bins}, \code{multiplier
 and small data (at most \code{4 * n_bins} rows, drawn as it is) work as in
 \code{\link[=geom_line_fast]{geom_line_fast()}}.
 }
+\section{Raster mode}{
+
+As for \code{\link[=geom_line_fast]{geom_line_fast()}}, with the same rule for when it is used, the
+same requirements and the same fallbacks: the full step is drawn as one
+image per panel. The stair vertices are made while the image is drawn, as
+\code{stairstep()} makes them (rows sorted by x within each group, \code{"hv"},
+\code{"vh"} or \code{"mid"}; with \code{orientation = "y"} sorted by y), so no rows are
+added in R. Rows with a missing x or y before the first or after the last
+complete row of a group, in data order, are dropped first, as
+\code{geom_step()} drops them. Measured on a random walk of 1e6 and 1e7 rows
+drawn to 1600 x 1000 ragg PNGs at 72 and 144 dpi: at most 0.002 percent
+of the pixels differed from \code{geom_step()}, by one level, all from pixels
+covered exactly half (see \code{\link[=geom_path_fast]{geom_path_fast()}}); the M4 rows alone differed
+in 0.5 to 1.7 percent of the pixels, by up to 255 levels (file
+\code{line_dense_*.csv} in the benchmark results).
+}
+
 \section{Not pixel-identical to geom_step()}{
 
+This section is about the M4 rows (\code{raster = FALSE}, or a smooth step).
 The same as for \code{\link[=geom_line_fast]{geom_line_fast()}}, and for the same reason:
 anti-aliased strokes. Measured on a 1e6-row random walk drawn to a
 1600 x 1000 ragg PNG with the default \code{multiplier = 4}: the share of
@@ -164,8 +191,8 @@ pixel columns whose top and bottom ink rows match \code{geom_step()} within
 for \code{\link[=geom_line_fast]{geom_line_fast()}} on the same data; the mean grayscale difference
 over ink pixels was 22 (0-255). In dense, noisy stretches the full step
 draws hundreds of overlapping strokes per pixel column and the reduced
-one a few, so the reduced step is slightly lighter there. Raise
-\code{multiplier} for more rows and a closer picture.
+one a few, so the reduced step is slightly lighter there; with the
+default \code{raster = NA} such a step is drawn as an image instead.
 }
 
 \examples{

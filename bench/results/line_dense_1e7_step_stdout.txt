@@ -1,0 +1,21 @@
+# line_dense benchmark 20261208-071908 
+R R version 4.5.2 (2025-10-31) | ggplot2 4.0.5 | ggfast 0.1.0 | ragg 1.5.0 
+load average at start: 15.89 21.91 21.81 
+  step_walk     n=1e+07  stock    median   44.246 s  min   44.246  max   44.246  (1 runs)
+  step_walk     n=1e+07  m4       median    0.287 s  min    0.267  max    0.387  (3 runs)  mode rows, rows to ggplot2 25249
+      vs stock at 72 dpi, shift 0: max diff 252, 0.00922 of pixels differ, ink MAD 29.90
+      vs stock at 72 dpi, shift 0.5: max diff 252, 0.00926 of pixels differ, ink MAD 30.23
+      vs stock at 144 dpi, shift 0: max diff 245, 0.00514 of pixels differ, ink MAD 17.64
+      vs stock at 144 dpi, shift 0.5: max diff 255, 0.00516 of pixels differ, ink MAD 17.41
+  step_walk     n=1e+07  image    median    1.275 s  min    1.235  max    1.301  (3 runs)  mode raster, rows to ggplot2 3
+      vs stock at 72 dpi, shift 0: max diff 1, 0.00001 of pixels differ, ink MAD 0.00
+      vs stock at 72 dpi, shift 0.5: max diff 1, 0.00001 of pixels differ, ink MAD 0.00
+      vs stock at 144 dpi, shift 0: max diff 1, 0.00000 of pixels differ, ink MAD 0.00
+      vs stock at 144 dpi, shift 0.5: max diff 1, 0.00000 of pixels differ, ink MAD 0.00
+  step_walk     n=1e+07  default  median    1.299 s  min    1.276  max    1.312  (3 runs)  mode raster, rows to ggplot2 3, excess travel 859 px
+      vs stock at 72 dpi, shift 0: max diff 1, 0.00001 of pixels differ, ink MAD 0.00
+      vs stock at 72 dpi, shift 0.5: max diff 1, 0.00001 of pixels differ, ink MAD 0.00
+      vs stock at 144 dpi, shift 0: max diff 1, 0.00000 of pixels differ, ink MAD 0.00
+      vs stock at 144 dpi, shift 0.5: max diff 1, 0.00000 of pixels differ, ink MAD 0.00
+load average at end: 15.46 18.35 20.22 
+wrote bench/results/line_dense_20261208-071908.csv 

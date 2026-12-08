@@ -30,6 +30,8 @@ files <- list(
     col_cond = "char_colour_20261207_conditions.txt",
     family   = "line_family_20261207-165554.csv",
     pathd    = "path_dense_20261207-235944.csv",
+    lined    = c("line_dense_20261208-071406.csv", "line_dense_20261208-071521.csv",
+                 "line_dense_20261208-071713.csv", "line_dense_20261208-071908.csv"),
     binned   = c("bins_20261207-181216.csv", "bins_20261207-232653.csv",
                  "bins_20261208-065642.csv"),
     density  = "density_20261208-070903.csv",
@@ -45,6 +47,7 @@ big     <- do.call(rbind, lapply(seq_along(files$big), function(i)
 colmode <- res(files$colmode)
 family  <- res(files$family)
 pathd   <- res(files$pathd)
+lined   <- do.call(rbind, lapply(files$lined, res))
 binned  <- do.call(rbind, lapply(files$binned, res))
 densities <- res(files$density)
 scatter <- res(files$scatter)
@@ -263,6 +266,51 @@ knitr::kable(pd_tab, align = c("l", "l", "r", "r", "r", "r", "l", "r"), row.name
 &dagger; From the line-family run above, on the same data. The image's
 differences are pixels covered exactly half by black ink, which differ
 by one level in red (see [How it works](how-it-works.html#dense-paths-as-images)).
+
+### Dense lines and steps
+
+`geom_line_fast()` and `geom_step_fast()` draw a noisy line, such as a
+random walk with hundreds of rows per pixel column, as an image of every
+row, and a smooth line (a sine wave here) from its M4 rows. "M4 rows" is
+`raster = FALSE` (the line timings in [Lines](#lines) were measured that
+way); "ggfast" is the default. The differences are from the ggplot2 PNG
+at 72 dpi (0 to 255, over all pixels and channels); 144 dpi and a shifted
+panel gave the same picture in `line_dense_*.csv`. The shuffled walk
+has its rows in random order, which both layers sort.
+
+```{r line-dense-table}
+ld_lab <- c(line_walk = "random walk", line_smooth = "sine wave",
+            line_shuffled = "random walk, shuffled", step_walk = "random walk, step")
+ld_row <- function(cl, n) {
+    f <- lined[lined$cell == cl & lined$n == n & lined$runs > 0, ]
+    v <- lined[lined$cell == cl & lined$n == n & lined$runs == 0 &
+               lined$res == 72 & lined$shift == 0, ]
+    st <- f$median_s[f$layer == "stock"]
+    st_note <- if (length(st)) gsub(" ", "\u00a0", one(f$runs[f$layer == "stock"])) else ""
+    if (!length(st)) st <- NA_real_
+    fd <- f[f$layer == "default", ]; fm <- f[f$layer == "m4", ]
+    dif <- function(l) {
+        d <- v$max_diff[v$layer == l]
+        if (length(d)) format(d) else ""
+    }
+    data.frame(data = ld_lab[[cl]], rows = fmt_n(n),
+               ggplot2 = paste0(fmt_s(st), st_note),
+               `M4 rows` = fmt_s(fm$median_s),
+               ggfast = fmt_s(fd$median_s),
+               `times faster` = ifelse(is.na(st), "", fmt_x(st / fd$median_s)),
+               drawn = ifelse(fd$mode == "raster", "image", "M4 rows"),
+               `largest difference, M4 rows` = dif("m4"),
+               `largest difference, ggfast` = dif("default"),
+               check.names = FALSE)
+}
+ld_tab <- do.call(rbind, lapply(names(ld_lab), function(cl)
+    do.call(rbind, lapply(sort(unique(lined$n)), function(n) ld_row(cl, n)))))
+knitr::kable(ld_tab, align = c("l", "l", "r", "r", "r", "r", "l", "r", "r"), row.names = FALSE)
+```
+
+The image strokes every row, so a noisy line costs more than its M4 rows
+but is drawn as `geom_line()` draws it; deciding that a line is smooth
+costs one pass over its rows.
 
 ## Histograms, 2D bins, hexagons and counts
 
@@ -495,21 +543,22 @@ cond <- data.frame(
                 "numeric colour, alpha and size",
                 "steps, ribbons, areas and paths",
                 "dense paths",
+                "dense lines and steps",
                 "histograms, 2D bins, hexagons and counts",
                 "densities",
                 "boxplots, violins and summaries",
                 "100 million rows",
                 "character or factor colour"),
     date = c(stamp(files$plots), stamp(files$scatter), stamp(files$family),
-             stamp(files$pathd), stamp(files$binned[1]), stamp(files$density),
-             stamp(files$summaries[1]),
-             "not recorded",
+             stamp(files$pathd), stamp(files$lined[1]), stamp(files$binned[1]),
+             stamp(files$density), stamp(files$summaries[1]), "not recorded",
              stamp(files$colmode)),
     `load average` = c(
         load_range(load1(grep("load averages", main, value = TRUE))),
         load_range(csv_load(scatter)),
         "not recorded",
         load_range(csv_load(pathd)),
+        load_range(csv_load(lined)),
         load_range(csv_load(binned)),
         load_range(csv_load(densities)),
         load_range(csv_load(summaries)),
@@ -539,6 +588,7 @@ Rscript bench/bench.R --sizes=1e5,1e6,1e7 --big= --split=1e6,1e7 \
 sh bench/run_1e8.sh 1e8   # needs about 4 GB of free memory
 Rscript bench/line_family.R --sizes=1e6,1e7
 Rscript bench/path_dense.R --sizes=1e6,1e7
+Rscript bench/line_dense.R --sizes=1e6,1e7
 Rscript bench/scatter_features.R --sizes=1e6,1e7 --stock_max=1e7
 Rscript bench/bins.R --sizes=1e6,1e7
 Rscript bench/density.R --sizes=1e6,1e7

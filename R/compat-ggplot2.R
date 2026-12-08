@@ -80,7 +80,8 @@
 #     coord passed to draw_panel() has a $clip field ("on" unless the user
 #     sets clip; argument of coord_cartesian(), field undocumented).
 #     Checked once per session by compat_path_ink_ok(); if it fails, the
-#     layer draws its reduced rows (one message).
+#     layer draws its reduced rows (one message). geom_line_fast() and
+#     geom_step_fast() use the same mechanism for their raster mode.
 #  C14 (count layers only: geom_bar_fast(), geom_count_fast()) The count
 #     stats rely on C11 and on ggplot2 4.0's StatCount and StatSum:
 #     StatCount$compute_group() sums data$weight per distinct x (rowsum())
@@ -106,7 +107,24 @@
 #     by dens_ok(), which compares layer_data() of the fast and stock layers
 #     on probe plots within dens_close(); if the probe fails, that fast
 #     density layer is the stock layer.
-#  C16 (summary layers only: geom_boxplot_fast(), stat_summary_fast()) The
+#  C16 (geom_line_fast() / geom_step_fast() raster mode) The vertices
+#     ggplot2 draws for a line or step, which the raster mode reproduces
+#     in Rust instead of letting ggplot2 make them: GeomLine$setup_data()
+#     sorts the rows by PANEL, group and x (order(), stable, NA last;
+#     with orientation = "y" by y), before handle_na() drops the rows
+#     outside the first and last complete row of each group; GeomStep
+#     drops those rows in data order and then, per group, stairstep()
+#     sorts by x and makes the stair vertices ("hv": (x1, y1), then
+#     (x[k], y[k-1]), (x[k], y[k]); "vh": (x[k-1], y[k]), (x[k], y[k]);
+#     "mid": (m, y[k-1]), (m, y[k]) with m = x[k-1] + (x[k] - x[k-1]) / 2,
+#     then (x[n], y[n]); orientation "y" swaps x and y and "hv" / "vh").
+#     stairstep() is internal. Checked once per session by
+#     compat_line_ink_ok(), which compares the polyline ggplot2 draws for
+#     small lines and steps (ties, missing values, every direction, both
+#     orientations) with line_ink_vertices(), the R statement of the rules
+#     the kernel follows; if it fails, lines and steps draw their M4 rows
+#     (one message).
+#  C17 (summary layers only: geom_boxplot_fast(), stat_summary_fast()) The
 #     summary stats rely on C11 and on ggplot2 4.0's StatBoxplot and
 #     StatSummary. StatBoxplot: without weights, compute_group() takes R's
 #     quantile(type = 7) of y, the outliers beyond coef * IQR and the
@@ -548,5 +566,106 @@ compat_path_ink_probe <- function() {
             identical(rec$param, "p"), identical(rec$clip, "on"))
   ggplot2::layer_grob(p + ggplot2::coord_cartesian(clip = "off"))
   stopifnot(identical(rec$clip, "off"))
+  TRUE
+}
+
+# --- geom_line_fast() / geom_step_fast() raster mode (C16) -------------------
+
+compat_line_ink_ok <- function() {
+  if (!is.null(.ggfast_state$line_ink_ok)) return(.ggfast_state$line_ink_ok)
+  ok <- tryCatch(compat_line_ink_probe(), error = function(e) {
+    .ggfast_state$line_ink_why <- conditionMessage(e)
+    FALSE
+  })
+  .ggfast_state$line_ink_ok <- isTRUE(ok)
+  .ggfast_state$line_ink_ok
+}
+
+# The vertices line_ink_raw() draws for one group (step: 0 line, 1 "hv",
+# 2 "vh", 3 "mid", as stairstep() sees the direction; run_y: sort by y).
+# NA marks a break. Used by the C16 probe only.
+line_ink_vertices <- function(x, y, step = 0L, run_y = FALSE) {
+  r <- if (run_y) y else x
+  v <- if (run_y) x else y
+  o <- order(r, na.last = TRUE)
+  r <- r[o]; v <- v[o]
+  n <- length(r)
+  if (step == 0L || n < 2L) {
+    rr <- r; vv <- v
+  } else {
+    k <- seq_len(n)[-1]
+    rr <- r[1]; vv <- v[1]
+    p <- switch(step,
+      list(r = rbind(r[k], r[k]), v = rbind(v[k - 1], v[k])),
+      list(r = rbind(r[k - 1], r[k]), v = rbind(v[k], v[k])),
+      {
+        m <- r[k - 1] + (r[k] - r[k - 1]) / 2
+        list(r = rbind(m, m), v = rbind(v[k - 1], v[k]))
+      })
+    rr <- c(rr, as.vector(p$r)); vv <- c(vv, as.vector(p$v))
+    if (step == 3L) { rr <- c(rr, r[n]); vv <- c(vv, v[n]) }
+  }
+  if (run_y) list(x = vv, y = rr) else list(x = rr, y = vv)
+}
+
+# C16: the polylines ggplot2 draws for small lines and steps are those of
+# line_ink_vertices() (after the rows handle_na() drops).
+compat_line_ink_probe <- function() {
+  # ties at x = 2, a missing y inside, a missing x, and rows with a missing
+  # value first and last in data order (dropped by handle_na() for a step
+  # before sorting, and for a line after sorting)
+  d <- data.frame(x = c(4, 3, 1, 2, 2, 5, 7, NA, 6, 8),
+                  y = c(NA, 1, 4, 2, 3, NA, 5, 1, 2, NA))
+  lim <- ggplot2::scale_x_continuous(limits = c(0, 10), expand = c(0, 0))
+  limy <- ggplot2::scale_y_continuous(limits = c(0, 10), expand = c(0, 0))
+  drawn <- function(layer, flip = FALSE) {
+    dd <- if (flip) data.frame(x = d$y, y = d$x) else d
+    p <- ggplot2::ggplot(dd, ggplot2::aes(x, y)) + layer + lim + limy
+    g <- suppressWarnings(ggplot2::layer_grob(p)[[1]])
+    while (inherits(g, "gTree") && length(g$children)) g <- g$children[[1]]
+    list(x = as.numeric(g$x) * 10, y = as.numeric(g$y) * 10)
+  }
+  same <- function(a, b) {
+    # grid breaks a polyline at NA: compare the pieces of two or more points
+    pieces <- function(v) {
+      br <- is.na(v$x) | is.na(v$y)
+      id <- cumsum(br)
+      out <- split(data.frame(x = v$x, y = v$y)[!br, ], id[!br])
+      out <- Filter(function(z) nrow(z) >= 2L, out)
+      lapply(out, function(z) { rownames(z) <- NULL; as.matrix(z) })
+    }
+    pa <- pieces(a); pb <- pieces(b)
+    length(pa) == length(pb) &&
+      all(mapply(function(u, w) isTRUE(all.equal(u, w, tolerance = 1e-12)), pa, pb))
+  }
+  keep_mid <- function(ok) {
+    w <- which(ok)
+    if (!length(w)) return(rep(FALSE, length(ok)))
+    seq_along(ok) >= w[1] & seq_along(ok) <= w[length(w)]
+  }
+  for (flip in c(FALSE, TRUE)) {
+    xx <- if (flip) d$y else d$x
+    yy <- if (flip) d$x else d$y
+    orient <- if (flip) "y" else NA
+    run <- if (flip) yy else xx
+    # line: sort, then drop rows outside the complete ones
+    o <- order(run, na.last = TRUE)
+    km <- keep_mid(!is.na(xx[o]) & !is.na(yy[o]))
+    want <- line_ink_vertices(xx[o][km], yy[o][km], 0L, flip)
+    if (!same(drawn(ggplot2::geom_line(orientation = orient), flip), want)) {
+      stop("geom_line() vertices differ (orientation ", if (flip) "y" else "x", ")")
+    }
+    # step: drop rows outside the complete ones in data order, then sort
+    km <- keep_mid(!is.na(xx) & !is.na(yy))
+    for (dir in c("hv", "vh", "mid")) {
+      sdir <- if (flip) switch(dir, hv = "vh", vh = "hv", dir) else dir
+      want <- line_ink_vertices(xx[km], yy[km], match(sdir, c("hv", "vh", "mid")), flip)
+      got <- drawn(ggplot2::geom_step(direction = dir, orientation = orient), flip)
+      if (!same(got, want)) {
+        stop("geom_step(direction = \"", dir, "\") vertices differ (orientation ",
+             if (flip) "y" else "x", ")")
+      }
+    }
+  }
   TRUE
 }

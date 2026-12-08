@@ -165,6 +165,39 @@ path_reduce_raw <- function(x, y, group, n_groups, windows, nx, ny) .Call(wrap__
 #' @noRd
 path_ink_raw <- function(x, y, group, order, rgba, hw, cap, map, w, h, origin, parallel) .Call(wrap__path_ink_raw, x, y, group, order, rgba, hw, cap, map, w, h, origin, parallel)
 
+#' geom_line_fast() / geom_step_fast() raster mode: path_ink_raw() with the
+#' rows of each group sorted by the run coordinate (y when run_y) and, for
+#' step 1 / 2 / 3, expanded into "hv" / "vh" / "mid" stairs (direction as
+#' stairstep() sees it, i.e. already swapped for orientation "y"). skip:
+#' 1-based rows left out.
+#' @noRd
+line_ink_raw <- function(x, y, group, order, rgba, hw, cap, map, w, h, origin, parallel, run_y, step, skip) .Call(wrap__line_ink_raw, x, y, group, order, rgba, hw, cap, map, w, h, origin, parallel, run_y, step, skip)
+
+#' Vertical travel of a line: per group, rows sorted by the run coordinate
+#' (stable, NaN last), the sum of |value change| between consecutive rows
+#' whose run and value are both finite. Returns c(travel of all rows,
+#' travel of the rows in idx (1-based), min and max finite value).
+#' geom_line_fast() compares the two travels to tell a noisy line (whose M4
+#' rows travel much less) from a smooth one.
+#' @noRd
+line_travel_raw <- function(run, val, group, n_groups, idx) .Call(wrap__line_travel_raw, run, val, group, n_groups, idx)
+
+#' The number of rows GeomPath$handle_na() removes from a line: per group,
+#' rows sorted by the run coordinate (stable, NaN last), the rows before
+#' the first and after the last row whose run and value are both not NaN.
+#' @noRd
+line_na_removed_raw <- function(run, val, group, n_groups) .Call(wrap__line_na_removed_raw, run, val, group, n_groups)
+
+#' Per group (ids 1..=n_groups, empty = one group) the first and last row
+#' (1-based, data order; 0 when none) whose x and y are both not NaN, and
+#' the rows GeomPath$handle_na() removes in data order: the rows of a group
+#' before its first or after its last such row (all rows of a group without
+#' one). Returns list(first, last, any = first row of the group whatever
+#' its values, removed = count, drop = those rows (1-based) when want_drop,
+#' else empty).
+#' @noRd
+ink_complete_raw <- function(x, y, group, n_groups, want_drop) .Call(wrap__ink_complete_raw, x, y, group, n_groups, want_drop)
+
 #' Grouping for the stand-in reduction of the binned layers. Rows are in
 #' cells 1..n_cells (`cell` empty: all in cell 1). Returns
 #' list(standin, perm, ranges):

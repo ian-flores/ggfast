@@ -28,6 +28,14 @@ to what the device can show before ggplot2 processes it.
   polyline (code ported from Anti-Grain Geometry; see `LICENSE.note`).
   With ragg the image is within one level of `geom_path()` for a path of
   one opaque colour; new argument `raster`.
+* `geom_line_fast()` and `geom_step_fast()` draw a noisy line or step (one
+  whose rows travel up and down within a pixel column far more than its M4
+  rows do) as an image of all its rows with the same stroking code, rows
+  sorted as `geom_line()` sorts them and stair corners made as
+  `stairstep()` makes them. With ragg the image is within one level of
+  `geom_line()` / `geom_step()` for one opaque colour, where the M4 rows
+  differ by up to 255 levels; smooth lines keep their M4 rows. New
+  argument `raster`.
 * All five handle groups, facets with free scales, NA breaks, transformed
   scales, coord and scale limits, `coord_flip()` and orientation, draw the
   full data under non-linear coords, and leave small data as it is. Each
@@ -119,7 +127,8 @@ to what the device can show before ggplot2 processes it.
   `points`, `bins`) with thresholds `line_rows`, `point_rows` and
   `bin_rows`. `ggfast_disable()` turns it off and `ggfast_enabled()`
   reports it. No ggplot2 function is replaced: the switch registers a
-  method of ggplot2's `update_ggplot()`.
+  method of ggplot2's `update_ggplot()`. Switched lines, steps and paths
+  are drawn as images under the same conditions as the fast layers.
 
 ## Lower level and setup
 
