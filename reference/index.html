@@ -41,7 +41,7 @@
     <div class="section level2">
       <h2 id="use-it-everywhere">Use it everywhere<a class="anchor" aria-label="anchor" href="#use-it-everywhere"></a></h2>
 
-      <div class="section-desc"><p>Switch plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> layers to the fast layers, without editing code.</p></div>
+      <div class="section-desc"><p>Switch plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_step()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_ribbon()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> layers to the fast layers, without editing code.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -53,11 +53,11 @@
           <code><a href="ggfast_enable.html">ggfast_enable()</a></code> <code><a href="ggfast_enable.html">ggfast_disable()</a></code> <code><a href="ggfast_enable.html">ggfast_enabled()</a></code>
 
         </dt>
-        <dd>Use ggfast for every big line and scatter plot, without changing any code</dd>
+        <dd>Use ggfast for every big line, area and scatter plot, without changing any code</dd>
       </dl></div><div class="section level2">
       <h2 id="fast-layers">Fast layers<a class="anchor" aria-label="anchor" href="#fast-layers"></a></h2>
 
-      <div class="section-desc"><p>Use these in place of <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>. They reduce the data to what the device can show before ggplot2 sees it.</p></div>
+      <div class="section-desc"><p>Use these in place of the ggplot2 layer of the same name without <code>_fast</code>. They reduce the data to what the device can show before ggplot2 sees it.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -70,6 +70,34 @@
 
         </dt>
         <dd>Line layer that reduces the data with M4 before ggplot2 sees it</dd>
+
+        <dt>
+
+          <code><a href="geom_step_fast.html">geom_step_fast()</a></code>
+
+        </dt>
+        <dd>Step layer that reduces the data before ggplot2 sees it</dd>
+
+        <dt>
+
+          <code><a href="geom_area_fast.html">geom_area_fast()</a></code>
+
+        </dt>
+        <dd>Area layer that reduces the data before ggplot2 sees it</dd>
+
+        <dt>
+
+          <code><a href="geom_ribbon_fast.html">geom_ribbon_fast()</a></code>
+
+        </dt>
+        <dd>Ribbon layer that reduces the data before ggplot2 sees it</dd>
+
+        <dt>
+
+          <code><a href="geom_path_fast.html">geom_path_fast()</a></code>
+
+        </dt>
+        <dd>Path layer that reduces the data before ggplot2 sees it</dd>
 
         <dt>
 

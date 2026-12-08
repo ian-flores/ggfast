@@ -13,10 +13,14 @@ still train scales, map positions and draw shapes for every row.
 Rust code, and hands ggplot2 only what is left. Each layer is used like
 the one it replaces:
 
-| ggplot2 | ggfast |
-|----|----|
-| [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html) | [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md) |
-| [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html) | [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md) |
+| ggplot2 | ggfast | what it keeps |
+|----|----|----|
+| [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html) | [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md) | per x bucket: first, last, lowest and highest row |
+| [`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html) | [`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md) | the same rows, drawn as steps |
+| [`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html) | [`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md) | per x bucket: first, last and the extremes of `ymin` and `ymax` |
+| [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html) | [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md) | one area like a ribbon; stacks whose groups share their x values |
+| [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html) | [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md) | rows in data order; the drawn path stays within 0.35 px of the full one |
+| [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html) | [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md) | a count per pixel |
 
 A line with at most 16 rows per pixel of device width is drawn as it is.
 
@@ -62,7 +66,7 @@ switch for the session:
 
 ``` r
 
-ggfast_enable()    # geom_line() and geom_point() above 100,000 rows now use the fast layers
+ggfast_enable()    # geom_line(), geom_point() and the rest above 100,000 rows now use the fast layers
 ggplot(walk, aes(x, y)) + geom_line()
 ggfast_disable()   # back to plain ggplot2
 ```
@@ -101,6 +105,19 @@ lighter. Raise `multiplier` to keep more rows, or use
 [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
 when the picture must match exactly.
 
+**Steps, ribbons, areas and paths.**
+[`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md),
+[`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md)
+and
+[`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md)
+keep, per bucket, the rows that give every bucket the same vertical span
+as the full data, so they differ from ggplot2 only in anti-aliased edge
+pixels (each help page gives the measured difference). A stacked area is
+reduced only when every group has the same x values; otherwise it is
+drawn in full, with a message.
+[`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)
+drops rows that stay within a quarter pixel of the last row it kept.
+
 **Scatter plots.**
 [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
 counts the points in each pixel and draws the counts as one image per
@@ -109,7 +126,7 @@ each pixel gets the mix of its groups’ colours, with a colour legend and
 a `count` legend. Because each point becomes a count, `size`, `shape`,
 `alpha` and continuous `colour` mappings are not supported.
 
-Both layers rely on ggplot2 4.0 internals. If a future ggplot2 changes
+The layers rely on ggplot2 4.0 internals. If a future ggplot2 changes
 them, the layers fall back to slower paths that still draw the right
 plot, with one warning.
 
@@ -123,6 +140,6 @@ plot, with one warning.
   measured
 - [How it
   works](https://ian-flores.github.io/ggfast/articles/how-it-works.html):
-  the reduction, the count image, and the limits
+  the reductions, the count image, and the limits
 
 License: MIT.

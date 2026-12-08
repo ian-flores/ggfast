@@ -9,6 +9,53 @@
   [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
   (one count raster per panel, with a count legend, discrete colour
   blending and exact per-panel pixel grids).
+- Four more line-family layers that reduce the data before ggplot2 sees
+  it, each a drop-in for its ggplot2 counterpart:
+  - [`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md)
+    keeps the M4 rows, which for a step (any `direction`) are the rows
+    that give every bucket the same vertical span and the same entry and
+    exit values.
+  - [`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md)
+    keeps per bucket the first and last row and the extremes of both
+    `ymin` and `ymax` (new Rust kernel), so the fill span of every
+    bucket and both outlines are kept.
+  - [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md)
+    reduces one area like a ribbon, and stacked areas when every group
+    in a panel has the same x values, finite y and one sign: it then
+    keeps the same x positions for every group, chosen from the extremes
+    of every band boundary (new Rust kernel), and stacks them with a
+    vectorised equivalent of
+    [`position_stack()`](https://ggplot2.tidyverse.org/reference/position_stack.html)
+    that is checked against it once per session. Other stacks (and
+    [`position_fill()`](https://ggplot2.tidyverse.org/reference/position_stack.html))
+    are drawn unreduced with a message saying why.
+  - [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)
+    keeps a row whenever the path has moved more than `1 / multiplier`
+    pixels (in x or y) from the last row it kept (new Rust kernel), so
+    the drawn path stays within 0.35 px of the full one by default; rows
+    stay in data order, and groups, NA breaks and facets are kept. All
+    four handle groups, facets with free scales, NA breaks, transformed
+    scales, coord and scale limits,
+    [`coord_flip()`](https://ggplot2.tidyverse.org/reference/coord_flip.html)
+    and orientation as
+    [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
+    does, draw unreduced under non-linear coords, and leave small data
+    as it is. Their help pages give the measured difference from the
+    ggplot2 layer.
+- [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  also switches plain
+  [`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
+  [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
+  [`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
+  and
+  [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+  layers. New arguments `steps`, `areas` (areas and ribbons) and `paths`
+  follow `lines` unless given; `line_rows` is the threshold for the
+  whole line family. Existing calls keep working;
+  [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  with no arguments now switches the new families too, and
+  [`ggfast_enabled()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+  accepts `"steps"`, `"areas"` and `"paths"`.
 - [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
   and
   [`ggfast_disable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)

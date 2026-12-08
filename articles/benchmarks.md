@@ -42,6 +42,46 @@ seconds at 10 million rows. geom_scattermore() reaches 5 seconds.
 geom_line_fast() and geom_point_fast() stay between 0.1 and 0.35 seconds
 at every size.](benchmarks_files/figure-html/scaling-1.png)
 
+## Steps, ribbons, areas and paths
+
+The other line-family layers against their ggplot2 counterparts. The
+step data is the random walk; the ribbon is a band around it; the area
+is its absolute value; the stack is four such series of a quarter of the
+rows each, sharing their x values; the spiral is a smooth path with a
+little noise on every row; the walk is a random walk in two dimensions.
+“Rows drawn” is how many rows the fast layer passed to ggplot2.
+
+| layer                   | rows       |   ggplot2 | ggfast | times faster | rows drawn |
+|:------------------------|:-----------|----------:|-------:|-------------:|-----------:|
+| step                    | 1 million  |    3.07 s | 0.20 s |          15x |     24,374 |
+| step                    | 10 million | 41.5 s \* | 0.23 s |         178x |     25,249 |
+| ribbon                  | 1 million  |    1.40 s | 0.17 s |         8.1x |     34,161 |
+| ribbon                  | 10 million | 16.6 s \* | 0.32 s |          51x |     35,883 |
+| area                    | 1 million  |    1.46 s | 0.15 s |          10x |     24,394 |
+| area                    | 10 million | 17.1 s \* | 0.31 s |          56x |     25,256 |
+| stacked area (4 groups) | 1 million  | 53.4 s \* | 1.37 s |          39x |    168,460 |
+| stacked area (4 groups) | 10 million |   not run | 2.12 s |              |    210,188 |
+| path, spiral            | 1 million  |    1.31 s | 0.14 s |         9.4x |     38,729 |
+| path, spiral            | 10 million | 14.0 s \* | 0.21 s |          68x |     45,117 |
+| path, 2D random walk    | 1 million  |    1.37 s | 1.23 s |         1.1x |    853,605 |
+| path, 2D random walk    | 10 million | 14.3 s \* | 6.49 s |         2.2x |  4,493,236 |
+
+\* One render. ggplot2 stacks an area one x position at a time, and
+[`stat_align()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
+first triples the positions, so the stacked area at 10 million rows was
+not drawn with
+[`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
+(it would take over ten minutes).
+[`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md)
+replaces that step with a vectorised equivalent after reducing the
+stack.
+
+The 2D random walk shows where
+[`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)
+gains little: at a million rows its steps are about a pixel long, so 85
+percent of the rows are needed to stay within 0.35 px of the full path.
+At 10 million rows the steps are shorter and 45 percent are kept.
+
 ## Where the time goes
 
 At 10 million rows the reduction itself is a small part of the total.

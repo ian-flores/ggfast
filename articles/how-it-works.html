@@ -96,11 +96,27 @@ guides, themes and facets behave as usual.</p>
 </tr></thead>
 <tbody>
 <tr class="odd">
-<td>line</td>
+<td>line, step</td>
 <td>every row</td>
 <td>first, last, lowest and highest row per bucket</td>
 </tr>
 <tr class="even">
+<td>ribbon, area</td>
+<td>every row</td>
+<td>first, last and the extremes of both edges per bucket</td>
+</tr>
+<tr class="odd">
+<td>stacked area</td>
+<td>every row</td>
+<td>the same x positions for every group, from the extremes of every
+band boundary</td>
+</tr>
+<tr class="even">
+<td>path</td>
+<td>every row</td>
+<td>a row whenever the path has moved a quarter pixel</td>
+</tr>
+<tr class="odd">
 <td>scatter</td>
 <td>every row</td>
 <td>a count per pixel, drawn as one image per panel</td>
@@ -145,6 +161,81 @@ pixel columns had their top and bottom ink within one pixel of the full
 drawing; with <code>multiplier = 64</code> it was 94 percent, at 400,000
 rows instead of 30,000. <code><a href="../reference/geom_line_fast.html">?geom_line_fast</a></code> has the full
 table.</p>
+</div>
+<div class="section level2">
+<h2 id="steps">Steps<a class="anchor" aria-label="anchor" href="#steps"></a>
+</h2>
+<p>A step holds each value until the next row, then jumps. In one pixel
+column it covers a single unbroken vertical span: from the lowest to the
+highest value it takes there, including the value it brings in from the
+left and the one it carries out to the right. With the default
+<code>direction = "hv"</code> the value brought in is the last row of
+the bucket before; with <code>"vh"</code> the value carried out is the
+first row of the next bucket; with <code>"mid"</code> the jumps sit
+halfway between rows. M4 keeps every bucket’s first, last, lowest and
+highest row, so it keeps all of these. <code><a href="../reference/geom_step_fast.html">geom_step_fast()</a></code>
+therefore keeps the M4 rows and draws them with
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_step()</a></code>: every bucket spans exactly the same values and
+joins its neighbours at the same place. Only inside a bucket, a quarter
+of a pixel wide by default, does the reduced step hold its values over
+different stretches. The tests check this exactly, bucket by bucket, for
+all three directions.</p>
+<p><img src="how-it-works_files/figure-html/step-1.png" class="r-plt" alt="A noisy step function of 2,000 rows drawn light, with the step through the rows M4 keeps from 25 buckets drawn dark on top. Within every bucket the dark step reaches the same lowest and highest values as the light one and joins the next bucket at the same height." width="1152"></p>
+</div>
+<div class="section level2">
+<h2 id="ribbons-and-areas">Ribbons and areas<a class="anchor" aria-label="anchor" href="#ribbons-and-areas"></a>
+</h2>
+<p>The filled part of a ribbon in one pixel column is also one unbroken
+span, from the lowest <code>ymin</code> to the highest <code>ymax</code>
+in that column. So <code><a href="../reference/geom_ribbon_fast.html">geom_ribbon_fast()</a></code> keeps, per bucket,
+the first and last row and the rows with the lowest and highest
+<code>ymin</code> and the lowest and highest <code>ymax</code>: up to
+six rows. The fill spans the same range in every bucket, and each edge,
+drawn as an outline, keeps the same rows as a line would. An area is a
+ribbon from 0, so a single <code><a href="../reference/geom_area_fast.html">geom_area_fast()</a></code> keeps the
+first, last, lowest and highest row.</p>
+<p>Stacked areas need more care. <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code> first aligns
+the groups with <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">stat_align()</a></code>, which interpolates every
+group at every other group’s x values, and then adds them up at each x
+with <code><a href="https://ggplot2.tidyverse.org/reference/position_stack.html" class="external-link">position_stack()</a></code>. The boundary between two bands is a
+running sum over the groups. Reducing each group on its own and stacking
+afterwards would add values from different x positions, and the stack
+would come out wrong.</p>
+<p>When every group in a panel has the same x values (a long table of
+several series over one time axis), all y values are finite and they
+have one sign, the layer reduces the stack as a whole. It computes every
+running sum, in the order <code><a href="https://ggplot2.tidyverse.org/reference/position_stack.html" class="external-link">position_stack()</a></code> stacks the
+groups, and keeps for every group the same x positions: per bucket the
+first and the last, and the positions where any running sum is lowest or
+highest. Every band boundary then keeps its extremes as a line does, and
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">stat_align()</a></code> has nothing to interpolate. In every other
+case <code><a href="../reference/geom_area_fast.html">geom_area_fast()</a></code> draws the full data, as
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code> does, and says why.</p>
+<p>ggplot2 stacks one x position at a time, which is slow when there are
+tens of thousands of them, as there are even after the reduction (and
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">stat_align()</a></code> triples them). So after a reduced stack,
+<code><a href="../reference/geom_area_fast.html">geom_area_fast()</a></code> also replaces
+<code><a href="https://ggplot2.tidyverse.org/reference/position_stack.html" class="external-link">position_stack()</a></code> with a vectorised version that computes
+the same numbers. It is compared with <code><a href="https://ggplot2.tidyverse.org/reference/position_stack.html" class="external-link">position_stack()</a></code> on a
+small stack once per session and not used if the two disagree.</p>
+</div>
+<div class="section level2">
+<h2 id="paths">Paths<a class="anchor" aria-label="anchor" href="#paths"></a>
+</h2>
+<p><code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> connects rows in data order, and x can go
+back and forth, so buckets along x do not describe a path.
+<code><a href="../reference/geom_path_fast.html">geom_path_fast()</a></code> walks each group in order with a small
+square, a quarter of a pixel across each way by default, centred on the
+last row it kept. Rows inside the square are dropped; the first row
+outside it is kept and becomes the new centre. The last row before a
+break and at the end of the path is always kept.</p>
+<p>Every dropped stretch stays within the square of the row before it,
+and the segment that replaces it starts at that row and ends at the
+first row outside. So every point of the reduced path is within the
+square’s diagonal of the full path, and the other way round: 0.35 pixels
+by default. The number of rows kept depends on the length of the path,
+about four per pixel it travels. A finely sampled path shrinks a lot; a
+path whose rows are a pixel or more apart keeps nearly all of them.</p>
 </div>
 <div class="section level2">
 <h2 id="scatter-plots-a-count-per-pixel">Scatter plots: a count per pixel<a class="anchor" aria-label="anchor" href="#scatter-plots-a-count-per-pixel"></a>
@@ -208,17 +299,24 @@ training uses parts of ggplot2 4.0 that it documents as not meant for
 extension. All such access is in one file, checked once per session and
 by tests that fail if ggplot2 changes. If the check fails,
 <code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code> falls back to
-<code>geom_line(stat = "m4")</code> and <code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code>
-to <code><a href="../reference/geom_point_raster.html">geom_point_raster()</a></code>, which give the right picture more
-slowly (and without the count legend), with one warning.</li>
+<code>geom_line(stat = "m4")</code>, <code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code> to
+<code><a href="../reference/geom_point_raster.html">geom_point_raster()</a></code> and the other layers to their ggplot2
+layer, which give the right picture more slowly (and without the count
+legend), with one warning.</li>
 <li>
 <strong>Non-linear coordinates.</strong> With
-<code><a href="https://ggplot2.tidyverse.org/reference/coord_radial.html" class="external-link">coord_polar()</a></code> or <code><a href="https://ggplot2.tidyverse.org/reference/coord_transform.html" class="external-link">coord_transform()</a></code>,
-<code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code> draws the full line, so it is correct but
-no faster.</li>
+<code><a href="https://ggplot2.tidyverse.org/reference/coord_radial.html" class="external-link">coord_polar()</a></code> or <code><a href="https://ggplot2.tidyverse.org/reference/coord_transform.html" class="external-link">coord_transform()</a></code>, the
+line-family layers draw the full data, so they are correct but no
+faster.</li>
 <li>
 <strong>Lines are not pixel-identical</strong> to
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>, as described above.</li>
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>, as described above, and the same holds for
+steps, ribbons, areas and paths. Each layer’s help page gives what was
+measured against the ggplot2 layer.</li>
+<li>
+<strong>Stacked areas</strong> are reduced only when the groups
+share their x values and have one sign; other stacks, and
+<code><a href="https://ggplot2.tidyverse.org/reference/position_stack.html" class="external-link">position_fill()</a></code>, are drawn in full.</li>
 <li>
 <strong>Scatter aesthetics.</strong> Only x, y and a discrete colour
 with up to 64 levels are used.</li>

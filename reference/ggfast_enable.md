@@ -1,11 +1,19 @@
-# Use ggfast for every big line and scatter plot, without changing any code
+# Use ggfast for every big line, area and scatter plot, without changing any code
 
 `ggfast_enable()` makes plain
-[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
+[`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
+[`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
+[`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
 and
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
 layers draw through
-[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
+[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md),
+[`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md),
+[`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md),
+[`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md),
+[`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)
 and
 [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
 when their data is big, for the rest of the session. Your own code and
@@ -20,12 +28,15 @@ ggfast_enable(
   points = TRUE,
   line_rows = 1e+05,
   point_rows = 1e+05,
-  quiet = FALSE
+  quiet = FALSE,
+  steps = lines,
+  areas = lines,
+  paths = lines
 )
 
 ggfast_disable()
 
-ggfast_enabled(layer = c("any", "lines", "points"))
+ggfast_enabled(layer = c("any", "lines", "points", "steps", "areas", "paths"))
 ```
 
 ## Arguments
@@ -38,17 +49,35 @@ ggfast_enabled(layer = c("any", "lines", "points"))
   [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
   layers.
 
-- line_rows, point_rows:
+- line_rows:
 
-  Use the fast path only for layers with more rows than this.
+  Use the fast path only for line, step, area, ribbon and path layers
+  with more rows than this.
+
+- point_rows:
+
+  Use the fast path only for point layers with more rows than this.
 
 - quiet:
 
   If `FALSE` (the default), say what was switched.
 
+- steps, areas, paths:
+
+  Switch
+  [`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
+  [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
+  together with
+  [`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
+  and
+  [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+  layers. They follow `lines` unless given, so
+  `ggfast_enable(lines = FALSE)` leaves the whole line family alone.
+
 - layer:
 
-  Which switch to report: `"any"`, `"lines"` or `"points"`.
+  Which switch to report: `"any"`, `"lines"`, `"points"`, `"steps"`,
+  `"areas"` or `"paths"`.
 
 ## Value
 
@@ -61,14 +90,23 @@ the layer functions switched on or off. `ggfast_enabled()` returns
 A layer is switched when it is added to a plot with `+` while the switch
 is on, and only if it is plain:
 
-- its geom is exactly `GeomLine` or `GeomPoint` (not
-  [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
-  [`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
-  [`geom_jitter()`](https://ggplot2.tidyverse.org/reference/geom_jitter.html)
-  or another package's geom), with the identity stat and identity
-  position;
+- its geom is exactly `GeomLine`, `GeomStep`, `GeomPath`, `GeomRibbon`,
+  `GeomArea` or `GeomPoint` (not
+  [`geom_jitter()`](https://ggplot2.tidyverse.org/reference/geom_jitter.html),
+  [`geom_density()`](https://ggplot2.tidyverse.org/reference/geom_density.html)
+  or another package's geom);
 
-- x and y are continuous and the coord is linear
+- its stat is the geom's default and its position is identity, except
+  that
+  [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
+  keeps its defaults
+  [`stat_align()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
+  and
+  [`position_stack()`](https://ggplot2.tidyverse.org/reference/position_stack.html)
+  (or uses
+  [`position_identity()`](https://ggplot2.tidyverse.org/reference/position_identity.html));
+
+- the positions are continuous and the coord is linear
   ([`coord_cartesian()`](https://ggplot2.tidyverse.org/reference/coord_cartesian.html),
   [`coord_flip()`](https://ggplot2.tidyverse.org/reference/coord_flip.html),
   [`coord_fixed()`](https://ggplot2.tidyverse.org/reference/coord_fixed.html));
@@ -79,16 +117,21 @@ is on, and only if it is plain:
 
 Whether a switched layer then uses the fast path is decided each time
 the plot is built: only if the switch is still on and the layer has more
-than `line_rows` (lines) or `point_rows` (points) rows. Otherwise it is
-drawn exactly as ggplot2 draws it. Everything else is left alone.
+than `line_rows` (lines, steps, areas, ribbons and paths) or
+`point_rows` (points) rows. Otherwise it is drawn exactly as ggplot2
+draws it. A stacked
+[`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
+that cannot be reduced exactly (see
+[`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md))
+is also drawn as ggplot2 draws it, without a message. Everything else is
+left alone.
 
-The two switches change the picture by different amounts. The line swap
-keeps every bucket's extremes, so the line looks nearly the same (see
-"Not pixel-identical to geom_line()" in
-[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)).
-The point swap draws counts per pixel instead of points: one raster per
-panel with a "count" legend. Turn either off with `lines = FALSE` or
-`points = FALSE`.
+The switches change the picture by different amounts. The line-family
+swaps keep every bucket's extremes (paths: every point within 0.35 px),
+so the drawing looks nearly the same (see the "Not pixel-identical"
+sections of each layer). The point swap draws counts per pixel instead
+of points: one raster per panel with a "count" legend. Turn any family
+off with its argument, e.g. `points = FALSE`.
 
 The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
 at 1e5 rows
@@ -107,10 +150,9 @@ exactly.
 `ggfast_enable()` registers a method of ggplot2's
 [`update_ggplot()`](https://ggplot2.tidyverse.org/reference/update_ggplot.html)
 generic, the function `+` calls to add an object to a plot, for ggplot2
-layers. The method wraps a plain line or point layer and hands it on to
-ggplot2's own method. No function of ggplot2 is replaced.
-`ggfast_disable()` removes the method again, and so does unloading
-ggfast.
+layers. The method wraps a plain layer and hands it on to ggplot2's own
+method. No function of ggplot2 is replaced. `ggfast_disable()` removes
+the method again, and so does unloading ggfast.
 
 Not covered: layers that were added to a plot before `ggfast_enable()`
 ran, and plots whose layer list is assembled without `+`.
@@ -133,7 +175,7 @@ walk <- data.frame(x = seq_len(n), y = cumsum(rnorm(n)))
 
 # Lower thresholds than the defaults, to keep the example small
 ggfast_enable(line_rows = 1e4, point_rows = 1e4)
-#> ggfast is on for: geom_line() above 10,000 rows, geom_point() above 10,000 rows. Turn it off with ggfast_disable().
+#> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 10,000 rows, geom_point() above 10,000 rows. Turn it off with ggfast_disable().
 ggfast_enabled()
 #> [1] TRUE
 
@@ -145,6 +187,11 @@ ggplot(walk, aes(x, y)) +
 # Drawn by geom_point_fast(): counts per pixel
 ggplot(walk, aes(x, y)) +
   geom_point()
+
+
+# Drawn by geom_area_fast()
+ggplot(walk, aes(x, abs(y))) +
+  geom_area()
 
 
 # Not plain (size is set): drawn by geom_point()

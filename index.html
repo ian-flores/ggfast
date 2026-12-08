@@ -66,18 +66,47 @@
 <p><strong>ggplot2 layers for big data: lines and scatter plots of 10 million rows in under half a second.</strong></p>
 <p>A plot 1,600 pixels wide cannot show more than a few thousand distinct x positions, but <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> still train scales, map positions and draw shapes for every row. <code>ggfast</code> reduces the data to what the device can show first, in compiled Rust code, and hands ggplot2 only what is left. Each layer is used like the one it replaces:</p>
 <table class="table">
+<colgroup>
+<col width="33%">
+<col width="33%">
+<col width="33%">
+</colgroup>
 <thead><tr>
 <th>ggplot2</th>
 <th>ggfast</th>
+<th>what it keeps</th>
 </tr></thead>
 <tbody>
 <tr>
 <td><code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code></td>
 <td><code><a href="reference/geom_line_fast.html">geom_line_fast()</a></code></td>
+<td>per x bucket: first, last, lowest and highest row</td>
+</tr>
+<tr>
+<td><code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_step()</a></code></td>
+<td><code><a href="reference/geom_step_fast.html">geom_step_fast()</a></code></td>
+<td>the same rows, drawn as steps</td>
+</tr>
+<tr>
+<td><code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_ribbon()</a></code></td>
+<td><code><a href="reference/geom_ribbon_fast.html">geom_ribbon_fast()</a></code></td>
+<td>per x bucket: first, last and the extremes of <code>ymin</code> and <code>ymax</code>
+</td>
+</tr>
+<tr>
+<td><code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code></td>
+<td><code><a href="reference/geom_area_fast.html">geom_area_fast()</a></code></td>
+<td>one area like a ribbon; stacks whose groups share their x values</td>
+</tr>
+<tr>
+<td><code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code></td>
+<td><code><a href="reference/geom_path_fast.html">geom_path_fast()</a></code></td>
+<td>rows in data order; the drawn path stays within 0.35 px of the full one</td>
 </tr>
 <tr>
 <td><code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code></td>
 <td><code><a href="reference/geom_point_fast.html">geom_point_fast()</a></code></td>
+<td>a count per pixel</td>
 </tr>
 </tbody>
 </table>
@@ -110,7 +139,7 @@
 <span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, colour <span class="op">=</span> <span class="va">g</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="reference/geom_point_fast.html">geom_point_fast</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 <p>To use the fast layers in existing code without editing it, turn on the switch for the session:</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="reference/ggfast_enable.html">ggfast_enable</a></span><span class="op">(</span><span class="op">)</span>    <span class="co"># geom_line() and geom_point() above 100,000 rows now use the fast layers</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="reference/ggfast_enable.html">ggfast_enable</a></span><span class="op">(</span><span class="op">)</span>    <span class="co"># geom_line(), geom_point() and the rest above 100,000 rows now use the fast layers</span></span>
 <span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="fu"><a href="reference/ggfast_enable.html">ggfast_disable</a></span><span class="op">(</span><span class="op">)</span>   <span class="co"># back to plain ggplot2</span></span></code></pre></div>
 </div>
@@ -152,8 +181,9 @@
 <h2 id="what-changes-in-the-picture">What changes in the picture<a class="anchor" aria-label="anchor" href="#what-changes-in-the-picture"></a>
 </h2>
 <p><strong>Lines.</strong> <code><a href="reference/geom_line_fast.html">geom_line_fast()</a></code> splits the x axis into a few buckets per pixel and keeps four rows of each line in each bucket: the first, the last, the lowest and the highest (M4 decimation). Every line keeps its exact x and y range. The result is not pixel-identical to <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>: in dense, noisy stretches the reduced line is slightly thinner and lighter. Raise <code>multiplier</code> to keep more rows, or use <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> when the picture must match exactly.</p>
+<p><strong>Steps, ribbons, areas and paths.</strong> <code><a href="reference/geom_step_fast.html">geom_step_fast()</a></code>, <code><a href="reference/geom_ribbon_fast.html">geom_ribbon_fast()</a></code> and <code><a href="reference/geom_area_fast.html">geom_area_fast()</a></code> keep, per bucket, the rows that give every bucket the same vertical span as the full data, so they differ from ggplot2 only in anti-aliased edge pixels (each help page gives the measured difference). A stacked area is reduced only when every group has the same x values; otherwise it is drawn in full, with a message. <code><a href="reference/geom_path_fast.html">geom_path_fast()</a></code> drops rows that stay within a quarter pixel of the last row it kept.</p>
 <p><strong>Scatter plots.</strong> <code><a href="reference/geom_point_fast.html">geom_point_fast()</a></code> counts the points in each pixel and draws the counts as one image per panel, with a <code>count</code> legend. Map <code>colour</code> to a discrete variable and each pixel gets the mix of its groups’ colours, with a colour legend and a <code>count</code> legend. Because each point becomes a count, <code>size</code>, <code>shape</code>, <code>alpha</code> and continuous <code>colour</code> mappings are not supported.</p>
-<p>Both layers rely on ggplot2 4.0 internals. If a future ggplot2 changes them, the layers fall back to slower paths that still draw the right plot, with one warning.</p>
+<p>The layers rely on ggplot2 4.0 internals. If a future ggplot2 changes them, the layers fall back to slower paths that still draw the right plot, with one warning.</p>
 </div>
 <div class="section level2">
 <h2 id="learn-more">Learn more<a class="anchor" aria-label="anchor" href="#learn-more"></a>
@@ -164,7 +194,7 @@
 <li>
 <a href="https://ian-flores.github.io/ggfast/articles/benchmarks.html">Benchmarks</a>: full timings from 100,000 to 100 million rows, and how they were measured</li>
 <li>
-<a href="https://ian-flores.github.io/ggfast/articles/how-it-works.html">How it works</a>: the reduction, the count image, and the limits</li>
+<a href="https://ian-flores.github.io/ggfast/articles/how-it-works.html">How it works</a>: the reductions, the count image, and the limits</li>
 </ul>
 <p>License: MIT.</p>
 </div>

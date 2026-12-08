@@ -3,7 +3,11 @@
 ## Use it everywhere
 
 Switch plain
-[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
+[`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
+[`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
+[`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
 and
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
 layers to the fast layers, without editing code.
@@ -11,19 +15,25 @@ layers to the fast layers, without editing code.
 - [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
   [`ggfast_disable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
   [`ggfast_enabled()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-  : Use ggfast for every big line and scatter plot, without changing any
-  code
+  : Use ggfast for every big line, area and scatter plot, without
+  changing any code
 
 ## Fast layers
 
-Use these in place of
-[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-and
-[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html).
-They reduce the data to what the device can show before ggplot2 sees it.
+Use these in place of the ggplot2 layer of the same name without
+`_fast`. They reduce the data to what the device can show before ggplot2
+sees it.
 
 - [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
   : Line layer that reduces the data with M4 before ggplot2 sees it
+- [`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md)
+  : Step layer that reduces the data before ggplot2 sees it
+- [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md)
+  : Area layer that reduces the data before ggplot2 sees it
+- [`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md)
+  : Ribbon layer that reduces the data before ggplot2 sees it
+- [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)
+  : Path layer that reduces the data before ggplot2 sees it
 - [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
   : Scatter layer binned to a count raster before ggplot2 sees the data
 

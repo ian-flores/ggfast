@@ -163,6 +163,141 @@ mapped to the 3-level factor.</p>
 <p><img src="benchmarks_files/figure-html/scaling-1.png" class="r-plt" alt="Log-log chart of seconds against rows for five layers. geom_line() and geom_point() grow roughly in proportion to the rows, reaching 13 and 40 seconds at 10 million rows. geom_scattermore() reaches 5 seconds. geom_line_fast() and geom_point_fast() stay between 0.1 and 0.35 seconds at every size." width="1152"></p>
 </div>
 <div class="section level2">
+<h2 id="steps-ribbons-areas-and-paths">Steps, ribbons, areas and paths<a class="anchor" aria-label="anchor" href="#steps-ribbons-areas-and-paths"></a>
+</h2>
+<p>The other line-family layers against their ggplot2 counterparts. The
+step data is the random walk; the ribbon is a band around it; the area
+is its absolute value; the stack is four such series of a quarter of the
+rows each, sharing their x values; the spiral is a smooth path with a
+little noise on every row; the walk is a random walk in two dimensions.
+“Rows drawn” is how many rows the fast layer passed to ggplot2.</p>
+<table class="table">
+<colgroup>
+<col width="32%">
+<col width="14%">
+<col width="12%">
+<col width="9%">
+<col width="17%">
+<col width="14%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">layer</th>
+<th align="left">rows</th>
+<th align="right">ggplot2</th>
+<th align="right">ggfast</th>
+<th align="right">times faster</th>
+<th align="right">rows drawn</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">step</td>
+<td align="left">1 million</td>
+<td align="right">3.07 s</td>
+<td align="right">0.20 s</td>
+<td align="right">15x</td>
+<td align="right">24,374</td>
+</tr>
+<tr class="even">
+<td align="left">step</td>
+<td align="left">10 million</td>
+<td align="right">41.5 s *</td>
+<td align="right">0.23 s</td>
+<td align="right">178x</td>
+<td align="right">25,249</td>
+</tr>
+<tr class="odd">
+<td align="left">ribbon</td>
+<td align="left">1 million</td>
+<td align="right">1.40 s</td>
+<td align="right">0.17 s</td>
+<td align="right">8.1x</td>
+<td align="right">34,161</td>
+</tr>
+<tr class="even">
+<td align="left">ribbon</td>
+<td align="left">10 million</td>
+<td align="right">16.6 s *</td>
+<td align="right">0.32 s</td>
+<td align="right">51x</td>
+<td align="right">35,883</td>
+</tr>
+<tr class="odd">
+<td align="left">area</td>
+<td align="left">1 million</td>
+<td align="right">1.46 s</td>
+<td align="right">0.15 s</td>
+<td align="right">10x</td>
+<td align="right">24,394</td>
+</tr>
+<tr class="even">
+<td align="left">area</td>
+<td align="left">10 million</td>
+<td align="right">17.1 s *</td>
+<td align="right">0.31 s</td>
+<td align="right">56x</td>
+<td align="right">25,256</td>
+</tr>
+<tr class="odd">
+<td align="left">stacked area (4 groups)</td>
+<td align="left">1 million</td>
+<td align="right">53.4 s *</td>
+<td align="right">1.37 s</td>
+<td align="right">39x</td>
+<td align="right">168,460</td>
+</tr>
+<tr class="even">
+<td align="left">stacked area (4 groups)</td>
+<td align="left">10 million</td>
+<td align="right">not run</td>
+<td align="right">2.12 s</td>
+<td align="right"></td>
+<td align="right">210,188</td>
+</tr>
+<tr class="odd">
+<td align="left">path, spiral</td>
+<td align="left">1 million</td>
+<td align="right">1.31 s</td>
+<td align="right">0.14 s</td>
+<td align="right">9.4x</td>
+<td align="right">38,729</td>
+</tr>
+<tr class="even">
+<td align="left">path, spiral</td>
+<td align="left">10 million</td>
+<td align="right">14.0 s *</td>
+<td align="right">0.21 s</td>
+<td align="right">68x</td>
+<td align="right">45,117</td>
+</tr>
+<tr class="odd">
+<td align="left">path, 2D random walk</td>
+<td align="left">1 million</td>
+<td align="right">1.37 s</td>
+<td align="right">1.23 s</td>
+<td align="right">1.1x</td>
+<td align="right">853,605</td>
+</tr>
+<tr class="even">
+<td align="left">path, 2D random walk</td>
+<td align="left">10 million</td>
+<td align="right">14.3 s *</td>
+<td align="right">6.49 s</td>
+<td align="right">2.2x</td>
+<td align="right">4,493,236</td>
+</tr>
+</tbody>
+</table>
+<p>* One render. ggplot2 stacks an area one x position at a time, and
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">stat_align()</a></code> first triples the positions, so the stacked
+area at 10 million rows was not drawn with <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code> (it
+would take over ten minutes). <code><a href="../reference/geom_area_fast.html">geom_area_fast()</a></code> replaces
+that step with a vectorised equivalent after reducing the stack.</p>
+<p>The 2D random walk shows where <code><a href="../reference/geom_path_fast.html">geom_path_fast()</a></code> gains
+little: at a million rows its steps are about a pixel long, so 85
+percent of the rows are needed to stay within 0.35 px of the full path.
+At 10 million rows the steps are shorter and 45 percent are kept.</p>
+</div>
+<div class="section level2">
 <h2 id="where-the-time-goes">Where the time goes<a class="anchor" aria-label="anchor" href="#where-the-time-goes"></a>
 </h2>
 <p>At 10 million rows the reduction itself is a small part of the total.
