@@ -3,11 +3,16 @@
 # pixel), alpha = 0.1, size = 3 with alpha = 0.2, continuous colour with
 # alpha = 0.1 and with size = 0.8 (every point in its own colour), a mapped
 # continuous size with alpha = 0.1, a mapped discrete size with continuous
-# colour, and a mapped continuous alpha.
+# colour, and a mapped continuous alpha. Shapes: shape 21 with a fill and
+# alpha = 0.2, open shape 4 with alpha = 0.1, a mapped shape, a mapped
+# continuous fill with shape 21, a mapped stroke, and shape 21 on
+# coord_polar(). Counts per pixel on coord_flip(), coord_transform() and
+# coord_polar() (a different picture from geom_point(): timed only).
 #
 # Usage (from the package root, after R CMD INSTALL .):
 #   Rscript bench/scatter_features.R [--sizes=1e6,1e7] [--stock_max=1e6]
-#     [--out=bench/results]
+#     [--cells=alpha,shape_21] [--out=bench/results]
+# --cells: run only these cells (default: all).
 # geom_point() is timed only up to --stock_max rows (it takes 40-60 s per
 # render at 1e7 rows); above that only the fast layer is timed.
 #
@@ -29,7 +34,7 @@ suppressPackageStartupMessages({
   library(ggfast)
 })
 
-args <- list(sizes = "1e6,1e7", stock_max = "1e6", out = file.path("bench", "results"))
+args <- list(sizes = "1e6,1e7", stock_max = "1e6", cells = "", out = file.path("bench", "results"))
 for (a in commandArgs(TRUE)) {
   kv <- regmatches(a, regexec("^--([a-z_]+)=(.*)$", a))[[1]]
   if (length(kv) == 3) args[[kv[2]]] <- kv[3]
@@ -107,8 +112,40 @@ cells <- function(d) list(
     fast = function() ggplot(d, aes(x, y, size = g, colour = z)) + geom_point_fast() + th),
   alpha_mapped = list(
     stock = function() ggplot(d, aes(x, y, alpha = z)) + geom_point() + th,
-    fast = function() ggplot(d, aes(x, y, alpha = z)) + geom_point_fast() + th)
+    fast = function() ggplot(d, aes(x, y, alpha = z)) + geom_point_fast() + th),
+  shape_21 = list(
+    stock = function() ggplot(d, aes(x, y)) + geom_point(shape = 21, fill = "gold", alpha = 0.2) + th,
+    fast = function() ggplot(d, aes(x, y)) + geom_point_fast(shape = 21, fill = "gold", alpha = 0.2) + th),
+  shape_4 = list(
+    stock = function() ggplot(d, aes(x, y)) + geom_point(shape = 4, alpha = 0.1) + th,
+    fast = function() ggplot(d, aes(x, y)) + geom_point_fast(shape = 4, alpha = 0.1) + th),
+  shape_mapped = list(
+    stock = function() ggplot(d, aes(x, y, shape = g)) + geom_point(alpha = 0.2) + th,
+    fast = function() ggplot(d, aes(x, y, shape = g)) + geom_point_fast(alpha = 0.2) + th),
+  fill_mapped = list(
+    stock = function() ggplot(d, aes(x, y, fill = z)) + geom_point(shape = 21, alpha = 0.3) + th,
+    fast = function() ggplot(d, aes(x, y, fill = z)) + geom_point_fast(shape = 21, alpha = 0.3) + th),
+  stroke_mapped = list(
+    stock = function() ggplot(d, aes(x, y, stroke = abs(z))) + geom_point(shape = 1, alpha = 0.1) + th,
+    fast = function() ggplot(d, aes(x, y, stroke = abs(z))) + geom_point_fast(shape = 1, alpha = 0.1) + th),
+  shape_21_polar = list(
+    stock = function() ggplot(d, aes(x, y)) + geom_point(shape = 21, fill = "gold", alpha = 0.2) +
+      coord_polar() + th,
+    fast = function() ggplot(d, aes(x, y)) + geom_point_fast(shape = 21, fill = "gold", alpha = 0.2) +
+      coord_polar() + th),
+  count_flip = list(
+    stock = function() ggplot(d, aes(x, y)) + geom_point() + coord_flip() + th,
+    fast = function() ggplot(d, aes(x, y)) + geom_point_fast() + coord_flip() + th),
+  count_transform = list(
+    stock = function() ggplot(d, aes(x, y)) + geom_point() + coord_transform(y = "pseudo_log") + th,
+    fast = function() ggplot(d, aes(x, y)) + geom_point_fast() + coord_transform(y = "pseudo_log") + th),
+  count_polar = list(
+    stock = function() ggplot(d, aes(x, y)) + geom_point() + coord_polar() + th,
+    fast = function() ggplot(d, aes(x, y)) + geom_point_fast() + coord_polar() + th)
 )
+# cells whose fast picture is not geom_point()'s: timed only (continuous
+# colour compares its colourbar instead)
+picture_differs <- c("colour_continuous", "count_flip", "count_transform", "count_polar")
 
 cat("# scatter features benchmark", stamp, "\n")
 cat("R", R.version.string, "| ggplot2", as.character(packageVersion("ggplot2")),
@@ -124,6 +161,7 @@ rows <- list()
 for (n in sizes) {
   d <- make_data(n)
   cs <- cells(d)
+  if (nzchar(args$cells)) cs <- cs[intersect(strsplit(args$cells, ",")[[1]], names(cs))]
   la_before <- load_avg()
   cat(sprintf("n = %g, load average before: %s\n", n, la_before))
   for (cell in names(cs)) {
@@ -141,7 +179,7 @@ for (n in sizes) {
                   cell, n, layer, stats::median(times), min(times), max(times), length(times)))
     }
     no_stock <- is.null(imgs$stock)
-    fid <- if (cell == "colour_continuous" || no_stock) c(max = NA, mean = NA, within3 = NA) else
+    fid <- if (cell %in% picture_differs || no_stock) c(max = NA, mean = NA, within3 = NA) else
       fidelity(imgs$stock, imgs$fast)
     same_guide <- if (cell == "colour_continuous" && !no_stock) {
       identical(get_guide_data(cs[[cell]]$stock(), "colour"),
@@ -150,7 +188,8 @@ for (n in sizes) {
     ratio <- if (no_stock) NA_real_ else stats::median(res$stock) / stats::median(res$fast)
     if (!no_stock) {
       cat(sprintf("  %-20s n=%-6g speedup %.0fx%s\n", cell, n, ratio,
-                  if (is.na(fid[["max"]])) sprintf("  same colourbar %s", same_guide) else
+                  if (cell == "colour_continuous") sprintf("  same colourbar %s", same_guide) else
+                    if (cell %in% picture_differs) "  (count image: timed only)" else
                     sprintf("  pixels: max diff %.0f, mean %.3f, within 3: %.4f",
                             fid[["max"]], fid[["mean"]], fid[["within3"]])))
     }

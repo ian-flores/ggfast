@@ -145,3 +145,91 @@ test_that("a plot built for one size and drawn at another is binned again", {
   expect_true(all(v[v != 0L] %in% allowed))
   expect_true(ggfast:::colours_to_native(sc$map(sc$transform(rb$count_range[2]))) %in% v)
 })
+
+# The device pixels each point falls in, as geom_point(shape = ".") draws
+# them at 72 dpi (ragg's 1 px square snapped to the pixel holding the
+# position), against the image's opaque cells. Positions within rounding of
+# a pixel edge can land in the neighbouring pixel, so a tiny share may
+# differ.
+expect_same_pixels_as_dots <- function(p, stock, label) {
+  f <- render_with(function(f) ragg::agg_png(f, 700, 500, res = 72), p)
+  fs <- render_with(function(f) ragg::agg_png(f, 700, 500, res = 72), stock)
+  img <- png::readPNG(fs)
+  st <- p@layers[[1]]$geom_params$ggfast_store
+  for (k in names(st$last_raster)) {
+    nr <- st$last_raster[[k]]; box <- unname(st$last_raster_box[[k]])
+    h <- dim(nr)[1]; w <- dim(nr)[2]
+    cells <- matrix(native_rgba(unclass(nr))[, 4] > 0, h, w, byrow = TRUE)
+    rows <- box[1]:box[2]; cols <- box[3]:box[4]
+    dots <- img[rows, cols, 1] == 0 & img[rows, cols, 2] == 0 & img[rows, cols, 3] == 0
+    inner <- list(2:(h - 1), 2:(w - 1))
+    a <- cells[inner[[1]], inner[[2]]]; b <- dots[inner[[1]], inner[[2]]]
+    expect_gt(sum(a), 1000, label = label)
+    expect_gt(mean(a == b), 0.9999, label = label)
+  }
+  f
+}
+
+pp_coords <- list(flip = coord_flip(), transform = coord_transform(y = "pseudo_log"),
+                  polar = coord_polar(),
+                  radial = coord_radial(inner.radius = 0.1, start = 0.2, end = 5.8))
+
+test_that("coord_flip() and non-linear coords: count cells are the device pixels (ragg)", {
+  skip_on_cran()
+  d <- pp_data(2e4)
+  for (nm in names(pp_coords)) for (mg in pp_margins) {
+    cs <- pp_coords[[nm]]
+    th <- theme(plot.margin = mg)
+    for (col in c(FALSE, TRUE)) {
+      p <- if (col) {
+        ggplot(d, aes(x, y, colour = cl)) + geom_point_fast() +
+          scale_alpha_continuous(range = c(1, 1)) + cs + th
+      } else {
+        ggplot(d, aes(x, y)) + geom_point_fast() + cs + th
+      }
+      lab <- paste(nm, if (col) "colour", mg[[1]])
+      expect_no_message(f <- render_with(function(f) ragg::agg_png(f, 700, 500, res = 72), p),
+                        message = "drew")
+      g <- last_draw_geometry(p@layers[[1]])
+      expect_true(all(c(g$ratio_w, g$ratio_h) == 1), label = lab)
+      # the proxy measured the drawn panel (with two legends the count
+      # legend's range can leave no consistent size; the draw then bins
+      # again, see ?geom_point_fast)
+      if (!col) expect_false(any(g$rebinned), label = lab)
+      expect_cells_are_pixels(p, f)
+    }
+    # the cells holding points are the pixels geom_point(shape = ".") fills
+    # (without the count legend, so the panels are the same)
+    expect_same_pixels_as_dots(ggplot(d, aes(x, y)) + geom_point_fast(show.legend = FALSE) +
+                                 cs + th,
+                               ggplot(d, aes(x, y)) + geom_point(shape = ".") + cs + th,
+                               paste(nm, mg[[1]]))
+  }
+  # facets, and a plot built without a device: binned when drawn
+  p <- ggplot(d, aes(x, y)) + geom_point_fast() + facet_wrap(~f) + coord_polar()
+  f <- render_with(function(f) ragg::agg_png(f, 700, 500, res = 72), p)
+  expect_cells_are_pixels(p, f)
+  p <- ggplot(d, aes(x, y)) + geom_point_fast() + coord_polar()
+  gt <- ggplotGrob(p)  # no device open: binned in data space at build time
+  f <- tempfile(fileext = ".png")
+  ragg::agg_png(f, 700, 500, res = 72)
+  grid::grid.draw(gt)
+  dev.off()
+  g <- last_draw_geometry(p@layers[[1]])
+  expect_true(g$rebinned)
+  expect_true(all(c(g$ratio_w, g$ratio_h) == 1))
+  expect_cells_are_pixels(p, f)
+})
+
+test_that("coord_flip() and non-linear coords: count cells are the device pixels (cairo)", {
+  skip_on_cran()
+  skip_if_not(cairo_works())
+  d <- pp_data(2e4)
+  for (nm in names(pp_coords)) for (mg in pp_margins[1:2]) {
+    p <- ggplot(d, aes(x, y)) + geom_point_fast() + pp_coords[[nm]] + theme(plot.margin = mg)
+    f <- render_with(function(f) png(f, 700, 500, res = 96, type = "cairo"), p)
+    g <- last_draw_geometry(p@layers[[1]])
+    expect_true(all(c(g$ratio_w, g$ratio_h) == 1), label = nm)
+    expect_cells_are_pixels(p, f)
+  }
+})

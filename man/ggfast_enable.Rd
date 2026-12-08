@@ -78,13 +78,17 @@ another package's geom);
 \item its stat is the geom's default and its position is identity, except
 that \code{geom_area()} keeps its defaults \code{stat_align()} and
 \code{position_stack()} (or uses \code{position_identity()});
-\item the positions are continuous and the coord is linear
-(\code{coord_cartesian()}, \code{coord_flip()}, \code{coord_fixed()});
+\item the positions are continuous and, except for points, the coord is
+linear (\code{coord_cartesian()}, \code{coord_flip()}, \code{coord_fixed()}); points
+are switched on any coord (on a non-linear one, such as
+\code{coord_transform()}, \code{coord_polar()} or \code{coord_radial()}, the fast
+layer works on the positions after the coord's transform);
 \item for points, the only mapped aesthetics are x, y, \code{group}, \code{colour}
-(discrete with at most 64 levels, or numeric), \code{size} and \code{alpha}
-(discrete or numeric), and either nothing is set, or \code{size}, \code{alpha},
-\code{shape} (16, 19, 20 or \code{"."}) or \code{stroke} is set, optionally with a
-constant \code{colour} (\code{geom_point(colour = "red")} alone is not
+(discrete with at most 64 levels, or numeric), \code{size}, \code{alpha} and
+\code{fill} (discrete or numeric), \code{shape} (discrete) and \code{stroke}
+(numeric), and either nothing is set, or \code{size}, \code{alpha}, \code{shape} (0
+to 25 or \code{"."}) or \code{stroke} is set, optionally with a constant
+\code{colour} and \code{fill} (\code{geom_point(colour = "red")} alone is not
 switched);
 \item for binned layers, the geom and stat are those of \code{geom_histogram()},
 \code{geom_freqpoly()}, \code{geom_bin_2d()} or \code{geom_hex()}, or of \code{stat_bin()},
@@ -114,9 +118,9 @@ sections of each layer). The point swap depends on the layer: with
 nothing set it draws counts per pixel instead of points (one raster per
 panel with a "count" legend); with a numeric colour, the mean colour
 value per pixel through the plot's colour scale (same colourbar); with
-size, alpha, shape or stroke set or size or alpha mapped, the points
-themselves as ragg draws them, each in its own colour (within a few
-levels of 255 per pixel, see \code{\link[=geom_point_fast]{geom_point_fast()}}).
+size, alpha, shape or stroke set or size, alpha, shape, stroke or fill
+mapped, the points themselves as ragg draws them, each in its own colour
+(within a few levels of 255 per pixel, see \code{\link[=geom_point_fast]{geom_point_fast()}}).
 The binned swaps
 draw the same bars, tiles and hexagons as ggplot2 (see the "Same output"
 sections of each layer). Turn any family off with its argument, e.g.
@@ -191,9 +195,10 @@ ggplot(walk, aes(y)) +
 ggplot(walk, aes(x, y)) +
   geom_point(alpha = 0.1)
 
-# Not plain (shape 21 is not drawn by the fast layer): drawn by geom_point()
+# Not plain (text shapes are not drawn by the fast layer): drawn by
+# geom_point()
 ggplot(walk[1:2000, ], aes(x, y)) +
-  geom_point(shape = 21)
+  geom_point(shape = "a")
 
 ggfast_disable()
 \dontshow{ggplot2::theme_set(.old_theme)}

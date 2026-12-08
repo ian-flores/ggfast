@@ -108,8 +108,8 @@ measured.
 * **Histograms, 2D bins, hexagons.** Nothing changes; only sums of
   non-integer weights can differ in the last digits.
 
-What a layer cannot draw this way, such as a mapped `shape`, it leaves to
-ggplot2, with a message. [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html)
+What a layer cannot draw this way, such as a point shape drawn as text,
+it leaves to ggplot2, with a message. [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html)
 lists every such case.
 
 ## Learn more

@@ -44,18 +44,27 @@ to what the device can show before ggplot2 processes it.
   * with a numeric `colour`, the mean of the colour variable per pixel, or
     with `colour_fun` the minimum, maximum or last row, through the plot's
     colour scale and with `geom_point()`'s colourbar;
-  * with `size`, `alpha`, `shape` (16, 19, 20 or `"."`) or `stroke` set, or
-    `size` or `alpha` mapped, the points themselves, drawn as ragg draws
-    them and composited in data order, each in its own colour, size and
-    alpha, with `geom_point()`'s legends.
+  * with `size`, `alpha`, `shape` (0 to 25 or `"."`) or `stroke` set, or
+    `size`, `alpha`, `shape`, `stroke` or `fill` mapped, the points
+    themselves, drawn as ragg draws them and composited in data order,
+    each in its own shape, colour, fill, size and alpha, with
+    `geom_point()`'s legends. Shapes other than 16, 19, 20 and `"."` are
+    filled and stroked primitive by primitive with the Anti-Grain Geometry
+    port of `geom_path_fast()`, within 2 levels of ragg inside the panel.
 * For counts, `bins = "panel"` (the default) measures each panel on an
   off-screen device of the same kind as the real one, so that cells and
   device pixels line up and the image is drawn without scaling; a panel
   drawn at other pixels than measured is binned again. `bins = "estimate"`
   and `bins = c(w, h)` set the grid otherwise.
-* Mapped `shape`, `stroke` or `fill`, other shapes, and aesthetics that
-  are neither numeric nor discrete are drawn by `geom_point()` itself,
-  with a message.
+* On `coord_flip()` the count cells are the device pixels too. On
+  non-linear coords (`coord_transform()`, `coord_polar()`,
+  `coord_radial()`) every mode works on the positions after the coord's
+  `transform()`: counts land in the device pixel each point is drawn in
+  (with `bins = "panel"`), points are drawn where `geom_point()` draws
+  them.
+* Shapes drawn as text, a discrete `stroke`, and aesthetics that are
+  neither numeric nor discrete are drawn by `geom_point()` itself, with a
+  message.
 
 ## Bins
 
