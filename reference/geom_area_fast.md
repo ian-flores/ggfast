@@ -1,11 +1,18 @@
-# Area layer that reduces the data before ggplot2 sees it
+# Area layer that keeps each pixel column's extremes
 
 A drop-in for
 [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
-with its defaults:
+with its defaults
 [`stat_align()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
 and
-[`position_stack()`](https://ggplot2.tidyverse.org/reference/position_stack.html).
+[`position_stack()`](https://ggplot2.tidyverse.org/reference/position_stack.html),
+that draws areas and stacks from a few rows per pixel. A stack is
+reduced only when that gives the same stack: when its groups share their
+x values. Other stacks are drawn in full, with a message. The picture
+differs from
+[`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
+only in anti-aliased edge pixels (see "Not pixel-identical to
+geom_area()").
 
 ## Usage
 
@@ -197,8 +204,9 @@ would draw a different picture, so it is never done.
 Groups, facets (including free scales), NA breaks (single areas),
 transformed scales, coord and scale limits,
 [`coord_flip()`](https://ggplot2.tidyverse.org/reference/coord_flip.html),
-`orientation = "y"`, non-linear coords (unreduced, with a message),
-`n_bins`, `multiplier` and small data work as in
+`orientation = "y"`, non-linear coords (the full data is drawn, with a
+message), `n_bins`, `multiplier` and small data (at most `4 * n_bins`
+rows, drawn as it is) work as in
 [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md).
 
 ## Not pixel-identical to geom_area()

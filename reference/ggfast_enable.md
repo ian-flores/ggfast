@@ -1,4 +1,4 @@
-# Use ggfast for every big line, area, scatter and binned plot, without changing any code
+# Use the fast layers for every large plot, without changing any code
 
 `ggfast_enable()` makes plain
 [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
@@ -174,7 +174,9 @@ Whether a switched layer then uses the fast path is decided each time
 the plot is built: only if the switch is still on and the layer has more
 than `line_rows` (lines, steps, areas, ribbons and paths), `point_rows`
 (points) or `bin_rows` (binned layers) rows. Otherwise it is drawn
-exactly as ggplot2 draws it. A stacked
+exactly as ggplot2 draws it, without a message; compare
+`nrow(layer_data(p))` with the rows of your data to see whether a layer
+was reduced. A stacked
 [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
 that cannot be reduced exactly (see
 [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md))
@@ -182,7 +184,9 @@ is also drawn as ggplot2 draws it, without a message. Everything else is
 left alone.
 
 The switches change the picture by different amounts. The line-family
-swaps keep every bucket's extremes (paths: every point within 0.35 px),
+swaps keep every bucket's extremes (paths: every point within 0.35 px; a
+switched path is never drawn as an image, see
+[`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)),
 so the drawing looks nearly the same (see the "Not pixel-identical"
 sections of each layer). The point swap depends on the layer: with
 nothing set it draws counts per pixel instead of points (one raster per

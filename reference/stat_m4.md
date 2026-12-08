@@ -1,8 +1,13 @@
-# M4 decimation stat for lines
+# M4 reduction as a stat, after ggplot2 has trained its scales
 
-Reduces each group to at most `4 * n_bins` rows that preserve the
-first/last/min/max of every x bucket. Use as `stat_m4()` or
-`geom_line(stat = "m4")`.
+Reduces each group of a line to the first, last, lowest and highest row
+of every x bucket (at most `4 * n_bins` rows), as
+[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
+does, but inside ggplot2's stat step, after the scales have been trained
+on every row; it is therefore slower. Use as `stat_m4()` or
+`geom_line(stat = "m4")`. It is also the fallback of
+[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
+when ggplot2's internals change.
 
 ## Usage
 

@@ -1,7 +1,7 @@
-# Geometry of the last geom_point_fast() rasters drawn by a layer
+# Pixel geometry of the last images a geom_point_fast() layer drew
 
-For diagnostics: per panel, the device pixels the raster covered versus
-the number of bins it holds. A ratio of 1 means one bin per pixel.
+For diagnostics: per panel, the device pixels the image covered and the
+number of cells it holds. A ratio of 1 means one cell per pixel.
 
 ## Usage
 

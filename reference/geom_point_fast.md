@@ -1,9 +1,9 @@
 # Scatter layer for big data, drawn as one image per panel
 
-Evaluates x, y, colour and facet variables on the raw data in Rust and
-hands ggplot2 a tiny layer (the rows holding the x / y extremes, plus
-the values the legends need), so ggplot2's per-row work is skipped. Each
-panel is drawn as one image. What the image shows depends on the call:
+A drop-in for
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+on large data that draws each panel as one image with a cell per device
+pixel. What a cell shows depends on the call:
 
 ## Usage
 
@@ -169,10 +169,20 @@ geom_point_fast(
   ragg draws them, with the same legends as
   [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html).
 
+Whatever cannot be drawn this way is drawn by
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+itself, with a message (see "Drawn with geom_point() instead").
+
+The layer evaluates x, y, colour and facet variables on the raw data in
+Rust and hands ggplot2 a tiny layer (the rows holding the x and y
+extremes, plus the values the legends need), so ggplot2's per-row work
+is skipped.
+
 Details and limits (count images):
 
 - Use `scale_fill_*()` to colour counts (e.g.
-  `scale_fill_viridis_c(trans = "log10")`); the legend title is "count".
+  `scale_fill_continuous(transform = "log10")`); the legend title is
+  "count".
 
 - A discrete `colour` mapping gives per-colour counts blended into one
   raster: each cell is the count-weighted mean of the level colours from
@@ -218,10 +228,11 @@ Details and limits (count images):
   representative row per panel is carried), so expressions in facets
   work.
 
-- If ggplot2's internals do not match what this layer relies on, it
-  falls back to binning at draw time with
-  [`geom_point_raster()`](https://ian-flores.github.io/ggfast/reference/geom_point_raster.md)
-  (no count legend), with one warning per session.
+- If ggplot2's internals differ from what ggfast relies on (checked once
+  per session), the layer falls back to
+  [`geom_point_raster()`](https://ian-flores.github.io/ggfast/reference/geom_point_raster.md),
+  which bins at draw time more slowly and without the count legend, with
+  one warning per session.
 
 ## Continuous colour
 
@@ -232,7 +243,7 @@ scale is the one
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
 would use (the default, or the one you add), trained on the range of
 `z`, so the colourbar, breaks, labels, limits, `oob`, transformations
-(e.g. `scale_colour_viridis_c(transform = "log10")`), binned scales and
+(e.g. `scale_colour_continuous(transform = "log10")`), binned scales and
 `na.value` are the same as with
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html).
 
@@ -434,7 +445,7 @@ ggplot(pts, aes(x, y, colour = z)) +
 pts$w <- exp(pts$y)
 ggplot(pts, aes(x, y, colour = w)) +
   geom_point_fast(colour_fun = "last") +
-  scale_colour_viridis_c(transform = "log10")
+  scale_colour_continuous(transform = "log10")
 
 
 # Size and alpha set: the points themselves, drawn as ragg draws them

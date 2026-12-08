@@ -1,6 +1,8 @@
 # Reduce a line to its M4 rows before plotting
 
-Reduce a line to its M4 rows before plotting
+Returns the rows of `data` that M4 keeps for `n_bins` buckets along `x`:
+per bucket the first, last, lowest and highest row (see
+[`m4_indices()`](https://ian-flores.github.io/ggfast/reference/m4_indices.md)).
 
 ## Usage
 

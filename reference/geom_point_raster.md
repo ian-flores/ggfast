@@ -1,8 +1,13 @@
-# Scatter drawn as one pixel-resolution density raster
+# Scatter binned at draw time into one count image
 
-Points are passed through ggplot2 as usual (so scales train on them),
-then at draw time they are binned (Rust) into a grid matching the panel
-size in device pixels and drawn as a single raster.
+Draws each panel as one image of point counts per device pixel, like
+[`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
+with x and y only, but without a count legend. The points pass through
+ggplot2 as usual, so the scales train on every row; they are binned in
+Rust only when the panel is drawn, which is slower. It is also the
+fallback of
+[`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
+when ggplot2's internals change.
 
 ## Usage
 

@@ -20,8 +20,7 @@
 <li class="nav-item"><a class="nav-link" href="../articles/benchmarks.html">Benchmarks</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><h6 class="dropdown-header" data-toc-skip>Guides</h6></li>
-    <li><a class="dropdown-item" href="../articles/how-it-works.html">How it works</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/how-it-works.html">How it works</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
@@ -41,7 +40,7 @@
     <div class="section level2">
       <h2 id="use-it-everywhere">Use it everywhere<a class="anchor" aria-label="anchor" href="#use-it-everywhere"></a></h2>
 
-      <div class="section-desc"><p>Switch plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_step()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_ribbon()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_freqpoly()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code> layers to the fast layers, without editing code.</p></div>
+      <div class="section-desc"><p>Switch plain ggplot2 layers on large data to the fast layers for the session, without editing code.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -53,11 +52,11 @@
           <code><a href="ggfast_enable.html">ggfast_enable()</a></code> <code><a href="ggfast_enable.html">ggfast_disable()</a></code> <code><a href="ggfast_enable.html">ggfast_enabled()</a></code>
 
         </dt>
-        <dd>Use ggfast for every big line, area, scatter and binned plot, without changing any code</dd>
+        <dd>Use the fast layers for every large plot, without changing any code</dd>
       </dl></div><div class="section level2">
-      <h2 id="fast-layers">Fast layers<a class="anchor" aria-label="anchor" href="#fast-layers"></a></h2>
+      <h2 id="lines-areas-and-paths">Lines, areas and paths<a class="anchor" aria-label="anchor" href="#lines-areas-and-paths"></a></h2>
 
-      <div class="section-desc"><p>Use these in place of the ggplot2 layer of the same name without <code>_fast</code>. They reduce the data to what the device can show before ggplot2 sees it.</p></div>
+      <div class="section-desc"><p>Drop-ins for the ggplot2 layer of the same name without <code>_fast</code>. They keep the rows that give every pixel column its extremes; a dense path is drawn as an image.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -69,46 +68,62 @@
           <code><a href="geom_line_fast.html">geom_line_fast()</a></code>
 
         </dt>
-        <dd>Line layer that reduces the data with M4 before ggplot2 sees it</dd>
+        <dd>Line layer that keeps each pixel column's extremes</dd>
 
         <dt>
 
           <code><a href="geom_step_fast.html">geom_step_fast()</a></code>
 
         </dt>
-        <dd>Step layer that reduces the data before ggplot2 sees it</dd>
-
-        <dt>
-
-          <code><a href="geom_area_fast.html">geom_area_fast()</a></code>
-
-        </dt>
-        <dd>Area layer that reduces the data before ggplot2 sees it</dd>
+        <dd>Step layer that keeps each pixel column's extremes</dd>
 
         <dt>
 
           <code><a href="geom_ribbon_fast.html">geom_ribbon_fast()</a></code>
 
         </dt>
-        <dd>Ribbon layer that reduces the data before ggplot2 sees it</dd>
+        <dd>Ribbon layer that keeps each pixel column's extremes</dd>
+
+        <dt>
+
+          <code><a href="geom_area_fast.html">geom_area_fast()</a></code>
+
+        </dt>
+        <dd>Area layer that keeps each pixel column's extremes</dd>
 
         <dt>
 
           <code><a href="geom_path_fast.html">geom_path_fast()</a></code>
 
         </dt>
-        <dd>Path layer that reduces the data before ggplot2 sees it</dd>
+        <dd>Path layer reduced to a quarter pixel, or drawn as an image</dd>
+      </dl></div><div class="section level2">
+      <h2 id="scatter-plots">Scatter plots<a class="anchor" aria-label="anchor" href="#scatter-plots"></a></h2>
 
-        <dt>
+      <div class="section-desc"><p>A drop-in for <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> that draws one image per panel: counts, a summary of a numeric colour, or the points themselves.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
 
           <code><a href="geom_point_fast.html">geom_point_fast()</a></code>
 
         </dt>
         <dd>Scatter layer for big data, drawn as one image per panel</dd>
-      </dl></div><div class="section level2">
-      <h2 id="fast-binned-layers">Fast binned layers<a class="anchor" aria-label="anchor" href="#fast-binned-layers"></a></h2>
 
-      <div class="section-desc"><p>Use these in place of the ggplot2 layer of the same name without <code>_fast</code>. They give the same layer data; the counting runs in Rust and ggplot2 processes a few rows per group instead of every row.</p></div>
+        <dt>
+
+          <code><a href="last_draw_geometry.html">last_draw_geometry()</a></code>
+
+        </dt>
+        <dd>Pixel geometry of the last images a geom_point_fast() layer drew</dd>
+      </dl></div><div class="section level2">
+      <h2 id="histograms-d-bins-and-hexagons">Histograms, 2D bins and hexagons<a class="anchor" aria-label="anchor" href="#histograms-d-bins-and-hexagons"></a></h2>
+
+      <div class="section-desc"><p>Drop-ins that give the same layer data as the ggplot2 layers and count every row in Rust.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -143,9 +158,9 @@
         </dt>
         <dd>Hexagon heatmap that bins in Rust, without the hexbin package</dd>
       </dl></div><div class="section level2">
-      <h2 id="lower-level-stats-and-geoms">Lower-level stats and geoms<a class="anchor" aria-label="anchor" href="#lower-level-stats-and-geoms"></a></h2>
+      <h2 id="lower-level-layers">Lower-level layers<a class="anchor" aria-label="anchor" href="#lower-level-layers"></a></h2>
 
-      <div class="section-desc"><p>Simpler building blocks that reduce the data later, while ggplot2 builds or draws the plot.</p></div>
+      <div class="section-desc"><p>Layers that reduce later, while ggplot2 builds or draws the plot. They are slower, and are the fallbacks of the fast layers.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -157,14 +172,14 @@
           <code><a href="stat_m4.html">stat_m4()</a></code>
 
         </dt>
-        <dd>M4 decimation stat for lines</dd>
+        <dd>M4 reduction as a stat, after ggplot2 has trained its scales</dd>
 
         <dt>
 
           <code><a href="geom_point_raster.html">geom_point_raster()</a></code>
 
         </dt>
-        <dd>Scatter drawn as one pixel-resolution density raster</dd>
+        <dd>Scatter binned at draw time into one count image</dd>
       </dl></div><div class="section level2">
       <h2 id="kernels">Kernels<a class="anchor" aria-label="anchor" href="#kernels"></a></h2>
 
@@ -218,13 +233,6 @@
 
         </dt>
         <dd>Number of threads used by ggfast's Rust kernels</dd>
-
-        <dt>
-
-          <code><a href="last_draw_geometry.html">last_draw_geometry()</a></code>
-
-        </dt>
-        <dd>Geometry of the last geom_point_fast() rasters drawn by a layer</dd>
 
         <dt>
 

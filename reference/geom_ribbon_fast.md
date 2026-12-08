@@ -1,11 +1,15 @@
-# Ribbon layer that reduces the data before ggplot2 sees it
+# Ribbon layer that keeps each pixel column's extremes
 
 A drop-in for
+[`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
+that draws a band from a few rows per pixel: per group and x bucket it
+keeps the first and last row and the rows holding the lowest and highest
+`ymin` and the lowest and highest `ymax` (up to six rows per bucket),
+and draws them with
 [`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html).
-Per group and x bucket it keeps the first and last row and the rows
-holding the lowest and highest `ymin` and the lowest and highest `ymax`
-(up to six rows per bucket), and draws them with
-[`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html).
+Every bucket has the same fill span as the full data; the picture
+differs only in anti-aliased edge pixels (see "Not pixel-identical to
+geom_ribbon()").
 
 ## Usage
 
@@ -193,8 +197,9 @@ value (drawn at the panel edge). `orientation = "y"` (or mapping `xmin`
 / `xmax` instead of `ymin` / `ymax`) buckets along y. Facets with free
 scales, transformed scales, coord and scale limits,
 [`coord_flip()`](https://ggplot2.tidyverse.org/reference/coord_flip.html),
-non-linear coords (drawn unreduced with a message), `n_bins`,
-`multiplier` and small data work as in
+non-linear coords (the full data is drawn, with a message), `n_bins`,
+`multiplier` and small data (at most `4 * n_bins` rows, drawn as it is)
+work as in
 [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md).
 
 ## Not pixel-identical to geom_ribbon()

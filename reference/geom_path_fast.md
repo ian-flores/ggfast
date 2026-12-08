@@ -1,9 +1,12 @@
-# Path layer that reduces the data before ggplot2 sees it
+# Path layer reduced to a quarter pixel, or drawn as an image
 
 A drop-in for
-[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html):
-rows are drawn in data order and x need not be monotone, so the
-reduction works in the plane, not on x buckets.
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+that keeps a row each time the path has moved a quarter of a pixel, so
+the drawn path stays within 0.35 px of the full one. A dense path, such
+as a random walk, is drawn as one image per panel instead, stroked the
+way ragg strokes a polyline. Rows are drawn in data order and x need not
+be monotone, so the reduction works in the plane, not on x buckets.
 
 ## Usage
 
@@ -205,13 +208,14 @@ arithmetic, clipped to the panel as ragg clips it. ggplot2 gets a few
 rows (one per group and two per panel) for the scales and the legend.
 With ragg the image is the same as
 [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)'s,
-pixel for pixel, for paths of one opaque colour; where pieces of a path
-(split by `NA`) or groups overlap with `alpha` below 1 or in different
-colours, the colours are composited in floating point rather than in 8
-bits per piece, within 3 levels of 255; a pixel covered exactly half by
-black ink is stored with red 1, as R cannot store black at alpha 128 in
-an image. Other devices draw lines with their own anti-aliasing, so
-there the image is close to, not the same as,
+pixel for pixel, for paths of one opaque colour (except the alpha 128
+case below); where pieces of a path (split by `NA`) or groups overlap
+with `alpha` below 1 or in different colours, the colours are composited
+in floating point rather than in 8 bits per piece, within 3 levels of
+255; a pixel covered exactly half by black ink is stored with red 1, as
+R cannot store black at alpha 128 in an image. Other devices draw lines
+with their own anti-aliasing, so there the image is close to, not the
+same as,
 [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html);
 on vector devices (pdf, svg) the layer is an image. Raster mode needs a
 solid linetype, round joins (the default), no arrow, the identity
@@ -220,6 +224,12 @@ group (as
 [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
 then draws each group as one polyline); otherwise, and when the coord
 does not clip to the panel, the reduced rows are drawn, with a message.
+Layers switched by
+[`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+do not use raster mode: a dense
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+is drawn from its reduced rows. The stroking code is a port to Rust of
+parts of Anti-Grain Geometry 2.4 (see the LICENSE.note file).
 
 Groups follow ggplot2 (the `group` aesthetic if mapped, otherwise every
 discrete mapped aesthetic, within each facet panel); rows of a group
@@ -230,8 +240,8 @@ and keeps its first and last row; rows with an infinite coordinate are
 all kept. Facets with free scales use each panel's own range.
 Transformed scales, coord and scale limits,
 [`coord_flip()`](https://ggplot2.tidyverse.org/reference/coord_flip.html),
-non-linear coords (drawn unreduced with a message) and small data (at
-most `4 * n_bins` rows, drawn as it is) work as in
+non-linear coords (the full data is drawn, with a message) and small
+data (at most `4 * n_bins` rows, drawn as it is) work as in
 [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md).
 Arrows are drawn at the same ends.
 

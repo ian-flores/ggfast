@@ -1,25 +1,12 @@
 # Getting started with ggfast
 
-`ggfast` has a fast layer for each of ggplot2’s line-like layers and for
-scatter plots:
-[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md),
-[`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md),
-[`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md),
-[`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md),
-[`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)
-and
-[`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md).
-You use them in place of the ggplot2 layer of the same name without
-`_fast`. Before ggplot2 does any work, they cut the data down to what
-the plot can show at the size it is drawn. Three more,
-[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
-[`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md)
-and
-[`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md),
-draw exactly what their ggplot2 counterparts draw and only count faster.
-This vignette shows them on a million rows, so that it builds quickly.
-The benchmarks on the [package
-website](https://ian-flores.github.io/ggfast/) go up to 100 million.
+This guide starts from a plot that is slow in ggplot2, makes it fast,
+and then walks through the layers family by family: lines, paths,
+scatter plots and bins. It ends with the switch that makes existing code
+fast and with how to tell when a layer could not reduce the data. The
+examples use a million rows so that the guide builds quickly; the
+[benchmarks](https://ian-flores.github.io/ggfast/articles/benchmarks.html)
+go up to 100 million.
 
 ``` r
 
@@ -27,7 +14,7 @@ library(ggplot2)
 library(ggfast)
 ```
 
-## Lines
+## From slow to fast
 
 A random walk with a million steps:
 
@@ -36,29 +23,55 @@ A random walk with a million steps:
 set.seed(1)
 n <- 1e6
 walk <- data.frame(x = seq_len(n), y = cumsum(rnorm(n)))
+```
+
+`ggplot(walk, aes(x, y)) + geom_line()` draws it in about a second; at
+10 million rows it takes over ten. Most of that time goes into work for
+each row: training the scales, mapping positions and drawing segments,
+although the plot is only about a thousand pixels wide. Add `_fast` to
+the layer:
+
+``` r
 
 p <- ggplot(walk, aes(x, y)) +
   geom_line_fast()
 p
 ```
 
-![](ggfast_files/figure-html/line-1.png)
+![A random walk of a million steps drawn with
+geom_line_fast().](ggfast_files/figure-html/line-1.png)
 
-ggplot2 only sees a small part of the million rows:
+ggplot2 only sees a small part of the rows:
 
 ``` r
 
 nrow(layer_data(p))
-#> [1] 20691
+#> [1] 30666
 ```
 
-For each of a few buckets per pixel along the x axis,
 [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
-keeps the first, last, lowest and highest row of the line. That is
-enough to draw the same outline, peaks and all.
+splits the x axis into buckets, four per pixel of the device width, and
+keeps four rows of the line in each: the first, the last, the lowest and
+the highest. That keeps every peak and the line’s full range. The
+picture is close to
+[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+but not identical: where the line is dense and noisy, the reduced one is
+slightly thinner and lighter. `multiplier` sets the buckets per pixel;
+more keep more rows and get closer, at some cost in speed. Use
+[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+when the picture has to match exactly.
 
-Lines are grouped the way ggplot2 groups them, so a discrete `colour`
-gives one reduced line per level:
+``` r
+
+ggplot(walk, aes(x, y)) +
+  geom_line_fast(multiplier = 16)
+```
+
+## Lines, steps, ribbons and areas
+
+The other line-like layers work the same way. Lines are grouped as
+ggplot2 groups them, so a discrete `colour` gives one reduced line per
+level:
 
 ``` r
 
@@ -67,41 +80,18 @@ walks <- data.frame(
   y = c(cumsum(rnorm(n)), cumsum(rnorm(n)), cumsum(rnorm(n))),
   series = rep(c("a", "b", "c"), each = n)
 )
-
 ggplot(walks, aes(x, y, colour = series)) +
   geom_line_fast()
 ```
 
-![](ggfast_files/figure-html/lines-1.png)
-
-### `multiplier`
-
-The number of buckets is the device width in pixels times `multiplier`,
-which is 4 by default. The reduced line is not pixel-identical to
-[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html):
-where the line is dense and noisy, it comes out slightly thinner and
-lighter. A larger `multiplier` keeps more rows and gets closer, at some
-cost in speed:
-
-``` r
-
-ggplot(walk, aes(x, y)) +
-  geom_line_fast(multiplier = 16)
-```
-
-Use
-[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-when the picture has to match it exactly.
-
-## Steps, areas, ribbons and paths
+![Three random walks of a million steps each, one colour per
+series.](ggfast_files/figure-html/lines-1.png)
 
 [`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md)
 keeps the same rows as
 [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md).
-For a step those rows are exactly what each bucket needs: its lowest and
-highest value, the value the step carries in from the left and the one
-it carries out, so the reduced step covers the same span in every
-bucket:
+For a step they are exactly the rows each bucket needs, so the reduced
+step covers the same values in every bucket:
 
 ``` r
 
@@ -109,12 +99,12 @@ ggplot(walk, aes(x, y)) +
   geom_step_fast()
 ```
 
-![](ggfast_files/figure-html/step-1.png)
+![The random walk drawn as a step
+function.](ggfast_files/figure-html/step-1.png)
 
 [`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md)
-keeps, per bucket, the first and last row and the rows with the lowest
-and highest `ymin` and `ymax`, so the filled band spans the same range
-in every bucket and both edges keep their peaks:
+keeps the extremes of both edges, so the band spans the same range in
+every bucket:
 
 ``` r
 
@@ -125,13 +115,13 @@ ggplot(walk, aes(x, ymin = lo, ymax = hi)) +
   geom_line_fast(aes(y = y))
 ```
 
-![](ggfast_files/figure-html/ribbon-1.png)
+![A translucent band around the random walk, with the walk drawn as a
+line inside it.](ggfast_files/figure-html/ribbon-1.png)
 
 [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md)
-works the same way for one area. A stacked area is reduced too, as long
-as every group has the same x values, as in a table of several series
-over one time axis. The layer then keeps the same x positions for every
-group, chosen so that every boundary between the bands keeps its peaks:
+reduces one area like a ribbon from 0. A stacked area is reduced when
+every group has the same x values, as in a table of several series over
+one time axis:
 
 ``` r
 
@@ -140,21 +130,22 @@ ggplot(walks, aes(x, y, fill = series)) +
   geom_area_fast()
 ```
 
-![](ggfast_files/figure-html/stack-1.png)
+![Three series stacked as areas, one colour per
+series.](ggfast_files/figure-html/stack-1.png)
 
 When the groups have different x values, ggplot2 interpolates them
-before stacking, and a stack reduced group by group would come out
-different. Then, and in the other cases listed in
-[`?geom_area_fast`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md),
-the layer draws the full data, as
+before stacking, and reducing each group first would change the stack.
+The layer then draws the full data, as
 [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
-does, and says why in a message.
+does, and says so in a message.
+
+## Paths
 
 [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)
 connects rows in data order, so x buckets do not apply. It keeps a row
-whenever the path has moved more than a quarter of a pixel from the last
-row it kept, which keeps every point of the drawn path within 0.35
-pixels of the full one:
+each time the path has moved a quarter of a pixel from the last row it
+kept, which keeps the drawn path within 0.35 pixels of the full one. A
+finely sampled path shrinks a lot:
 
 ``` r
 
@@ -165,17 +156,38 @@ p <- ggplot(spiral, aes(x, y)) +
 p
 ```
 
-![](ggfast_files/figure-html/path-1.png)
+![A smooth spiral of a million rows drawn with
+geom_path_fast().](ggfast_files/figure-html/path-1.png)
 
 ``` r
 
 nrow(layer_data(p))
-#> [1] 31679
+#> [1] 47106
 ```
 
-A path gains most when it is sampled finely, with many rows per pixel of
-its length. A path whose rows are a pixel or more apart, like a long
-random walk in two dimensions, keeps nearly every row.
+A path whose rows are a pixel or more apart, like a random walk in two
+dimensions, would keep nearly every row. The layer draws such a path as
+one image per panel instead, stroked the way ragg strokes a line:
+
+``` r
+
+walk2 <- data.frame(x = cumsum(rnorm(n)), y = cumsum(rnorm(n)))
+p <- ggplot(walk2, aes(x, y)) +
+  geom_path_fast()
+p
+```
+
+![A random walk in two dimensions of a million steps, drawn as an
+image.](ggfast_files/figure-html/path-image-1.png)
+
+``` r
+
+p@layers[[1]]$last_reduction$mode
+#> [1] "raster"
+```
+
+`raster = FALSE` draws the reduced rows instead, `raster = TRUE` always
+draws an image.
 
 ## Scatter plots
 
@@ -192,9 +204,9 @@ pts <- data.frame(
 ```
 
 With
-[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
-the points pile on top of each other and the plot is a solid blob. You
-can see where the data is, but not where most of it is:
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+the points pile on top of each other. You see where the data is, but not
+where most of it is:
 
 ``` r
 
@@ -207,8 +219,13 @@ clusters merge into one solid shape and their density is not
 visible.](ggfast_files/figure-html/overplot-1.png)
 
 [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
-counts the points that fall in each pixel and colours the pixel by its
-count. The legend shows the counts:
+draws one image per panel with one cell per device pixel. What a cell
+shows depends on what you map and set.
+
+### Counts
+
+With only x and y, each pixel is coloured by the number of points in it,
+and the legend shows the counts:
 
 ``` r
 
@@ -221,8 +238,8 @@ by how many points fall in it, so the three clusters and their dense
 centres are visible, with a count
 legend.](ggfast_files/figure-html/fast-1.png)
 
-The counts are a normal `fill` scale, so any `scale_fill_*()` works. A
-log scale helps when a few pixels hold most of the points:
+The counts are an ordinary `fill` scale. A log scale helps when a few
+pixels hold most of the points:
 
 ``` r
 
@@ -234,14 +251,13 @@ ggplot(pts, aes(x, y)) +
   )
 ```
 
-![](ggfast_files/figure-html/fast-log-1.png)
-
-## Colour
+![The count image on a log10 fill scale: the sparse outskirts of the
+clusters become visible.](ggfast_files/figure-html/fast-log-1.png)
 
 Map `colour` to a discrete variable and each pixel takes the mix of its
 groups’ colours, weighted by how many points of each it holds. The
 colour legend works as usual, and a second legend, `count`, shows how
-pixel opacity follows the number of points:
+the pixel’s opacity follows its number of points:
 
 ``` r
 
@@ -249,27 +265,15 @@ ggplot(pts, aes(x, y, colour = cluster)) +
   geom_point_fast()
 ```
 
-![](ggfast_files/figure-html/colour-1.png)
+![The three clusters in three colours, mixed where they overlap, with a
+colour legend and a count
+legend.](ggfast_files/figure-html/colour-1.png)
 
-The colours come from your discrete colour scale, so
-[`scale_colour_manual()`](https://ggplot2.tidyverse.org/reference/scale_manual.html)
-and the like work. The opacity scale is log10 from 0.3 to 1 unless you
-add your own:
-
-``` r
-
-ggplot(pts, aes(x, y, colour = cluster)) +
-  geom_point_fast() +
-  scale_alpha_continuous(range = c(0.1, 1), transform = "sqrt")
-```
-
-Up to 64 colour levels are supported.
-
-## Continuous colour
+### A numeric colour
 
 Map `colour` to a numeric variable and each pixel shows the mean of that
-variable over the points in it, through your colour scale. The colourbar
-is the one
+variable over its points, through your colour scale. The colourbar is
+the one
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
 would draw:
 
@@ -286,22 +290,16 @@ colourbar.](ggfast_files/figure-html/colour-continuous-1.png)
 
 This is not the picture
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
-gives. There, many points share a pixel and the one drawn last covers
-the rest, so the colour you see depends on the order of the rows. The
-mean uses every point and does not change when the rows are shuffled.
-`colour_fun = "min"`, `"max"` or `"last"` show the other summaries;
-`"last"` is the overplotting picture. Summaries are taken on the scale’s
-transformed values (on a log scale, the mean of the logs), missing
-values are left out of them, and a pixel holding only missing values
-gets the scale’s `na.value`. Each point counts in the one pixel holding
-its position, so the image is finer than
-[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)’s
-discs.
+gives. There, the point drawn last covers the others in its pixel, so
+the colour you see depends on the order of the rows. The mean uses every
+point and does not change when the rows are shuffled. `colour_fun`
+chooses another summary: `"min"`, `"max"`, or `"last"`, which is the
+overplotting picture.
 
-## Size and alpha
+### Size and alpha
 
-Set `size`, `alpha`, `shape` or `stroke` and the layer draws the points
-themselves, as ragg would, but in one pass in Rust:
+Set `size` or `alpha` and the layer draws the points themselves, as ragg
+would draw them, in one pass in Rust:
 
 ``` r
 
@@ -313,24 +311,13 @@ ggplot(pts, aes(x, y)) +
 become dark, single points stay faint, as with geom_point(alpha =
 0.05).](ggfast_files/figure-html/size-alpha-1.png)
 
-Points are composited in the order of the rows, so with a discrete
-colour the groups overlap as they do with
-[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html):
-
-``` r
-
-ggplot(pts[1:20000, ], aes(x, y, colour = cluster)) +
-  geom_point_fast(size = 2, alpha = 0.3)
-```
-
-![](ggfast_files/figure-html/size-alpha-colour-1.png)
-
-Mapped `size` and `alpha` work too, and so does a numeric colour with
-`size` or `alpha` set: each point is drawn in its own colour, size and
-alpha, as
-[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
-draws it, and the legends are those of
-[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html):
+Points are composited in the order of the rows, so groups overlap as
+they do with
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html).
+Mapped `size` and `alpha` work too, and a numeric colour with them: each
+point is drawn in its own colour, size and alpha, with
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)’s
+legends:
 
 ``` r
 
@@ -338,20 +325,13 @@ ggplot(pts[1:20000, ], aes(x, y, colour = x * y, size = abs(y))) +
   geom_point_fast(alpha = 0.3)
 ```
 
-![](ggfast_files/figure-html/size-mapped-1.png)
+![Twenty thousand translucent points whose size follows the absolute
+value of y and whose colour follows the product of x and y, with a size
+legend and a colourbar.](ggfast_files/figure-html/size-mapped-1.png)
 
-Against
-[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
-drawn by ragg, no pixel inside the panel differed by more than 14 of 255
-levels in the tests. Shapes 16, 19 (the default), 20 and `"."` are drawn
-this way. Mapped `shape`, `stroke` or `fill` and other shapes are drawn
-by
-[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
-itself, with a message saying so.
+### Facets and the pixel grid
 
-## Facets
-
-Both layers work per panel, with fixed or free scales:
+Every mode works per panel, with fixed or free scales:
 
 ``` r
 
@@ -360,15 +340,12 @@ ggplot(pts, aes(x, y)) +
   facet_wrap(~cluster)
 ```
 
-![](ggfast_files/figure-html/facets-1.png)
+![The count image split into three panels, one per
+cluster.](ggfast_files/figure-html/facets-1.png)
 
-## Bins
-
-By default (`bins = "panel"`)
-[`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
-measures each panel at the size it will be drawn, legends and facet
-strips included, and uses one bin per pixel. You can also give the grid
-size yourself. A coarse grid shows the bins:
+To give each panel one cell per pixel, the layer measures the panel at
+the size it will be drawn, legends and strips included. You can set the
+grid yourself with `bins = c(w, h)`; a coarse grid shows the cells:
 
 ``` r
 
@@ -376,27 +353,19 @@ ggplot(pts, aes(x, y)) +
   geom_point_fast(bins = c(60, 40))
 ```
 
-![](ggfast_files/figure-html/bins-1.png)
-
-`bins = "estimate"` skips the measurement and guesses the panel size
-from the device size. It saves a few tens of milliseconds per plot, but
-the grid may not line up with the pixels exactly.
+![The count image on a coarse grid of 60 by 40
+cells.](ggfast_files/figure-html/bins-1.png)
 
 ## Histograms, 2D bins and hexagons
 
 [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
+[`geom_freqpoly_fast()`](https://ian-flores.github.io/ggfast/reference/geom_freqpoly_fast.md),
 [`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md)
 and
 [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
-do not change the picture at all: their layer data is the same as that
-of
-[`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
-[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
-and
-[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
-with the same arguments. They compute the bins with the same arithmetic
-as ggplot2 and count the rows in Rust, and they hand ggplot2 only a few
-rows per group and panel instead of every row:
+do not change the picture at all. They compute the bins with ggplot2’s
+own arithmetic, count every row in Rust, and give the same layer data as
+the ggplot2 layers:
 
 ``` r
 
@@ -409,18 +378,14 @@ in three colours.](ggfast_files/figure-html/hist-1.png)
 
 ``` r
 
-p <- ggplot(pts, aes(x, fill = cluster)) + geom_histogram(binwidth = 0.1, boundary = 0)
-q <- ggplot(pts, aes(x, fill = cluster)) + geom_histogram_fast(binwidth = 0.1, boundary = 0)
+p <- ggplot(pts, aes(x, fill = cluster)) +
+  geom_histogram(binwidth = 0.1, boundary = 0)
+q <- ggplot(pts, aes(x, fill = cluster)) +
+  geom_histogram_fast(binwidth = 0.1, boundary = 0)
 identical(layer_data(p), layer_data(q))
 #> [1] TRUE
 ```
 
-[`geom_freqpoly_fast()`](https://ian-flores.github.io/ggfast/reference/geom_freqpoly_fast.md)
-bins the same way and draws the counts as lines, as
-[`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html)
-does.
-
-The two-dimensional layers work the same way.
 [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
 gives the hexagons the hexbin package would compute for
 [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html),
@@ -437,13 +402,8 @@ dense centres on a light
 background.](ggfast_files/figure-html/hex-1.png)
 
 Weights, groups, positions, facets, transformed scales and date axes
-work as in ggplot2. Two things are worth knowing. Sums of non-integer
-weights are added in a different order than ggplot2 adds them, so they
-can differ in the last digits; counts and integer weights are exact. And
-with function-valued `bins`, `binwidth` or `breaks`, or scale limits
-such as [`xlim()`](https://ggplot2.tidyverse.org/reference/lims.html),
-the layer lets ggplot2 process every row and only counts in Rust, which
-is still exact but gains less. The help pages list these cases.
+work as in ggplot2. Sums of non-integer weights can differ in the last
+digits, because they are added in a different order.
 
 ## Everywhere at once: `ggfast_enable()`
 
@@ -460,14 +420,13 @@ switches plain
 [`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
 and
 [`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
-layers to the fast layers when they have more than 100,000 rows, for the
-rest of the session. Code that calls them, yours or a package’s, then
-needs no changes:
+layers with more than 100,000 rows to the fast layers, for the rest of
+the session. Code that calls them, yours or a package’s, needs no
+changes:
 
 ``` r
 
 ggfast_enable()
-#> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 100,000 rows, geom_point() above 100,000 rows, geom_histogram(), geom_freqpoly(), geom_bin_2d(), geom_hex() above 100,000 rows. Turn it off with ggfast_disable().
 ggplot(walk, aes(x, y)) + geom_line()                     # geom_line_fast()
 ```
 
@@ -491,59 +450,74 @@ above.](ggfast_files/figure-html/enable-2.png)
 ggfast_disable()
 ```
 
-Only plain layers are switched: one of those geoms with its default stat
-and the identity position
-([`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
-keeps
-[`stat_align()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
-and
-[`position_stack()`](https://ggplot2.tidyverse.org/reference/position_stack.html)),
-continuous positions and a linear coord. For points, nothing may be set
-(`geom_point(size = 2)` is left alone) and the only mapped aesthetics
-may be x, y, `group` and a discrete `colour`. Everything else is drawn
-by ggplot2 as usual, and so is every layer at or below the threshold,
-and every stacked area that cannot be reduced exactly.
-[`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
-[`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
-[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
-and
-[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
-(and
-[`stat_bin()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
-[`stat_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
-and
-[`stat_bin_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
-with their default geoms, and
-[`stat_bin()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html)
-drawn as lines, steps, areas or points) are switched with any arguments,
-position and coord, since the fast versions give the same output;
-[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
-only when hexbin is installed.
-
-The line-family swaps barely change the picture; the point swap draws
-counts instead of points; the binned swaps do not change it. Switch each
-family on or off with `lines`, `steps`, `areas` (areas and ribbons),
-`paths`, `points` and `bins`, e.g. `ggfast_enable(points = FALSE)`;
-`steps`, `areas` and `paths` follow `lines` unless given. Set the
-thresholds with `line_rows` (the whole line family), `point_rows` and
-`bin_rows`. To have the switch on in every session, add
+[`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+prints which layers it switches. Only plain layers are switched: the
+geom with its default stat and position, continuous positions and a
+linear coord, and for points only the aesthetics
+[`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
+draws itself. Everything else is drawn by ggplot2 as usual. Each family
+can be left out, as in `ggfast_enable(points = FALSE)`, and the
+thresholds changed with `line_rows`, `point_rows` and `bin_rows`. To
+have the switch on in every session, add
 `ggfast::ggfast_enable(quiet = TRUE)` to your `.Rprofile`.
+[`?ggfast_enable`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+gives the full rules.
 
+## When it falls back, and how you know
+
+A fast layer that cannot draw a plot its own way draws it as ggplot2
+would, with a message that says why.
+[`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md),
+for example, draws shapes 16, 19, 20 and `"."` itself, and leaves other
+shapes to
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html):
+
+``` r
+
+ggplot(pts[1:5000, ], aes(x, y)) +
+  geom_point_fast(shape = 21)
+#> `geom_point_fast()` drew this layer with `geom_point()`.
+#> ℹ It does not draw this shape (shapes 16, 19, 20 and "." only).
+#> ℹ See `?geom_point_fast` for what it draws itself.
+```
+
+![Five thousand points drawn as open circles by
+geom_point().](ggfast_files/figure-html/fallback-1.png)
+
+The same happens for a mapped `shape`, `stroke` or `fill`, a stacked
+area whose groups have different x values, and a non-linear coord such
+as
+[`coord_polar()`](https://ggplot2.tidyverse.org/reference/coord_radial.html).
+The picture is then right but not faster. Each help page lists its
+cases.
+
+Layers switched by
 [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-does not replace any ggplot2 function. It registers a method of
-ggplot2’s
-[`update_ggplot()`](https://ggplot2.tidyverse.org/reference/update_ggplot.html),
-which `+` calls to add a layer to a plot, and
-[`ggfast_disable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-removes it. Layers added before
-[`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-ran are not switched.
+fall back silently. To see whether a layer was reduced, count the rows
+ggplot2 received:
+
+``` r
+
+ggfast_enable()
+p <- ggplot(walk, aes(x, y)) + geom_line()
+nrow(layer_data(p))
+#> [1] 30666
+ggfast_disable()
+```
+
+Two more fallbacks are rare. Small data, up to 16 rows per pixel for the
+line family, is drawn as it is. And the fast layers rely on parts of
+ggplot2 4.0 that are not a public interface; if a future ggplot2 changes
+them, the layers draw through slower paths that still give the right
+picture, with one warning per session.
 
 ## Threads
 
-The counting and sorting code runs on several threads.
+The counting and sorting code runs on several threads, all cores by
+default.
 [`ggfast_threads()`](https://ian-flores.github.io/ggfast/reference/ggfast_threads.md)
-reports or sets how many:
+reports or sets how many; you can also set the option `ggfast.threads`
+in your `.Rprofile`.
 
 ``` r
 
@@ -552,15 +526,15 @@ ggfast_threads(4)   # use 4 threads
 ggfast_threads(0)   # use all cores
 ```
 
-You can also set the option `ggfast.threads` in your `.Rprofile`.
+## Read more
 
-## Learn more
-
-The [package website](https://ian-flores.github.io/ggfast/) has two more
-articles: Benchmarks, with timings from 100,000 to 100 million rows, and
-How it works, on the reductions, the count image and the limits. The
-help page of each layer
-([`?geom_line_fast`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md),
-[`?geom_area_fast`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md),
-…) lists every argument and edge case, and what was measured against the
-ggplot2 layer it replaces.
+- [How it
+  works](https://ian-flores.github.io/ggfast/articles/how-it-works.html):
+  each reduction, what it guarantees, and the limits.
+- [Benchmarks](https://ian-flores.github.io/ggfast/articles/benchmarks.html):
+  timings for every layer from 100,000 to 100 million rows.
+- The help page of each layer
+  ([`?geom_line_fast`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md),
+  [`?geom_point_fast`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md),
+  …) lists every argument and edge case, and what was measured against
+  the ggplot2 layer it replaces.

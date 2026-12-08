@@ -10,3 +10,31 @@ table th { border-bottom: 2px solid #2b1f12 !important; font-weight: 600; }
 table td, table th { padding: 0.35rem 0.75rem !important; }
 .contents > p > strong:first-child { color: #9c3d2a; }
 footer { border-top: 1px solid #dcc8a4; color: #6b5a45; }
+
+/* Additions for ggfast (the rules above are shared with blockqr). */
+/* Code blocks on the paper colour, not Bootstrap's grey. */
+pre, div.sourceCode, pre.sourceCode { background-color: #f4ecdc !important; }
+/* Never hyphenate code: names like geom_point() broke as "ge-om_point()". */
+code, pre { hyphens: none !important; -webkit-hyphens: none !important; }
+/* Caption under the README figure. */
+p.caption { color: #6b5a45; font-size: 0.9rem; margin-top: -0.5rem; }
+/* Tables: on narrow screens let cells wrap and code break between words
+   instead of pushing columns off the page. */
+@media (max-width: 575.98px) {
+  table { font-size: 0.85rem; }
+  table td, table th { padding: 0.3rem 0.4rem !important; }
+  table code { white-space: normal; word-break: break-word; }
+  .table-responsive, div.table { overflow-x: auto; }
+}
+/* Wide screens: keep right-aligned cells (times, counts) on one line;
+   cells of prose wrap. */
+@media (min-width: 576px) {
+  table td[align="right"] { white-space: nowrap; }
+}
+/* Never hyphenate inside tables ("1 mil-lion", "gg-plot2"). On phones,
+   wide tables scroll sideways (pkgdown makes tables overflow-x: auto), so
+   number cells stay on one line there too. */
+table, table th, table td { hyphens: none !important; -webkit-hyphens: none !important; }
+@media (max-width: 575.98px) {
+  table td[align="right"] { white-space: nowrap; }
+}

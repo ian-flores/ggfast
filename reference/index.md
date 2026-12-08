@@ -2,50 +2,47 @@
 
 ## Use it everywhere
 
-Switch plain
-[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
-[`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
-[`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
-[`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
-[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
-[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
-[`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
-[`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
-[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
-and
-[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
-layers to the fast layers, without editing code.
+Switch plain ggplot2 layers on large data to the fast layers for the
+session, without editing code.
 
 - [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
   [`ggfast_disable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
   [`ggfast_enabled()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-  : Use ggfast for every big line, area, scatter and binned plot,
-  without changing any code
+  : Use the fast layers for every large plot, without changing any code
 
-## Fast layers
+## Lines, areas and paths
 
-Use these in place of the ggplot2 layer of the same name without
-`_fast`. They reduce the data to what the device can show before ggplot2
-sees it.
+Drop-ins for the ggplot2 layer of the same name without `_fast`. They
+keep the rows that give every pixel column its extremes; a dense path is
+drawn as an image.
 
 - [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
-  : Line layer that reduces the data with M4 before ggplot2 sees it
+  : Line layer that keeps each pixel column's extremes
 - [`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md)
-  : Step layer that reduces the data before ggplot2 sees it
-- [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md)
-  : Area layer that reduces the data before ggplot2 sees it
+  : Step layer that keeps each pixel column's extremes
 - [`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md)
-  : Ribbon layer that reduces the data before ggplot2 sees it
+  : Ribbon layer that keeps each pixel column's extremes
+- [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md)
+  : Area layer that keeps each pixel column's extremes
 - [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md)
-  : Path layer that reduces the data before ggplot2 sees it
+  : Path layer reduced to a quarter pixel, or drawn as an image
+
+## Scatter plots
+
+A drop-in for
+[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
+that draws one image per panel: counts, a summary of a numeric colour,
+or the points themselves.
+
 - [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md)
   : Scatter layer for big data, drawn as one image per panel
+- [`last_draw_geometry()`](https://ian-flores.github.io/ggfast/reference/last_draw_geometry.md)
+  : Pixel geometry of the last images a geom_point_fast() layer drew
 
-## Fast binned layers
+## Histograms, 2D bins and hexagons
 
-Use these in place of the ggplot2 layer of the same name without
-`_fast`. They give the same layer data; the counting runs in Rust and
-ggplot2 processes a few rows per group instead of every row.
+Drop-ins that give the same layer data as the ggplot2 layers and count
+every row in Rust.
 
 - [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md)
   : Histogram layer that bins in Rust
@@ -56,15 +53,15 @@ ggplot2 processes a few rows per group instead of every row.
 - [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
   : Hexagon heatmap that bins in Rust, without the hexbin package
 
-## Lower-level stats and geoms
+## Lower-level layers
 
-Simpler building blocks that reduce the data later, while ggplot2 builds
-or draws the plot.
+Layers that reduce later, while ggplot2 builds or draws the plot. They
+are slower, and are the fallbacks of the fast layers.
 
 - [`stat_m4()`](https://ian-flores.github.io/ggfast/reference/stat_m4.md)
-  : M4 decimation stat for lines
+  : M4 reduction as a stat, after ggplot2 has trained its scales
 - [`geom_point_raster()`](https://ian-flores.github.io/ggfast/reference/geom_point_raster.md)
-  : Scatter drawn as one pixel-resolution density raster
+  : Scatter binned at draw time into one count image
 
 ## Kernels
 
@@ -88,8 +85,6 @@ the same computations.
 
 - [`ggfast_threads()`](https://ian-flores.github.io/ggfast/reference/ggfast_threads.md)
   : Number of threads used by ggfast's Rust kernels
-- [`last_draw_geometry()`](https://ian-flores.github.io/ggfast/reference/last_draw_geometry.md)
-  : Geometry of the last geom_point_fast() rasters drawn by a layer
 - [`ggfast`](https://ian-flores.github.io/ggfast/reference/ggfast-package.md)
   [`ggfast-package`](https://ian-flores.github.io/ggfast/reference/ggfast-package.md)
   : ggfast: Fast 'ggplot2' Layers for Large Data

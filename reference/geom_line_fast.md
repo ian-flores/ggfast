@@ -1,11 +1,12 @@
-# Line layer that reduces the data with M4 before ggplot2 sees it
+# Line layer that keeps each pixel column's extremes
 
 A drop-in for
-[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html).
-Before ggplot2 trains scales or maps positions, the layer evaluates the
-x, y, grouping and facet variables on the raw data, runs the Rust M4
-kernel per group and panel, and keeps only the selected rows; every
-other column flows through ggplot2 unchanged.
+[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+that draws a line from a few rows per pixel: per group, panel and x
+bucket (4 per pixel by default) it keeps the first, last, lowest and
+highest row (M4 decimation), so the picture is close to
+[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)'s
+but not identical (see "Not pixel-identical to geom_line()").
 
 ## Usage
 
@@ -139,6 +140,11 @@ geom_line_fast(
 
 ## Details
 
+The reduction runs in Rust before ggplot2 trains scales or maps
+positions: the layer evaluates the x, y, grouping and facet variables on
+the raw data and keeps only the selected rows; every other column flows
+through ggplot2 unchanged.
+
 Details and limits:
 
 - Groups follow ggplot2's rule: every discrete mapped aesthetic plus
@@ -169,17 +175,18 @@ Details and limits:
   instead of its width.
 
 - Non-linear coords
-  ([`coord_transform()`](https://ggplot2.tidyverse.org/reference/coord_transform.html),
-  [`coord_polar()`](https://ggplot2.tidyverse.org/reference/coord_radial.html),
-  ...): the line is drawn unreduced (correct but not faster), with a
-  once-per-session message.
+  ([`coord_polar()`](https://ggplot2.tidyverse.org/reference/coord_radial.html),
+  [`coord_transform()`](https://ggplot2.tidyverse.org/reference/coord_transform.html),
+  ...): the full data is drawn (correct, but no faster), with a message
+  once per session.
 
 - `n_bins` defaults to the device size in pixels along the line's axis
   times `multiplier` (2000 px if no device is open). Data with at most
-  `4 * n_bins` rows is left untouched.
+  `4 * n_bins` rows (16 per pixel by default) is drawn as it is.
 
-- If ggplot2's internals do not match what this layer relies on, it
-  falls back to `geom_line(stat = "m4")` with one warning per session.
+- If ggplot2's internals differ from what ggfast relies on (checked once
+  per session), the layer falls back to `geom_line(stat = "m4")`, which
+  draws the same picture more slowly, with one warning per session.
 
 ## Not pixel-identical to geom_line()
 
