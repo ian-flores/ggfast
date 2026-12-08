@@ -113,9 +113,9 @@ test_that("axis limits: coord zoom and scale limits bin over the window", {
                    expected_native(cnt3, ggplot_build(p3)$plot$scales$get_scales("fill")))
 })
 
-test_that("mapped size falls back to geom_point(); NA rows ignored; empty data ok", {
+test_that("mapped shape falls back to geom_point(); NA rows ignored; empty data ok", {
   d <- pf_data(2e4)
-  expect_message(ld <- layer_data(ggplot(d, aes(x, y, size = y)) + geom_point_fast()),
+  expect_message(ld <- layer_data(ggplot(d, aes(x, y, shape = f)) + geom_point_fast()),
                  "drew this layer with")
   expect_identical(nrow(ld), nrow(d))
   d$x[1:100] <- NA
@@ -238,12 +238,16 @@ test_that("discrete colour: normal legend, facets, user scale, limits on levels"
   expect_no_error(print(p + scale_colour_viridis_d())); dev.off()
 })
 
-test_that("mapped size, alpha, shape fall back; other aesthetics warn; >64 levels", {
+test_that("mapped shape, fill, stroke fall back; other aesthetics warn; >64 levels", {
   d <- pf_data(2e4)
-  for (m in list(aes(x, y, size = x), aes(x, y, alpha = x), aes(x, y, shape = f),
-                 aes(x, y, fill = f), aes(x, y, stroke = x))) {
+  for (m in list(aes(x, y, shape = f), aes(x, y, fill = f), aes(x, y, stroke = x))) {
     expect_message(ld <- layer_data(ggplot(d, m) + geom_point_fast()), "drew this layer with")
     expect_identical(nrow(ld), nrow(d))  # the stock layer data
+  }
+  # mapped size and alpha are drawn by the layer itself (see test-point-draw.R)
+  for (m in list(aes(x, y, size = x), aes(x, y, alpha = x))) {
+    expect_no_message(ld <- layer_data(ggplot(d, m) + geom_point_fast()))
+    expect_lte(nrow(ld), 2)
   }
   expect_warning(layer_data(ggplot(d, aes(x, y, label = f)) + geom_point_fast()), "ignores mapped")
   # continuous colour is drawn by the layer itself (see test-point-draw.R)

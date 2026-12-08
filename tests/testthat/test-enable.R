@@ -157,12 +157,22 @@ test_that("decision table: points", {
   expect_true(swapped(base + geom_point() + facet_wrap(~k)))
   expect_false(swapped(ggplot(d[1:5000, ], aes(x, y)) + geom_point()))      # below threshold
   expect_true(swapped(ggplot(d, aes(x, y, colour = z)) + geom_point()))     # continuous colour
-  expect_false(swapped(ggplot(d, aes(x, y, colour = z)) + geom_point(alpha = 0.5)))
+  # continuous colour with set alpha / size, mapped size / alpha: drawn
+  # point by point as geom_point() draws them
+  expect_true(swapped(ggplot(d, aes(x, y, colour = z)) + geom_point(alpha = 0.5)))
+  expect_true(swapped(ggplot(d, aes(x, y, colour = z)) + geom_point(size = 3)))
+  expect_true(swapped(ggplot(d, aes(x, y, size = z)) + geom_point()))
+  expect_true(swapped(ggplot(d, aes(x, y, alpha = z, colour = k)) + geom_point()))
+  expect_true(suppressWarnings(swapped(ggplot(d, aes(x, y, size = k, alpha = z, colour = z)) +
+                                        geom_point())))
+  expect_true(swapped(ggplot(d, aes(x, y, size = z)) + geom_point(size = 2)))  # set wins
+  expect_false(swapped(ggplot(d, aes(x, y, size = as.Date("2020-01-01") + seq_along(z))) +
+                         geom_point()))                                     # date size
   expect_false(swapped(ggplot(d, aes(x, y, colour = as.Date("2020-01-01") + seq_along(z))) +
                          geom_point()))                                     # date colour
   many <- transform(d, m = factor(seq_len(nrow(d)) %% 65))
   expect_false(swapped(ggplot(many, aes(x, y, colour = m)) + geom_point())) # > 64 levels
-  for (a in c("size", "shape", "alpha", "stroke", "fill")) {
+  for (a in c("shape", "stroke", "fill")) {
     m <- aes(x, y); m[[a]] <- if (a %in% c("shape", "fill")) quote(f) else quote(z)
     expect_false(swapped(ggplot(d, m) + geom_point()), label = paste("mapped", a))
   }
@@ -238,16 +248,21 @@ test_that("an enabled geom_point() draws the same pixels as geom_point_fast()", 
   expect_identical(png_bytes(ggplot(d, aes(x, y, colour = k)) + geom_point()), explicit_col)
 })
 
-test_that("an enabled geom_point() with a continuous colour or set alpha draws as the fast layer", {
+test_that("an enabled geom_point() with a continuous colour, set alpha or mapped size draws as the fast layer", {
   d <- cloud_data()
   pz <- function(l) ggplot(d, aes(x, y, colour = z)) + l
   pa <- function(l) ggplot(d, aes(x, y, colour = k)) + l
+  ps <- function(l) ggplot(d, aes(x, y, colour = z, size = k, alpha = z)) + l
   explicit_z <- png_bytes(pz(geom_point_fast()))
   explicit_a <- png_bytes(pa(geom_point_fast(size = 2, alpha = 0.3)))
+  explicit_za <- png_bytes(pz(geom_point_fast(alpha = 0.3)))
+  explicit_s <- suppressWarnings(png_bytes(ps(geom_point_fast())))
   stock_a <- png_bytes(pa(geom_point(size = 2, alpha = 0.3)))
   local_enabled(point_rows = 1e4)
   expect_identical(png_bytes(pz(geom_point())), explicit_z)
   expect_identical(png_bytes(pa(geom_point(size = 2, alpha = 0.3))), explicit_a)
+  expect_identical(png_bytes(pz(geom_point(alpha = 0.3))), explicit_za)
+  expect_identical(suppressWarnings(png_bytes(ps(geom_point()))), explicit_s)
   expect_false(identical(explicit_a, stock_a))  # rounding differs from ragg's
   # not switched: drawn by ggplot2 exactly
   stock_21 <- png_bytes(pa(geom_point(shape = 21, alpha = 0.3)))

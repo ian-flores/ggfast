@@ -1,9 +1,15 @@
-# Benchmark of geom_point_fast()'s continuous colour and set size / alpha
-# against geom_point(): continuous colour (mean per pixel), alpha = 0.1, and
-# size = 3 with alpha = 0.2.
+# Benchmark of geom_point_fast()'s continuous colour, set size / alpha and
+# mapped size / alpha against geom_point(): continuous colour (mean per
+# pixel), alpha = 0.1, size = 3 with alpha = 0.2, continuous colour with
+# alpha = 0.1 and with size = 0.8 (every point in its own colour), a mapped
+# continuous size with alpha = 0.1, a mapped discrete size with continuous
+# colour, and a mapped continuous alpha.
 #
 # Usage (from the package root, after R CMD INSTALL .):
-#   Rscript bench/scatter_features.R [--sizes=1e6,1e7] [--out=bench/results]
+#   Rscript bench/scatter_features.R [--sizes=1e6,1e7] [--stock_max=1e6]
+#     [--out=bench/results]
+# geom_point() is timed only up to --stock_max rows (it takes 40-60 s per
+# render at 1e7 rows); above that only the fast layer is timed.
 #
 # Render target: ragg::agg_png 1600x1000 @72dpi. Timed region: build the
 # ggplot object, open the device, print(), dev.off(). Data generation is not
@@ -23,12 +29,13 @@ suppressPackageStartupMessages({
   library(ggfast)
 })
 
-args <- list(sizes = "1e6,1e7", out = file.path("bench", "results"))
+args <- list(sizes = "1e6,1e7", stock_max = "1e6", out = file.path("bench", "results"))
 for (a in commandArgs(TRUE)) {
   kv <- regmatches(a, regexec("^--([a-z_]+)=(.*)$", a))[[1]]
   if (length(kv) == 3) args[[kv[2]]] <- kv[3]
 }
 sizes <- as.numeric(strsplit(args$sizes, ",")[[1]])
+stock_max <- as.numeric(args$stock_max)
 dir.create(args$out, showWarnings = FALSE, recursive = TRUE)
 stamp <- format(Sys.time(), "%Y%m%d-%H%M%S")
 
@@ -42,7 +49,8 @@ render <- function(make, keep = FALSE) {
   t0 <- proc.time()[["elapsed"]]
   p <- make()
   ragg::agg_png(f, width = 1600, height = 1000, res = 72)
-  print(p)
+  # a discrete size gives ggplot2's "not advised" warning (in both layers)
+  suppressWarnings(print(p))
   grDevices::dev.off()
   t <- proc.time()[["elapsed"]] - t0
   img <- if (keep) png::readPNG(f) else NULL
@@ -70,6 +78,7 @@ make_data <- function(n) {
   set.seed(1)
   d <- data.frame(x = rnorm(n), y = rnorm(n))
   d$z <- d$x * d$y + rnorm(n, sd = 0.5)
+  d$g <- factor(sample(c("a", "b", "c", "d"), n, TRUE))
   d
 }
 
@@ -83,7 +92,22 @@ cells <- function(d) list(
     fast = function() ggplot(d, aes(x, y)) + geom_point_fast(alpha = 0.1) + th),
   size_alpha = list(
     stock = function() ggplot(d, aes(x, y)) + geom_point(size = 3, alpha = 0.2) + th,
-    fast = function() ggplot(d, aes(x, y)) + geom_point_fast(size = 3, alpha = 0.2) + th)
+    fast = function() ggplot(d, aes(x, y)) + geom_point_fast(size = 3, alpha = 0.2) + th),
+  colour_alpha = list(
+    stock = function() ggplot(d, aes(x, y, colour = z)) + geom_point(alpha = 0.1) + th,
+    fast = function() ggplot(d, aes(x, y, colour = z)) + geom_point_fast(alpha = 0.1) + th),
+  colour_size = list(
+    stock = function() ggplot(d, aes(x, y, colour = z)) + geom_point(size = 0.8) + th,
+    fast = function() ggplot(d, aes(x, y, colour = z)) + geom_point_fast(size = 0.8) + th),
+  size_mapped = list(
+    stock = function() ggplot(d, aes(x, y, size = z)) + geom_point(alpha = 0.1) + th,
+    fast = function() ggplot(d, aes(x, y, size = z)) + geom_point_fast(alpha = 0.1) + th),
+  size_discrete_colour = list(
+    stock = function() ggplot(d, aes(x, y, size = g, colour = z)) + geom_point() + th,
+    fast = function() ggplot(d, aes(x, y, size = g, colour = z)) + geom_point_fast() + th),
+  alpha_mapped = list(
+    stock = function() ggplot(d, aes(x, y, alpha = z)) + geom_point() + th,
+    fast = function() ggplot(d, aes(x, y, alpha = z)) + geom_point_fast() + th)
 )
 
 cat("# scatter features benchmark", stamp, "\n")
@@ -105,28 +129,32 @@ for (n in sizes) {
   for (cell in names(cs)) {
     imgs <- list()
     res <- list()
-    for (layer in c("fast", "stock")) {
+    layers <- if (n <= stock_max) c("fast", "stock") else "fast"
+    for (layer in layers) {
       r <- render(cs[[cell]][[layer]], keep = TRUE)
       times <- r$t
       reps <- if (layer == "stock" && r$t > 30) 1L else 3L
       for (i in seq_len(reps - 1L)) times <- c(times, render(cs[[cell]][[layer]])$t)
       imgs[[layer]] <- r$img
       res[[layer]] <- times
-      cat(sprintf("  %-18s n=%-6g %-5s median %8.3f s  min %8.3f  max %8.3f  (%d runs)\n",
+      cat(sprintf("  %-20s n=%-6g %-5s median %8.3f s  min %8.3f  max %8.3f  (%d runs)\n",
                   cell, n, layer, stats::median(times), min(times), max(times), length(times)))
     }
-    fid <- if (cell == "colour_continuous") c(max = NA, mean = NA, within3 = NA) else
+    no_stock <- is.null(imgs$stock)
+    fid <- if (cell == "colour_continuous" || no_stock) c(max = NA, mean = NA, within3 = NA) else
       fidelity(imgs$stock, imgs$fast)
-    same_guide <- if (cell == "colour_continuous") {
+    same_guide <- if (cell == "colour_continuous" && !no_stock) {
       identical(get_guide_data(cs[[cell]]$stock(), "colour"),
                 get_guide_data(cs[[cell]]$fast(), "colour"))
     } else NA
-    ratio <- stats::median(res$stock) / stats::median(res$fast)
-    cat(sprintf("  %-18s n=%-6g speedup %.0fx%s\n", cell, n, ratio,
-                if (is.na(fid[["max"]])) sprintf("  same colourbar %s", same_guide) else
-                  sprintf("  pixels: max diff %.0f, mean %.3f, within 3: %.4f",
-                          fid[["max"]], fid[["mean"]], fid[["within3"]])))
-    for (layer in c("fast", "stock")) {
+    ratio <- if (no_stock) NA_real_ else stats::median(res$stock) / stats::median(res$fast)
+    if (!no_stock) {
+      cat(sprintf("  %-20s n=%-6g speedup %.0fx%s\n", cell, n, ratio,
+                  if (is.na(fid[["max"]])) sprintf("  same colourbar %s", same_guide) else
+                    sprintf("  pixels: max diff %.0f, mean %.3f, within 3: %.4f",
+                            fid[["max"]], fid[["mean"]], fid[["within3"]])))
+    }
+    for (layer in layers) {
       times <- res[[layer]]
       rows[[length(rows) + 1L]] <- data.frame(
         cell = cell, layer = layer, n = n, runs = length(times),

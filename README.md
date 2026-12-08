@@ -24,7 +24,7 @@ what is left. Each layer is used like the one it replaces:
 | `geom_ribbon()` | `geom_ribbon_fast()` | per x bucket: first, last and the extremes of `ymin` and `ymax` |
 | `geom_area()` | `geom_area_fast()` | one area like a ribbon; stacks whose groups share their x values |
 | `geom_path()` | `geom_path_fast()` | rows in data order; the drawn path stays within 0.35 px of the full one |
-| `geom_point()` | `geom_point_fast()` | a count per pixel; with a numeric colour, the mean per pixel; with size or alpha set, the points themselves drawn per pixel |
+| `geom_point()` | `geom_point_fast()` | a count per pixel; with a numeric colour alone, the mean per pixel; with size or alpha set or mapped, the points themselves drawn per pixel, each in its own colour |
 | `geom_histogram()` | `geom_histogram_fast()` | the same bars: bins as ggplot2 computes them, counted in Rust |
 | `geom_bin_2d()` | `geom_bin_2d_fast()` | the same tiles, counted in Rust |
 | `geom_hex()` | `geom_hex_fast()` | the same hexagons as with hexbin, counted in Rust (hexbin not needed) |
@@ -125,12 +125,13 @@ variable and each pixel shows the mean of that variable over its points
 plot's colour scale, with the same colourbar as `geom_point()`. This is a
 different picture from `geom_point()`, which shows whichever point was
 drawn last and covers several pixels per point. Set `size`, `alpha`,
-`shape` (16, 19, 20 or `"."`) or `stroke` and the layer draws the points
-themselves the way ragg draws them, composited in data order: measured
-against `geom_point()`, no pixel inside the panel differs by more than 14 of 255 levels
-(at most 6 at 1 and 10 million rows with `alpha = 0.1`). Mapped `size`,
-`alpha` or `shape`, other shapes, and a numeric colour together with a set
-`size` or `alpha` are drawn by `geom_point()` itself, with a message.
+`shape` (16, 19, 20 or `"."`) or `stroke`, or map `size` or `alpha`, and
+the layer draws the points themselves the way ragg draws them, each in its
+own colour, size and alpha, composited in data order, with
+`geom_point()`'s legends: measured against `geom_point()`, no pixel inside
+the panel differs by more than 14 of 255 levels (at most 10 at 1 million
+rows). Mapped `shape`, `stroke` or `fill` and other shapes are drawn by
+`geom_point()` itself, with a message.
 
 **Histograms, 2D bins and hexagons.** `geom_histogram_fast()`,
 `geom_bin_2d_fast()` and `geom_hex_fast()` change nothing in the picture:

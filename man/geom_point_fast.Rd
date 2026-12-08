@@ -88,10 +88,11 @@ device \code{"panel"} behaves like \code{"estimate"}.}
 count-weighted mean and re-encodes; \code{"srgb"} averages the sRGB values
 directly (darker, muddier mixtures).}
 
-\item{colour_fun}{With a continuous \code{colour} mapping: the summary of the
-colour variable per pixel, \code{"mean"} (default), \code{"min"}, \code{"max"} or
-\code{"last"} (the last row in data order, what overplotting shows). See the
-section "Continuous colour".}
+\item{colour_fun}{With a continuous \code{colour} mapping (and no size,
+alpha, shape or stroke set or mapped): the summary of the colour
+variable per pixel, \code{"mean"} (default), \code{"min"}, \code{"max"} or \code{"last"}
+(the last row in data order, what overplotting shows). See the section
+"Continuous colour". With points drawn one by one it is not used.}
 
 \item{parallel}{Use the rayon kernels (binning and drawing).}
 
@@ -121,9 +122,10 @@ colour legend and a "count" legend.
 \item A continuous \code{colour}: per pixel, a summary of the colour variable over
 the points in that pixel (see \code{colour_fun}), through the plot's colour
 scale, with the same colourbar as \code{\link[ggplot2:geom_point]{ggplot2::geom_point()}}.
-\item \code{size}, \code{alpha}, \code{shape} or \code{stroke} set as constants (optionally with a
-constant or discrete colour): the points themselves, drawn as ragg draws
-them, with the same legend as \code{geom_point()}.
+\item \code{size}, \code{alpha}, \code{shape} or \code{stroke} set as constants, or \code{size} or
+\code{alpha} mapped (with any colour: constant, discrete or numeric): the
+points themselves, each in its own colour, size and alpha, drawn as
+ragg draws them, with the same legends as \code{geom_point()}.
 }
 
 Details and limits (count images):
@@ -209,7 +211,8 @@ for pixel with \code{colour_fun = "last"}.
 
 \section{Size, alpha and shape}{
 
-With \code{size}, \code{alpha}, \code{shape} or \code{stroke} set as constants, every point
+With \code{size}, \code{alpha}, \code{shape} or \code{stroke} set as constants, or \code{size} or
+\code{alpha} mapped, every point
 is drawn as ragg draws it, into one image per panel with a cell per
 device pixel: shape 19 (the default) is ragg's polygon for a circle of
 radius \code{0.375 * fontsize} (with \code{fontsize = size * .pt + stroke * .stroke / 2} as in \code{geom_point()}, converted at the device resolution) with as
@@ -220,6 +223,24 @@ the same circle without the stroke; shape 20 uses radius
 0.01 inches (at least one pixel). Anti-aliased coverage is computed
 exactly per pixel, with the point centre placed in 1/32 pixel steps
 (1/16 above 24 px radius).
+
+Mapped size and alpha, numeric colour: each row's value is mapped
+through the plot's trained scale for that aesthetic (its \code{map()}, so
+limits, \code{oob}, transformations, binned scales and \code{na.value} act as in
+\code{geom_point()}; a discrete mapping uses the scale's value for each
+level), and the point is drawn with its own size, alpha and colour.
+Rows whose size or colour maps to \code{NA} are not drawn (\code{geom_point()}
+removes them with a warning); an \code{NA} alpha keeps the colour's alpha.
+With at most 16 distinct sizes in a panel, each size gets its own
+coverage table as above; with more, every point is rasterised at its
+exact centre and radius (exact area coverage, no centre steps). A
+numeric colour is then drawn point by point in data order, like
+\code{geom_point()}; \code{colour_fun} is not used (a value other than \code{"last"}
+gives a message). Measured against \code{geom_point()} (largest channel
+difference inside the panel): isolated points of sizes 0.5 to 8 at 72,
+150 and 300 dpi differ by at most 3 when rasterised one by one and 13
+with tables; 1e6 random points with a mapped size, a mapped alpha, or a
+numeric colour with alpha or size set by at most 10 (mean 0.1 to 0.9).
 
 Colour and alpha: as in \code{geom_point()}, \code{alpha} replaces the colour's
 alpha. Points are composited in data order with source-over, per pixel,
@@ -254,14 +275,14 @@ positions are drawn on the panel edge, missing positions are dropped
 These cases are drawn by \code{geom_point()} itself (the full data, the same
 picture and speed), with a message saying why:
 \itemize{
-\item a mapped \code{size}, \code{alpha}, \code{shape}, \code{stroke} or \code{fill};
-\item a continuous colour together with a set \code{size}, \code{alpha}, \code{shape} or
-\code{stroke};
+\item a mapped \code{shape}, \code{stroke} or \code{fill};
+\item a mapped \code{size} or \code{alpha} that is neither numeric nor discrete (e.g.
+dates);
 \item a set shape other than 16, 19, 20 and \code{"."}, or a negative or missing
 size or stroke;
 \item a colour mapping that is neither numeric nor discrete (e.g. dates);
 \item more than 64 colour levels with size or alpha set;
-\item a non-linear coord with a continuous colour or set size or alpha;
+\item a non-linear coord with a continuous colour or a set or mapped size or alpha;
 \item a theme whose default point shape is not one of the above (decided
 when the panel is drawn).
 }
@@ -333,6 +354,10 @@ ggplot(pts, aes(x, y)) +
 # With a discrete colour, mixed in data order like geom_point()
 ggplot(pts, aes(x, y, colour = cluster)) +
   geom_point_fast(size = 2, alpha = 0.1)
+
+# Mapped size with a numeric colour: each point in its own size and colour
+ggplot(pts[1:2e4, ], aes(x, y, size = abs(z), colour = z)) +
+  geom_point_fast(alpha = 0.3)
 \dontshow{ggplot2::theme_set(.old_theme)}
 }
 \keyword{datasets}

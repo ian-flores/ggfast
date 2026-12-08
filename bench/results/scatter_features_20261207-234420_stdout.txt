@@ -1,0 +1,39 @@
+# scatter features benchmark 20261207-234420 
+R R version 4.5.2 (2025-10-31) | ggplot2 4.0.5 | ggfast 0.1.0 | ragg 1.5.0 | threads 10 
+n = 1e+06, load average before: 7.47 7.45 8.12
+  colour_continuous    n=1e+06  fast  median    0.312 s  min    0.218  max    0.332  (3 runs)
+  colour_continuous    n=1e+06  stock median    4.441 s  min    4.328  max    4.579  (3 runs)
+  colour_continuous    n=1e+06  speedup 14x  same colourbar TRUE
+  alpha                n=1e+06  fast  median    0.178 s  min    0.175  max    0.181  (3 runs)
+  alpha                n=1e+06  stock median    4.079 s  min    4.063  max    4.102  (3 runs)
+  alpha                n=1e+06  speedup 23x  pixels: max diff 6, mean 0.596, within 3: 0.9211
+  size_alpha           n=1e+06  fast  median    0.177 s  min    0.177  max    0.183  (3 runs)
+  size_alpha           n=1e+06  stock median    6.273 s  min    6.267  max    6.282  (3 runs)
+  size_alpha           n=1e+06  speedup 35x  pixels: max diff 4, mean 0.500, within 3: 0.9992
+  colour_alpha         n=1e+06  fast  median    0.425 s  min    0.418  max    0.428  (3 runs)
+  colour_alpha         n=1e+06  stock median    4.549 s  min    4.419  max    4.738  (3 runs)
+  colour_alpha         n=1e+06  speedup 11x  pixels: max diff 10, mean 0.609, within 3: 0.9430
+  colour_size          n=1e+06  fast  median    0.456 s  min    0.425  max    0.469  (3 runs)
+  colour_size          n=1e+06  stock median    3.993 s  min    3.954  max    4.093  (3 runs)
+  colour_size          n=1e+06  speedup 9x  pixels: max diff 7, mean 0.236, within 3: 0.9934
+  size_mapped          n=1e+06  fast  median    0.705 s  min    0.667  max    0.744  (3 runs)
+  size_mapped          n=1e+06  stock median   10.741 s  min   10.692  max   10.777  (3 runs)
+  size_mapped          n=1e+06  speedup 15x  pixels: max diff 4, mean 0.859, within 3: 0.8407
+  size_discrete_colour n=1e+06  fast  median    0.599 s  min    0.577  max    0.602  (3 runs)
+  size_discrete_colour n=1e+06  stock median    8.864 s  min    8.814  max    9.409  (3 runs)
+  size_discrete_colour n=1e+06  speedup 15x  pixels: max diff 7, mean 0.107, within 3: 0.9981
+  alpha_mapped         n=1e+06  fast  median    0.266 s  min    0.242  max    0.288  (3 runs)
+  alpha_mapped         n=1e+06  stock median    4.200 s  min    4.158  max    4.225  (3 runs)
+  alpha_mapped         n=1e+06  speedup 16x  pixels: max diff 8, mean 0.164, within 3: 0.9941
+n = 1e+06, load average after: 5.32 6.76 7.72
+n = 1e+07, load average before: 5.32 6.76 7.72
+  colour_continuous    n=1e+07  fast  median    0.398 s  min    0.372  max    0.420  (3 runs)
+  alpha                n=1e+07  fast  median    0.437 s  min    0.421  max    0.445  (3 runs)
+  size_alpha           n=1e+07  fast  median    0.601 s  min    0.586  max    0.671  (3 runs)
+  colour_alpha         n=1e+07  fast  median    2.958 s  min    2.795  max    3.174  (3 runs)
+  colour_size          n=1e+07  fast  median    2.719 s  min    2.661  max    2.768  (3 runs)
+  size_mapped          n=1e+07  fast  median    6.201 s  min    6.039  max    6.308  (3 runs)
+  size_discrete_colour n=1e+07  fast  median    4.238 s  min    4.072  max    4.509  (3 runs)
+  alpha_mapped         n=1e+07  fast  median    1.688 s  min    1.613  max    1.745  (3 runs)
+n = 1e+07, load average after: 15.62 9.11 8.51
+wrote /private/tmp/claude-501/s/549108840687/scratchpad/bench/scatter_features_20261207-234420.csv 

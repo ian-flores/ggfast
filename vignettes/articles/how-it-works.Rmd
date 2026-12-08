@@ -228,9 +228,16 @@ and the total ink of isolated points by at most 0.11 percent. Pixels on
 the panel's edge can differ more, because ragg clips each point there
 separately and the image only once.
 
-Mapped sizes, alphas and shapes are drawn by `geom_point()` itself: every
-point would need its own footprint, and an alpha scale would have to be
-evaluated for every row.
+A numeric colour, a mapped `size` and a mapped `alpha` are mapped through
+the plot's trained scales when the panel is drawn, once per row (the
+scale's own `map()`, so limits, `oob`, transformations and `na.value` are
+those of `geom_point()`), and every point is drawn in its own colour,
+size and alpha, still in data order. A panel with at most 16 distinct
+sizes gets one footprint table per size. With more, each point is
+rasterised on its own at its exact centre and radius, by accumulating the
+signed area each polygon edge sweeps in each pixel (the same areas as the
+tables, without the centre steps). Mapped shapes, strokes and fills are
+drawn by `geom_point()` itself.
 
 ## Measuring the panel
 
@@ -341,11 +348,12 @@ small inputs one thread is faster; see the
   and have one sign; other stacks, and `position_fill()`, are drawn in
   full.
 * **Scatter aesthetics.** The count image uses x, y and a discrete colour
-  with up to 64 levels; a numeric colour gives a per-pixel summary; set
-  `size`, `alpha`, `shape` (16, 19, 20, `"."`) and `stroke` give the
-  points themselves. Mapped `size`, `alpha`, `shape`, `stroke` or `fill`,
-  other shapes, and a numeric colour with a set `size` or `alpha` are
-  drawn by `geom_point()` itself, with a message.
+  with up to 64 levels; a numeric colour alone gives a per-pixel summary;
+  set `size`, `alpha`, `shape` (16, 19, 20, `"."`) and `stroke`, or a
+  mapped `size` or `alpha`, give the points themselves (with a numeric
+  colour, each point in its own colour). Mapped `shape`, `stroke` or
+  `fill`, other shapes, and sizes or alphas that are neither numeric nor
+  discrete are drawn by `geom_point()` itself, with a message.
 * **Binned layers and weights.** Sums of non-integer weights are added in
   a different order than in ggplot2 (which adds in extended precision on
   x86), so they can differ in the last digits. Counts and integer weights

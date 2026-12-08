@@ -621,6 +621,13 @@ point_fast_reduce <- function(self, data, plot, store, quiet = FALSE) {
       "{.fn geom_point_fast} ignores mapped aesthetic{?s} {.field {ignored}}.",
       "i" = "Supported: x, y, {.field group} and {.field colour}."))
   }
+  if (mode$mode == "ink" && identical(mode$ckind, "continuous") && !quiet &&
+      isTRUE(self$colour_fun_set) && !identical(self$colour_fun, "last")) {
+    cli::cli_inform(c(
+      "{.fn geom_point_fast} does not use {.arg colour_fun} = {.val {self$colour_fun}} here.",
+      "i" = paste("With size, alpha, shape or stroke set or mapped it draws every point",
+                  "in data order, as {.fn geom_point} does.")))
+  }
   if (mode$mode %in% c("value", "ink")) {
     out <- point_draw_reduce(self, data, plot, store, mode)
     if (is.list(out) && !is.data.frame(out)) return(stock(out$stock))
@@ -826,9 +833,10 @@ GeomPointFast <- ggplot2::ggproto("GeomPointFast", ggplot2::Geom,
 #' * A continuous `colour`: per pixel, a summary of the colour variable over
 #'   the points in that pixel (see `colour_fun`), through the plot's colour
 #'   scale, with the same colourbar as [ggplot2::geom_point()].
-#' * `size`, `alpha`, `shape` or `stroke` set as constants (optionally with a
-#'   constant or discrete colour): the points themselves, drawn as ragg draws
-#'   them, with the same legend as `geom_point()`.
+#' * `size`, `alpha`, `shape` or `stroke` set as constants, or `size` or
+#'   `alpha` mapped (with any colour: constant, discrete or numeric): the
+#'   points themselves, each in its own colour, size and alpha, drawn as
+#'   ragg draws them, with the same legends as `geom_point()`.
 #'
 #' Details and limits (count images):
 #' * Use `scale_fill_*()` to colour counts (e.g.
@@ -907,7 +915,8 @@ GeomPointFast <- ggplot2::ggproto("GeomPointFast", ggplot2::Geom,
 #' for pixel with `colour_fun = "last"`.
 #'
 #' @section Size, alpha and shape:
-#' With `size`, `alpha`, `shape` or `stroke` set as constants, every point
+#' With `size`, `alpha`, `shape` or `stroke` set as constants, or `size` or
+#' `alpha` mapped, every point
 #' is drawn as ragg draws it, into one image per panel with a cell per
 #' device pixel: shape 19 (the default) is ragg's polygon for a circle of
 #' radius `0.375 * fontsize` (with `fontsize = size * .pt + stroke * .stroke
@@ -919,6 +928,24 @@ GeomPointFast <- ggplot2::ggproto("GeomPointFast", ggplot2::Geom,
 #' 0.01 inches (at least one pixel). Anti-aliased coverage is computed
 #' exactly per pixel, with the point centre placed in 1/32 pixel steps
 #' (1/16 above 24 px radius).
+#'
+#' Mapped size and alpha, numeric colour: each row's value is mapped
+#' through the plot's trained scale for that aesthetic (its `map()`, so
+#' limits, `oob`, transformations, binned scales and `na.value` act as in
+#' `geom_point()`; a discrete mapping uses the scale's value for each
+#' level), and the point is drawn with its own size, alpha and colour.
+#' Rows whose size or colour maps to `NA` are not drawn (`geom_point()`
+#' removes them with a warning); an `NA` alpha keeps the colour's alpha.
+#' With at most 16 distinct sizes in a panel, each size gets its own
+#' coverage table as above; with more, every point is rasterised at its
+#' exact centre and radius (exact area coverage, no centre steps). A
+#' numeric colour is then drawn point by point in data order, like
+#' `geom_point()`; `colour_fun` is not used (a value other than `"last"`
+#' gives a message). Measured against `geom_point()` (largest channel
+#' difference inside the panel): isolated points of sizes 0.5 to 8 at 72,
+#' 150 and 300 dpi differ by at most 3 when rasterised one by one and 13
+#' with tables; 1e6 random points with a mapped size, a mapped alpha, or a
+#' numeric colour with alpha or size set by at most 10 (mean 0.1 to 0.9).
 #'
 #' Colour and alpha: as in `geom_point()`, `alpha` replaces the colour's
 #' alpha. Points are composited in data order with source-over, per pixel,
@@ -950,14 +977,14 @@ GeomPointFast <- ggplot2::ggproto("GeomPointFast", ggplot2::Geom,
 #' @section Drawn with geom_point() instead:
 #' These cases are drawn by `geom_point()` itself (the full data, the same
 #' picture and speed), with a message saying why:
-#' * a mapped `size`, `alpha`, `shape`, `stroke` or `fill`;
-#' * a continuous colour together with a set `size`, `alpha`, `shape` or
-#'   `stroke`;
+#' * a mapped `shape`, `stroke` or `fill`;
+#' * a mapped `size` or `alpha` that is neither numeric nor discrete (e.g.
+#'   dates);
 #' * a set shape other than 16, 19, 20 and `"."`, or a negative or missing
 #'   size or stroke;
 #' * a colour mapping that is neither numeric nor discrete (e.g. dates);
 #' * more than 64 colour levels with size or alpha set;
-#' * a non-linear coord with a continuous colour or set size or alpha;
+#' * a non-linear coord with a continuous colour or a set or mapped size or alpha;
 #' * a theme whose default point shape is not one of the above (decided
 #'   when the panel is drawn).
 #'
@@ -986,10 +1013,11 @@ GeomPointFast <- ggplot2::ggproto("GeomPointFast", ggplot2::Geom,
 #'   `"linear"` (default) decodes sRGB to linear light, takes the
 #'   count-weighted mean and re-encodes; `"srgb"` averages the sRGB values
 #'   directly (darker, muddier mixtures).
-#' @param colour_fun With a continuous `colour` mapping: the summary of the
-#'   colour variable per pixel, `"mean"` (default), `"min"`, `"max"` or
-#'   `"last"` (the last row in data order, what overplotting shows). See the
-#'   section "Continuous colour".
+#' @param colour_fun With a continuous `colour` mapping (and no size,
+#'   alpha, shape or stroke set or mapped): the summary of the colour
+#'   variable per pixel, `"mean"` (default), `"min"`, `"max"` or `"last"`
+#'   (the last row in data order, what overplotting shows). See the section
+#'   "Continuous colour". With points drawn one by one it is not used.
 #' @param parallel Use the rayon kernels (binning and drawing).
 #' @examples
 #' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
@@ -1054,6 +1082,10 @@ GeomPointFast <- ggplot2::ggproto("GeomPointFast", ggplot2::Geom,
 #' # With a discrete colour, mixed in data order like geom_point()
 #' ggplot(pts, aes(x, y, colour = cluster)) +
 #'   geom_point_fast(size = 2, alpha = 0.1)
+#'
+#' # Mapped size with a numeric colour: each point in its own size and colour
+#' ggplot(pts[1:2e4, ], aes(x, y, size = abs(z), colour = z)) +
+#'   geom_point_fast(alpha = 0.3)
 #' \dontshow{ggplot2::theme_set(.old_theme)}
 #' @export
 geom_point_fast <- function(mapping = NULL, data = NULL, ..., bins = "panel",
@@ -1068,6 +1100,7 @@ geom_point_fast <- function(mapping = NULL, data = NULL, ..., bins = "panel",
                              show.legend = show.legend, inherit.aes = inherit.aes, ...))
   }
   blend <- match.arg(blend)
+  colour_fun_set <- !missing(colour_fun)
   colour_fun <- match.arg(colour_fun)
   store <- new.env(parent = emptyenv())
   base <- ggplot2::layer(
@@ -1076,7 +1109,7 @@ geom_point_fast <- function(mapping = NULL, data = NULL, ..., bins = "panel",
     inherit.aes = inherit.aes, params = list(ggfast_store = store, ...))
   compat_extend_layer(base, "LayerPointFast",
     bins = bins, parallel = parallel, blend = blend, colour_fun = colour_fun,
-    ggfast_mode = NULL,
+    colour_fun_set = colour_fun_set, ggfast_mode = NULL,
     setup_layer = function(self, data, plot) {
       data <- compat_parent_setup_layer(base, self, data, plot)
       # the geom follows the mode of each build (GeomPointRaster after a
