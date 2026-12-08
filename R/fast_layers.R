@@ -296,7 +296,13 @@ colours_to_native <- function(cols) {
   rgb <- grDevices::col2rgb(cols, alpha = TRUE)
   v <- rgb[1, ] + rgb[2, ] * 256 + rgb[3, ] * 65536 + rgb[4, ] * 16777216
   v <- ifelse(v >= 2^31, v - 2^32, v)
-  as.integer(v)
+  # black at alpha 128 is -2^31, the bit pattern of NA_integer_; a device
+  # reads it as that colour, but as.integer() would warn on it
+  low <- v == -2^31
+  v[low] <- 0
+  out <- as.integer(v)
+  out[low] <- NA_integer_
+  out
 }
 
 # Rough facet layout (rows, cols) so each panel's grid is near its pixel size.

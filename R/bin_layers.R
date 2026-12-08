@@ -165,6 +165,9 @@ geom_histogram_fast <- function(mapping = NULL, data = NULL, position = "stack",
 #'
 #' @inheritParams ggplot2::geom_freqpoly
 #' @inheritParams geom_histogram_fast
+#' @param stat The statistical transformation. Only the default, `"bin"`,
+#'   is binned by `ggfast`; with any other stat the layer is
+#'   [ggplot2::geom_freqpoly()]'s, with a message.
 #' @return A ggplot2 layer.
 #' @examples
 #' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +

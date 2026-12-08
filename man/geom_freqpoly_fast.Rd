@@ -36,6 +36,10 @@ the plot data. The return value must be a \code{data.frame}, and
 will be used as the layer data. A \code{function} can be created
 from a \code{formula} (e.g. \code{~ head(.x, 10)}).}
 
+\item{stat}{The statistical transformation. Only the default, \code{"bin"},
+is binned by \code{ggfast}; with any other stat the layer is
+\code{\link[ggplot2:geom_histogram]{ggplot2::geom_freqpoly()}}'s, with a message.}
+
 \item{position}{A position adjustment to use on the data for this layer. This
 can be used in various ways, including to prevent overplotting and
 improving the display. The \code{position} argument accepts the following:
