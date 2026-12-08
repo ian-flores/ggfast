@@ -3,11 +3,17 @@
 per group, panel and x bucket (4 per pixel by default) it keeps the
 first, last, lowest and highest row (M4 decimation), so the picture is
 close to geom_line()'s but not identical (see &quot;Not pixel-identical to
-geom_line()&quot;)."><meta property="og:description" content="A drop-in for geom_line() that draws a line from a few rows per pixel:
+geom_line()&quot;). A noisy line, one whose rows go up and down many times
+within a pixel column, is drawn as one image per panel instead, stroked
+from every row the way ragg strokes a polyline; on ragg that image has
+the same pixels as geom_line() (see &quot;Raster mode&quot;)."><meta property="og:description" content="A drop-in for geom_line() that draws a line from a few rows per pixel:
 per group, panel and x bucket (4 per pixel by default) it keeps the
 first, last, lowest and highest row (M4 decimation), so the picture is
 close to geom_line()'s but not identical (see &quot;Not pixel-identical to
-geom_line()&quot;)."></head><body>
+geom_line()&quot;). A noisy line, one whose rows go up and down many times
+within a pixel column, is drawn as one image per panel instead, stroked
+from every row the way ragg strokes a polyline; on ragg that image has
+the same pixels as geom_line() (see &quot;Raster mode&quot;)."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -52,7 +58,10 @@ geom_line()&quot;)."></head><body>
 per group, panel and x bucket (4 per pixel by default) it keeps the
 first, last, lowest and highest row (M4 decimation), so the picture is
 close to <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>'s but not identical (see "Not pixel-identical to
-geom_line()").</p>
+geom_line()"). A noisy line, one whose rows go up and down many times
+within a pixel column, is drawn as one image per panel instead, stroked
+from every row the way ragg strokes a polyline; on ragg that image has
+the same pixels as <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> (see "Raster mode").</p>
     </div>
 
     <div class="section level2">
@@ -64,6 +73,7 @@ geom_line()").</p>
 <span>  <span class="va">...</span>,</span>
 <span>  n_bins <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  multiplier <span class="op">=</span> <span class="fl">4</span>,</span>
+<span>  raster <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"ggfast.raster"</span>, <span class="fu">raster_default</span><span class="op">(</span><span class="op">)</span><span class="op">)</span>,</span>
 <span>  na.rm <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  show.legend <span class="op">=</span> <span class="cn">NA</span>,</span>
 <span>  inherit.aes <span class="op">=</span> <span class="cn">TRUE</span></span>
@@ -144,6 +154,14 @@ lists which parameters it can accept.</p></li>
 <dd><p>Buckets per device pixel when <code>n_bins</code> is <code>NULL</code>.</p></dd>
 
 
+<dt id="arg-raster">raster<a class="anchor" aria-label="anchor" href="#arg-raster"></a></dt>
+<dd><p><code>NA</code> (default) draws a noisy line as an image (see "Raster
+mode"), <code>TRUE</code> always when supported, <code>FALSE</code> never (the M4 rows are
+drawn). The default comes from the option <code>ggfast.raster</code> (<code>NA</code> when
+it is not set), so <code>options(ggfast.raster = FALSE)</code> gives the M4 rows
+for the session; <code><a href="ggfast_enable.html">ggfast_enable()</a></code> has the same argument.</p></dd>
+
+
 <dt id="arg-na-rm">na.rm<a class="anchor" aria-label="anchor" href="#arg-na-rm"></a></dt>
 <dd><p>If <code>FALSE</code>, the default, missing values are removed with
 a warning. If <code>TRUE</code>, missing values are silently removed.</p></dd>
@@ -200,10 +218,57 @@ per session), the layer falls back to <code>geom_line(stat = "m4")</code>, which
 draws the same picture more slowly, with one warning per session.</p></li>
 </ul></div>
     <div class="section level2">
+    <h2 id="raster-mode">Raster mode<a class="anchor" aria-label="anchor" href="#raster-mode"></a></h2>
+
+
+<p>With <code>raster = NA</code> (the default) a line is drawn as an image when the
+layer reduces it (more than <code>4 * n_bins</code> rows) and it is noisy: per
+group, rows sorted along the line, the sum of the vertical steps between
+consecutive rows (its vertical travel) exceeds that of its M4 rows by
+more than 0.05 device pixels per pixel column. A smooth line travels
+between its bucket extremes only, so its excess is zero and it keeps its
+M4 rows, which draw nearly the same picture (below); a random walk of
+1e6 rows on a 1600 px wide device has an excess of about 400 px. Even
+noise of 0.003 px per row adds up over the hundreds of rows in a pixel
+column, and the M4 picture then differs visibly (measured mean
+difference over ink pixels 17 of 255). <code>raster = TRUE</code> always draws the
+image (when supported), <code>raster = FALSE</code> never.</p>
+<p>The image is drawn when the panel is drawn, at the device's resolution:
+every row of each group, sorted as <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> sorts them (by x, or
+by y with <code>orientation = "y"</code>; ties in data order), split at missing
+values, stroked as ragg strokes a polyline (the same outline, round
+joins and caps, and coverage arithmetic) and clipped to the panel as ragg
+clips it. ggplot2 gets a few rows (one per group and two per panel) for
+the scales and the legend, and gives the same "Removed n rows" warning as
+for <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>. It needs what the raster mode of <code><a href="geom_path_fast.html">geom_path_fast()</a></code>
+needs: a solid linetype, round joins, no arrow, the identity position,
+<code>colour</code>, <code>alpha</code> and <code>linewidth</code> constant within each group, and a coord
+that clips to the panel; otherwise the M4 rows are drawn, with a message.
+With ragg the image has the same pixels as <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> for a line of
+one opaque colour, except that a pixel covered exactly half by black ink
+is one level off in red; where groups of different colours, or with
+<code>alpha</code> below 1, overlap, the colours are composited in floating point
+rather than in 8 bits per group (within 3 levels). Other devices draw
+lines with their own anti-aliasing, so there the image is close to, not
+the same as, <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>; on vector devices (pdf, svg) the line is an
+image.</p>
+<p>Measured on 1600 x 1000 ragg PNGs at 72 and 144 dpi and two panel
+offsets (file <code>line_dense_*.csv</code> in the benchmark results): for a random
+walk of 1e6 and 1e7 rows, at most 0.002 percent of the pixels differed
+from <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>, by one level; the M4 rows differed in 0.5 to 1.6
+percent of the pixels, by up to 249 levels. The image strokes every row,
+so it is slower than the M4 rows: 0.96 s against 0.26 s at 1e7 rows
+(<code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>: 14.6 s), 0.25 s against 0.15 s at 1e6 (1.4 s). A smooth
+line keeps its M4 rows; checking whether it is noisy costs a pass over
+the rows (0.24 s against 0.22 s at 1e7). Unsorted x costs a sort: 2.6 s
+at 1e7 shuffled rows.</p>
+    </div>
+    <div class="section level2">
     <h2 id="not-pixel-identical-to-geom-line-">Not pixel-identical to geom_line()<a class="anchor" aria-label="anchor" href="#not-pixel-identical-to-geom-line-"></a></h2>
 
 
-<p>What is guaranteed: per group and x bucket, the rows holding the first,
+<p>This section is about the M4 rows (<code>raster = FALSE</code>, or a smooth line).
+What is guaranteed: per group and x bucket, the rows holding the first,
 last, minimum-y and maximum-y values are kept, so every group's x and y
 ranges and every bucket's extremes are exact.</p>
 <p>What is not: the rendered image. M4's pixel-exactness argument assumes
@@ -212,17 +277,19 @@ aliased 1-pixel lines. ggplot2 draws anti-aliased strokes about 1 px wide
 strokes of points near the neighbouring columns' edges and from the
 coverage accumulated by hundreds of overlapping segments; M4 drops those
 points. The decimated line is therefore slightly thinner and lighter in
-dense, noisy stretches. It is visible when zooming into dense regions or
-with thin lines; smooth or sparse series are unaffected.</p>
+dense, noisy stretches, which is why <code>raster = NA</code> draws noisy lines as
+an image. On a smooth line (a sine wave of 1e6 or 1e7 rows) 0.16 percent
+of the pixels differed from <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>, by at most 2 levels.</p>
 <p>Measured on a 1e6-point random walk drawn to a 1600 x 1000 ragg PNG
 with the default linewidth (file <code>visual_m4.csv</code> in the benchmark
 results). "Within 1 px" is the share of pixel columns
 (as a fraction) whose top and bottom ink rows match the full render
 within 1 px; MAD is
-the mean absolute grayscale difference (0-255) over ink pixels:</p><table class="table table"><tr><td>multiplier</td><td>rows drawn</td><td>within 1 px</td><td>MAD (ink)</td></tr><tr><td>1</td><td>7782</td><td>0.42</td><td>41.9</td></tr><tr><td>2</td><td>15395</td><td>0.53</td><td>29.7</td></tr><tr><td>4 (default)</td><td>30306</td><td>0.61</td><td>21.5</td></tr></table><p>Bucket alignment to pixel columns does not change this; only many more
-buckets do (multiplier 64: 0.94 within 1 px, 400k rows). Raise
-<code>multiplier</code> (or set <code>n_bins</code>) to trade speed for fidelity; use plain
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> when pixel-exact output matters.</p>
+the mean absolute grayscale difference (0-255) over ink pixels:</p><table class="table table"><tr><td>multiplier</td><td>rows drawn</td><td>within 1 px</td><td>MAD (ink)</td></tr><tr><td>1</td><td>7782</td><td>0.42</td><td>41.9</td></tr><tr><td>2</td><td>15395</td><td>0.53</td><td>29.7</td></tr><tr><td>4 (default)</td><td>30306</td><td>0.61</td><td>21.5</td></tr></table><p>These were measured with <code>raster = FALSE</code>. Bucket alignment to pixel
+columns does not change them; only many more buckets do (multiplier 64:
+0.94 within 1 px, 400k rows). Raise <code>multiplier</code> (or set <code>n_bins</code>) to trade speed
+for fidelity, or keep the default <code>raster = NA</code>, which draws such a line
+as an image.</p>
     </div>
 
     <div class="section level2">
@@ -245,10 +312,18 @@ buckets do (multiplier 64: 0.94 within 1 px, 400k rows). Raise
 <span class="r-in"><span>  <span class="fu">geom_line_fast</span><span class="op">(</span><span class="op">)</span></span></span>
 <span class="r-plt img"><img src="geom_line_fast-2.png" alt="" width="700" height="433"></span>
 <span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co"># More buckets per pixel: closer to geom_line(), more rows kept</span></span></span>
-<span class="r-in"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span></span>
-<span class="r-in"><span>  <span class="fu">geom_line_fast</span><span class="op">(</span>multiplier <span class="op">=</span> <span class="fl">16</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="co"># The random walk is noisy within each pixel column, so it was drawn as</span></span></span>
+<span class="r-in"><span><span class="co"># an image; a smooth line is drawn from its M4 rows</span></span></span>
+<span class="r-in"><span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu">geom_line_fast</span><span class="op">(</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">p</span></span></span>
 <span class="r-plt img"><img src="geom_line_fast-3.png" alt="" width="700" height="433"></span>
+<span class="r-in"><span><span class="va">p</span><span class="op">@</span><span class="va">layers</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">$</span><span class="va">last_reduction</span><span class="op">$</span><span class="va">mode</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "raster"</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># The M4 rows only, with more buckets per pixel: closer to geom_line()</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span></span>
+<span class="r-in"><span>  <span class="fu">geom_line_fast</span><span class="op">(</span>raster <span class="op">=</span> <span class="cn">FALSE</span>, multiplier <span class="op">=</span> <span class="fl">16</span><span class="op">)</span></span></span>
+<span class="r-plt img"><img src="geom_line_fast-4.png" alt="" width="700" height="433"></span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

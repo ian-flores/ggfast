@@ -72,7 +72,7 @@ not on x buckets.</p>
 <span>  arrow.fill <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  n_bins <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  multiplier <span class="op">=</span> <span class="fl">4</span>,</span>
-<span>  raster <span class="op">=</span> <span class="cn">NA</span>,</span>
+<span>  raster <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"ggfast.raster"</span>, <span class="fu">raster_default</span><span class="op">(</span><span class="op">)</span><span class="op">)</span>,</span>
 <span>  na.rm <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  show.legend <span class="op">=</span> <span class="cn">NA</span>,</span>
 <span>  inherit.aes <span class="op">=</span> <span class="cn">TRUE</span></span>
@@ -179,7 +179,8 @@ number for both, or two); overrides <code>multiplier</code>.</p></dd>
 <dt id="arg-raster">raster<a class="anchor" aria-label="anchor" href="#arg-raster"></a></dt>
 <dd><p><code>NA</code> (default) draws a dense path as an image (see
 Details), <code>TRUE</code> always when supported, <code>FALSE</code> never (the reduced rows
-are drawn).</p></dd>
+are drawn). The default comes from the option <code>ggfast.raster</code> (<code>NA</code>
+when it is not set), as for <code><a href="geom_line_fast.html">geom_line_fast()</a></code>.</p></dd>
 
 
 <dt id="arg-na-rm">na.rm<a class="anchor" aria-label="anchor" href="#arg-na-rm"></a></dt>
@@ -244,10 +245,11 @@ an image. Raster mode needs a solid linetype, round joins (the default),
 no arrow, the identity position and <code>colour</code>, <code>alpha</code> and <code>linewidth</code>
 constant within each group (as <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> then draws each group as one
 polyline); otherwise, and when the coord does not clip to the panel, the
-reduced rows are drawn, with a message. Layers switched by
-<code><a href="ggfast_enable.html">ggfast_enable()</a></code> do not use raster mode: a dense <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> is drawn
-from its reduced rows. The stroking code is a port to Rust of parts of
-Anti-Grain Geometry 2.4 (see the LICENSE.note file).</p>
+reduced rows are drawn, with a message. <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> layers switched by
+<code><a href="ggfast_enable.html">ggfast_enable()</a></code> use raster mode under the same conditions. The
+stroking code is a port to Rust of parts of Anti-Grain Geometry 2.4 (see
+the LICENSE.note file); <code><a href="geom_line_fast.html">geom_line_fast()</a></code> and <code><a href="geom_step_fast.html">geom_step_fast()</a></code> use it
+too.</p>
 <p>Groups follow ggplot2 (the <code>group</code> aesthetic if mapped, otherwise every
 discrete mapped aesthetic, within each facet panel); rows of a group need
 not be contiguous. A run of rows with a missing x or y breaks the path as

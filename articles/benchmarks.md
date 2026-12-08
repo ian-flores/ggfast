@@ -125,14 +125,49 @@ differences are pixels covered exactly half by black ink, which differ
 by one level in red (see [How it
 works](https://ian-flores.github.io/ggfast/articles/how-it-works.html#dense-paths-as-images)).
 
-## Histograms, 2D bins and hexagons
+### Dense lines and steps
+
+[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
+and
+[`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md)
+draw a noisy line, such as a random walk with hundreds of rows per pixel
+column, as an image of every row, and a smooth line (a sine wave here)
+from its M4 rows. “M4 rows” is `raster = FALSE` (the line timings in
+[Lines](#lines) were measured that way); “ggfast” is the default. The
+differences are from the ggplot2 PNG at 72 dpi (0 to 255, over all
+pixels and channels); 144 dpi and a shifted panel gave the same picture
+in `line_dense_*.csv`. The shuffled walk has its rows in random order,
+which both layers sort.
+
+| data | rows | ggplot2 | M4 rows | ggfast | times faster | drawn | largest difference, M4 rows | largest difference, ggfast |
+|:---|:---|---:|---:|---:|---:|:---|---:|---:|
+| random walk | 1 million | 1.43 s | 0.15 s | 0.25 s | 5.8x | image | 235 | 1 |
+| random walk | 10 million | 14.6 s | 0.26 s | 0.96 s | 15x | image | 237 | 1 |
+| sine wave | 1 million | 1.15 s | 0.11 s | 0.12 s | 10x | M4 rows | 2 | 2 |
+| sine wave | 10 million | 12.2 s | 0.22 s | 0.23 s | 52x | M4 rows | 2 | 2 |
+| random walk, shuffled | 1 million |  | 0.19 s | 0.33 s |  | image |  |  |
+| random walk, shuffled | 10 million |  | 0.94 s | 2.61 s |  | image |  |  |
+| random walk, step | 1 million | 3.44 s | 0.17 s | 0.22 s | 16x | image | 240 | 1 |
+| random walk, step | 10 million | 44.2 s \* | 0.29 s | 1.30 s | 34x | image | 252 | 1 |
+
+The image strokes every row, so a noisy line costs more than its M4 rows
+but is drawn as
+[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+draws it; deciding that a line is smooth costs one pass over its rows.
+
+## Histograms, 2D bins, hexagons and counts
 
 `geom_histogram(bins = 100)` with one group and with three stacked
 groups, `geom_freqpoly(bins = 100)` with three groups,
 `geom_bin_2d(bins = 100)` and `geom_hex(bins = 60)`, against the fast
-layers, on the scatter data. The layer data was checked to be identical
-before each timing. “Rows to ggplot2” is how many rows the fast layer
-passed on; every row is counted:
+layers, on the scatter data. The count layers:
+[`geom_bar()`](https://ggplot2.tidyverse.org/reference/geom_bar.html) of
+a character x with 5 levels, alone and dodged by a fill with 3 levels,
+and of x rounded to 3 decimals (about 8,000 distinct values), and
+[`geom_count()`](https://ggplot2.tidyverse.org/reference/geom_count.html)
+of x and y rounded to 1 decimal. The layer data was checked to be
+identical before each timing. “Rows to ggplot2” is how many rows the
+fast layer passed on; every row is counted:
 
 | layer | rows | ggplot2 | ggfast | times faster | rows to ggplot2 |
 |:---|:---|---:|---:|---:|---:|
@@ -146,11 +181,84 @@ passed on; every row is counted:
 | 2D bins | 10 million | 2.88 s | 0.21 s | 14x | 5 |
 | hexagons | 1 million | 0.38 s | 0.13 s | 3.0x | 5 |
 | hexagons | 10 million | 2.34 s | 0.20 s | 11x | 5 |
+| bars, 5 levels | 1 million | 0.33 s | 0.09 s | 3.6x | 5 |
+| bars, 5 levels | 10 million | 2.76 s | 0.17 s | 16x | 5 |
+| bars, 5 levels dodged by 3 groups | 1 million | 0.41 s | 0.15 s | 2.8x | 15 |
+| bars, 5 levels dodged by 3 groups | 10 million | 2.93 s | 0.21 s | 14x | 15 |
+| bars, rounded numeric x | 1 million | 0.28 s | 0.14 s | 2.0x | 7,211 |
+| bars, rounded numeric x | 10 million | 2.19 s | 0.18 s | 12x | 8,408 |
+| geom_count() | 1 million | 0.45 s | 0.19 s | 2.3x | 5,480 |
+| geom_count() | 10 million | 3.04 s | 0.26 s | 12x | 7,216 |
 
 The gain grows with the data: the fast layers’ time is mostly ggplot2
 building and drawing a plot of 100 bars or a few thousand tiles, which
 does not depend on the number of rows, while ggplot2’s own time is
 mostly per-row work before its stat runs.
+[`stat_count()`](https://ggplot2.tidyverse.org/reference/geom_bar.html)
+and
+[`stat_sum()`](https://ggplot2.tidyverse.org/reference/geom_count.html)
+are already vectorised, so for the count layers the gain comes almost
+entirely from handing ggplot2 one row per bar or location.
+
+## Densities
+
+[`geom_density()`](https://ggplot2.tidyverse.org/reference/geom_density.html)
+with one group and with three stacked groups, and
+[`geom_density_2d()`](https://ggplot2.tidyverse.org/reference/geom_density_2d.html)
+and
+[`geom_density_2d_filled()`](https://ggplot2.tidyverse.org/reference/geom_density_2d.html)
+with their defaults (a 100 x 100 grid), against the fast layers, on the
+scatter data. “Largest difference” compares the layer data of the two,
+per numeric column, relative to the column’s largest value. The stock 2D
+layers were run at 1 million rows only:
+[`MASS::kde2d()`](https://rdrr.io/pkg/MASS/man/kde2d.html) holds two
+matrices of 100 values per row, 16 GB at 10 million rows.
+
+| layer | rows | ggplot2 | ggfast | times faster | largest difference |
+|:---|:---|---:|---:|---:|---:|
+| density | 1 million | 0.31 s | 0.12 s | 2.7x | 3e-15 |
+| density | 10 million | 2.21 s | 0.25 s | 8.7x | 9e-15 |
+| density, 3 stacked groups | 1 million | 0.40 s | 0.25 s | 1.6x | 2e-15 |
+| density, 3 stacked groups | 10 million | 2.41 s | 0.44 s | 5.5x | 9e-15 |
+| 2D density contours | 1 million | 13.8 s | 0.61 s | 23x | 3e-14 |
+| 2D density contours | 10 million |  | 2.21 s |  |  |
+| 2D density bands | 1 million | 13.7 s | 0.73 s | 19x | 1e-14 |
+| 2D density bands | 10 million |  | 2.14 s |  |  |
+
+For one density curve, most of ggplot2’s time is per-row work before the
+stat and the bandwidth’s quartiles; the fast layer’s is the passes over
+the stored values. The 2D layers evaluate the Gaussian kernel of every
+row at the grid points near it, in parallel, without the matrices.
+
+## Boxplots, violins and summaries
+
+[`geom_boxplot()`](https://ggplot2.tidyverse.org/reference/geom_boxplot.html)
+of a value by a character column with 5 and with 200 levels,
+[`geom_violin()`](https://ggplot2.tidyverse.org/reference/geom_violin.html)
+with 5 levels, and
+[`stat_summary()`](https://ggplot2.tidyverse.org/reference/stat_summary.html)
+(the default
+[`mean_se()`](https://ggplot2.tidyverse.org/reference/mean_se.html)) at
+50 integer x values, against the fast layers. The values are normal plus
+exponential, so every box has outliers; at 10 million rows about 200,000
+of them, which both layers draw. “Largest difference” is the largest
+difference in any numeric column of the layer data, relative to that
+column’s largest value (0: identical):
+
+| layer | rows | ggplot2 | ggfast | times faster | largest difference |
+|:---|:---|---:|---:|---:|---:|
+| boxplot, 5 groups | 1 million | 0.54 s | 0.20 s | 2.7x | 0 |
+| boxplot, 5 groups | 10 million | 4.78 s | 1.06 s | 4.5x | 0 |
+| boxplot, 200 groups | 1 million | 1.40 s | 1.09 s | 1.3x | 0 |
+| boxplot, 200 groups | 10 million | 6.05 s | 1.56 s | 3.9x | 0 |
+| violin, 5 groups | 1 million | 0.44 s | 0.19 s | 2.4x | 2.1e-15 |
+| violin, 5 groups | 10 million | 3.28 s | 0.92 s | 3.6x | 7.3e-15 |
+| stat_summary(), 50 x values | 1 million | 0.47 s | 0.14 s | 3.3x | 2.2e-16 |
+| stat_summary(), 50 x values | 10 million | 4.43 s | 0.65 s | 6.8x | 2.2e-16 |
+
+At 1 million rows the gain is small, and smallest with 200 boxes: there
+ggplot2’s drawing of the boxes and outliers, which the fast layers do
+not change, takes most of the time.
 
 ## Where the time goes
 
@@ -242,7 +350,10 @@ from these tables.
 | numeric colour, alpha and size | 2026-12-07 | 3.4 to 6.1 |
 | steps, ribbons, areas and paths | 2026-12-07 | not recorded |
 | dense paths | 2026-12-07 | 3.9 to 11.5 |
-| histograms, 2D bins and hexagons | 2026-12-07 | 4.2 to 10.7 |
+| dense lines and steps | 2026-12-08 | 12.6 to 55.4 |
+| histograms, 2D bins, hexagons and counts | 2026-12-07 | 4.2 to 20.3 |
+| densities | 2026-12-08 | 26.3 to 38.9 |
+| boxplots, violins and summaries | 2026-12-08 | 10.7 to 13.5 |
 | 100 million rows | not recorded | 7.7 to 33.3 |
 | character or factor colour | 2026-12-07 | 7.7 to 9.1 |
 
@@ -256,6 +367,9 @@ Rscript bench/bench.R --sizes=1e5,1e6,1e7 --big= --split=1e6,1e7 \
 sh bench/run_1e8.sh 1e8   # needs about 4 GB of free memory
 Rscript bench/line_family.R --sizes=1e6,1e7
 Rscript bench/path_dense.R --sizes=1e6,1e7
+Rscript bench/line_dense.R --sizes=1e6,1e7
 Rscript bench/scatter_features.R --sizes=1e6,1e7 --stock_max=1e7
 Rscript bench/bins.R --sizes=1e6,1e7
+Rscript bench/density.R --sizes=1e6,1e7
+Rscript bench/summaries.R --sizes=1e6,1e7
 ```

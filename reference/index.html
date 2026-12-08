@@ -121,7 +121,7 @@
         </dt>
         <dd>Pixel geometry of the last images a geom_point_fast() layer drew</dd>
       </dl></div><div class="section level2">
-      <h2 id="histograms-d-bins-and-hexagons">Histograms, 2D bins and hexagons<a class="anchor" aria-label="anchor" href="#histograms-d-bins-and-hexagons"></a></h2>
+      <h2 id="histograms-d-bins-hexagons-and-counts">Histograms, 2D bins, hexagons and counts<a class="anchor" aria-label="anchor" href="#histograms-d-bins-hexagons-and-counts"></a></h2>
 
       <div class="section-desc"><p>Drop-ins that give the same layer data as the ggplot2 layers and count every row in Rust.</p></div>
 
@@ -157,6 +157,73 @@
 
         </dt>
         <dd>Hexagon heatmap that bins in Rust, without the hexbin package</dd>
+
+        <dt>
+
+          <code><a href="geom_bar_fast.html">geom_bar_fast()</a></code>
+
+        </dt>
+        <dd>Bar chart of counts that counts in Rust</dd>
+
+        <dt>
+
+          <code><a href="geom_count_fast.html">geom_count_fast()</a></code>
+
+        </dt>
+        <dd>Counts of overlapping points that counts in Rust</dd>
+      </dl></div><div class="section level2">
+      <h2 id="densities">Densities<a class="anchor" aria-label="anchor" href="#densities"></a></h2>
+
+      <div class="section-desc"><p>Drop-ins that give the layer data of the ggplot2 layers up to rounding, with the passes over every row in Rust.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="geom_density_fast.html">geom_density_fast()</a></code>
+
+        </dt>
+        <dd>Smoothed density layer that bins in Rust</dd>
+
+        <dt>
+
+          <code><a href="geom_density_2d_fast.html">geom_density_2d_fast()</a></code> <code><a href="geom_density_2d_fast.html">geom_density_2d_filled_fast()</a></code>
+
+        </dt>
+        <dd>2D density contours with the kernel sums in Rust</dd>
+      </dl></div><div class="section level2">
+      <h2 id="boxplots-violins-and-summaries">Boxplots, violins and summaries<a class="anchor" aria-label="anchor" href="#boxplots-violins-and-summaries"></a></h2>
+
+      <div class="section-desc"><p>Drop-ins that give the same layer data as the ggplot2 layers and compute each group’s statistics from every row in Rust.</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="geom_boxplot_fast.html">geom_boxplot_fast()</a></code>
+
+        </dt>
+        <dd>Boxplots whose statistics are computed in Rust</dd>
+
+        <dt>
+
+          <code><a href="geom_violin_fast.html">geom_violin_fast()</a></code>
+
+        </dt>
+        <dd>Violins whose densities are computed from all rows, without ggplot2 processing every row</dd>
+
+        <dt>
+
+          <code><a href="stat_summary_fast.html">stat_summary_fast()</a></code>
+
+        </dt>
+        <dd>Summaries of y at each x, computed in Rust</dd>
       </dl></div><div class="section level2">
       <h2 id="lower-level-layers">Lower-level layers<a class="anchor" aria-label="anchor" href="#lower-level-layers"></a></h2>
 

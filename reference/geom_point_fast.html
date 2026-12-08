@@ -133,13 +133,19 @@ pixels are read again; if they differ from the measured ones (the plot
 drawn at another size, or text laid out differently than on the proxy)
 the panel's rows are binned again for the drawn pixels. The legend
 stays the one trained at build time: cells with more points than its
-maximum get the maximum's colour. With <code><a href="https://ggplot2.tidyverse.org/reference/coord_flip.html" class="external-link">coord_flip()</a></code> or a non-linear
-coord the image is binned on a grid of about the panel's size and
-scaled to the panel (with <code><a href="https://ggplot2.tidyverse.org/reference/coord_flip.html" class="external-link">coord_flip()</a></code> measured 7.6 percent off in
-width). <code>"estimate"</code> uses about 90 percent of the device size divided
+maximum get the maximum's colour. With <code><a href="https://ggplot2.tidyverse.org/reference/coord_flip.html" class="external-link">coord_flip()</a></code> the cells are
+the panel's device pixels as well, with the data's y across. On a
+non-linear coord (<code><a href="https://ggplot2.tidyverse.org/reference/coord_transform.html" class="external-link">coord_transform()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/coord_radial.html" class="external-link">coord_polar()</a></code>,
+<code><a href="https://ggplot2.tidyverse.org/reference/coord_radial.html" class="external-link">coord_radial()</a></code>) each point's position goes through the coord's
+<code><a href="https://rdrr.io/r/base/transform.html" class="external-link">transform()</a></code> (with the panel's parameters from the measurement,
+checked again when the panel is drawn) and counts in the device pixel
+it lands in, so a cell is a device pixel there too; there only
+<code>"panel"</code> is available (otherwise <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> draws the layer, with
+a message). <code>"estimate"</code> uses about 90 percent of the device size divided
 by the facet layout (no fixed cost; measured 1-10 percent more bins
 than pixels with legends or facets, so some bin columns are dropped
-when the raster is resampled). Or an explicit <code>c(w, h)</code>. Without an
+when the raster is resampled). Or an explicit <code>c(w, h)</code> (columns and
+rows of the image: with <code><a href="https://ggplot2.tidyverse.org/reference/coord_flip.html" class="external-link">coord_flip()</a></code>, w bins the data's y). Without an
 open device <code>"panel"</code> bins like <code>"estimate"</code> at build time and bins
 again for the device pixels when drawn.</p></dd>
 
@@ -188,10 +194,11 @@ colour legend and a "count" legend.</p></li>
 <li><p>A continuous <code>colour</code>: per pixel, a summary of the colour variable over
 the points in that pixel (see <code>colour_fun</code>), through the plot's colour
 scale, with the same colourbar as <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">ggplot2::geom_point()</a></code>.</p></li>
-<li><p><code>size</code>, <code>alpha</code>, <code>shape</code> or <code>stroke</code> set as constants, or <code>size</code> or
-<code>alpha</code> mapped (with any colour: constant, discrete or numeric): the
-points themselves, each in its own colour, size and alpha, drawn as
-ragg draws them, with the same legends as <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>.</p></li>
+<li><p><code>size</code>, <code>alpha</code>, <code>shape</code> or <code>stroke</code> set as constants, or <code>size</code>,
+<code>alpha</code>, <code>shape</code>, <code>stroke</code> or <code>fill</code> mapped (with any colour:
+constant, discrete or numeric): the points themselves, each in its own
+shape, colour, fill, size and alpha, drawn as ragg draws them, with the
+same legends as <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>.</p></li>
 </ul><p>Whatever cannot be drawn this way is drawn by <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> itself, with
 a message (see "Drawn with geom_point() instead").</p>
 <p>The layer evaluates x, y, colour and facet variables on the raw data in
@@ -283,8 +290,8 @@ for pixel with <code>colour_fun = "last"</code>.</p>
     <h2 id="size-alpha-and-shape">Size, alpha and shape<a class="anchor" aria-label="anchor" href="#size-alpha-and-shape"></a></h2>
 
 
-<p>With <code>size</code>, <code>alpha</code>, <code>shape</code> or <code>stroke</code> set as constants, or <code>size</code> or
-<code>alpha</code> mapped, every point
+<p>With <code>size</code>, <code>alpha</code>, <code>shape</code> or <code>stroke</code> set as constants, or <code>size</code>,
+<code>alpha</code>, <code>shape</code>, <code>stroke</code> or <code>fill</code> mapped, every point
 is drawn as ragg draws it, into one image per panel with a cell per
 device pixel: shape 19 (the default) is ragg's polygon for a circle of
 radius <code>0.375 * fontsize</code> (with <code>fontsize = size * .pt + stroke * .stroke / 2</code> as in <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>, converted at the device resolution) with as
@@ -332,6 +339,38 @@ with <code>alpha = 0.1</code> by at most 5 (mean 0.5), with three colours and
 <code>alpha = 0.2</code> by at most 7 (mean 0.5). Shape <code>"."</code> matches exactly.
 Pixels on the panel's edge can differ more: ragg clips each point there
 separately, the image is clipped once.</p>
+<p>Other shapes (0 to 15, 17, 18, 21 to 25, by number or name), and every
+point when <code>shape</code>, <code>stroke</code> or <code>fill</code> is mapped, are drawn as R's
+graphics engine draws a symbol on ragg: the shape is split into the
+rectangles, circles (ragg's polygons), polygons and lines R uses for it,
+and each is filled and then stroked (round joins and caps, width
+<code>stroke * .stroke / 2</code>), each pass composited on its own. Shapes 21 to
+25 are filled with <code>fill</code>, the others with <code>colour</code>. The coverage of
+every pass is computed as ragg computes it, with a port of the Anti-Grain
+Geometry stroker and rasteriser ragg uses (the same algorithm and integer
+arithmetic, including the clipping to the panel and ragg's snapping of
+an unstroked square to whole pixels); only the compositing differs
+(ragg rounds to 8 bits after every pass, the image once). Measured
+against <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> on ragg at 72, 150 and 300 dpi, inside the panel:
+isolated points of every shape, with and without alpha, fill and
+stroke, at two panel offsets, differ by at most 2 levels; mapped shape,
+fill and stroke on 3000 points by at most 3, with identical legends; 1e6
+points of shape 21 with <code>alpha = 0.2</code> by at most 5 (mean 0.4). Points
+cut by the panel's edge differ more there: ragg lets them show up to
+about two pixels outside the panel, the image stops at the panel's
+partly covered edge pixels. Measured with points of size 3 centred on
+the edges at 72 and 150 dpi: up to 59 levels in the partly covered edge
+row or column and up to 131 in the two pixels outside it; nothing
+differs further out. A shape scale
+maps levels to its values as usual (6 at most for the default palette);
+a missing shape, size or colour removes the point, as in <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>
+(also when it has a fill), a missing stroke draws no border. A mapped
+stroke has no scale and is used as it is, as in <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>.</p>
+<p>On a non-linear coord (<code><a href="https://ggplot2.tidyverse.org/reference/coord_transform.html" class="external-link">coord_transform()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/coord_radial.html" class="external-link">coord_polar()</a></code>,
+<code><a href="https://ggplot2.tidyverse.org/reference/coord_radial.html" class="external-link">coord_radial()</a></code>) the rows' positions go through the coord's
+<code><a href="https://rdrr.io/r/base/transform.html" class="external-link">transform()</a></code> when the panel is drawn, and the points (or the summary
+per pixel of a numeric colour) are drawn at those device positions, as
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> draws them.</p>
 <p>Positions outside the position scales' limits go through the scale's
 <code>oob</code> (censored rows are dropped, as <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> drops them), infinite
 positions are drawn on the panel edge, missing positions are dropped
@@ -342,16 +381,17 @@ positions are drawn on the panel edge, missing positions are dropped
 
 
 <p>These cases are drawn by <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> itself (the full data, the same
-picture and speed), with a message saying why:</p><ul><li><p>a mapped <code>shape</code>, <code>stroke</code> or <code>fill</code>;</p></li>
-<li><p>a mapped <code>size</code> or <code>alpha</code> that is neither numeric nor discrete (e.g.
-dates);</p></li>
-<li><p>a set shape other than 16, 19, 20 and <code>"."</code>, or a negative or missing
-size or stroke;</p></li>
+picture and speed), with a message saying why:</p><ul><li><p>a set shape that R draws as text (a character other than <code>"."</code> and the
+shape names), or a negative or missing size or stroke;</p></li>
+<li><p>a mapped <code>size</code>, <code>alpha</code> or <code>fill</code> that is neither numeric nor
+discrete (e.g. dates), a mapped <code>stroke</code> that is not numeric (a
+numeric <code>shape</code> stops in ggplot2, as without ggfast);</p></li>
 <li><p>a colour mapping that is neither numeric nor discrete (e.g. dates);</p></li>
-<li><p>more than 64 colour levels with size or alpha set;</p></li>
-<li><p>a non-linear coord with a continuous colour or a set or mapped size or alpha;</p></li>
-<li><p>a theme whose default point shape is not one of the above (decided
-when the panel is drawn).</p></li>
+<li><p>more than 64 colour levels with size or alpha set, more than 64 levels
+of a mapped shape or fill;</p></li>
+<li><p>counts on a non-linear coord with <code>bins</code> other than <code>"panel"</code>;</p></li>
+<li><p>a panel whose shape from the theme or a shape scale is drawn as text
+(decided when the panel is drawn).</p></li>
 </ul><p>The layer keeps the rows of its two most recent builds for drawing; an
 older built plot is drawn without the layer (with a message).</p>
     </div>

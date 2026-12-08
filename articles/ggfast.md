@@ -46,25 +46,25 @@ ggplot2 only sees a small part of the rows:
 ``` r
 
 nrow(layer_data(p))
-#> [1] 30666
+#> [1] 3
 ```
 
 [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
 splits the x axis into buckets, four per pixel of the device width, and
 keeps four rows of the line in each: the first, the last, the lowest and
-the highest. That keeps every peak and the line’s full range. The
-picture is close to
-[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-but not identical: where the line is dense and noisy, the reduced one is
-slightly thinner and lighter. `multiplier` sets the buckets per pixel;
-more keep more rows and get closer, at some cost in speed. Use
-[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-when the picture has to match exactly.
+the highest. That keeps every peak and the line’s full range. For a
+smooth line the picture is nearly that of
+[`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html).
+Where the line is dense and noisy, the reduced one would come out
+thinner and lighter, so such a line is drawn as an image of all its rows
+instead, the way ragg draws it (`raster = FALSE` turns that off).
+`multiplier` sets the buckets per pixel; more keep more rows and get
+closer, at some cost in speed.
 
 ``` r
 
 ggplot(walk, aes(x, y)) +
-  geom_line_fast(multiplier = 16)
+  geom_line_fast(raster = FALSE, multiplier = 16)
 ```
 
 ## Lines, steps, ribbons and areas
@@ -405,6 +405,70 @@ Weights, groups, positions, facets, transformed scales and date axes
 work as in ggplot2. Sums of non-integer weights can differ in the last
 digits, because they are added in a different order.
 
+## Densities
+
+[`geom_density_fast()`](https://ian-flores.github.io/ggfast/reference/geom_density_fast.md),
+[`geom_density_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_density_2d_fast.md)
+and
+[`geom_density_2d_filled_fast()`](https://ian-flores.github.io/ggfast/reference/geom_density_2d_fast.md)
+draw the same curves and contours as the ggplot2 layers. They run the
+same steps as [`stats::density()`](https://rdrr.io/r/stats/density.html)
+and [`MASS::kde2d()`](https://rdrr.io/pkg/MASS/man/kde2d.html) with the
+passes over every row in Rust, so the layer data agrees to rounding
+(within 1e-9 of each column’s largest value; the differences measured
+are about 1e-14):
+
+``` r
+
+ggplot(pts, aes(x, colour = cluster)) +
+  geom_density_fast()
+```
+
+![Density curves of the x values of the million points, one per
+cluster.](ggfast_files/figure-html/density-1.png)
+
+``` r
+
+p <- ggplot(pts, aes(x, colour = cluster)) + geom_density()
+q <- ggplot(pts, aes(x, colour = cluster)) + geom_density_fast()
+all.equal(layer_data(p), layer_data(q), tolerance = 1e-9)
+#> [1] TRUE
+```
+
+## Boxplots, violins and summaries
+
+[`geom_boxplot_fast()`](https://ian-flores.github.io/ggfast/reference/geom_boxplot_fast.md),
+[`geom_violin_fast()`](https://ian-flores.github.io/ggfast/reference/geom_violin_fast.md)
+and
+[`stat_summary_fast()`](https://ian-flores.github.io/ggfast/reference/stat_summary_fast.md)
+also leave the picture as it is. They compute each group’s quantiles,
+outliers, density or summary from every row in Rust, and ggplot2 draws
+the result:
+
+``` r
+
+ggplot(pts, aes(cluster, y)) +
+  geom_boxplot_fast()
+```
+
+![Boxplots of the y values of the million points for the three clusters,
+with their outliers.](ggfast_files/figure-html/box-1.png)
+
+The boxes are identical to
+[`geom_boxplot()`](https://ggplot2.tidyverse.org/reference/geom_boxplot.html)’s.
+[`stat_summary_fast()`](https://ian-flores.github.io/ggfast/reference/stat_summary_fast.md)
+computes
+[`mean_se()`](https://ggplot2.tidyverse.org/reference/mean_se.html) (the
+default),
+[`mean_sdl()`](https://ggplot2.tidyverse.org/reference/hmisc.html),
+[`mean_cl_normal()`](https://ggplot2.tidyverse.org/reference/hmisc.html),
+[`median_hilow()`](https://ggplot2.tidyverse.org/reference/hmisc.html)
+and `fun = mean`, `median`, `min`, `max`, `sum` or `length`; means agree
+with ggplot2’s to about 1e-12, the rest exactly. Your own summary
+functions are run by
+[`stat_summary()`](https://ggplot2.tidyverse.org/reference/stat_summary.html)
+as usual.
+
 ## Everywhere at once: `ggfast_enable()`
 
 [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
@@ -417,9 +481,14 @@ switches plain
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html),
 [`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
 [`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html),
-[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
+[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html),
+[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html),
+[`geom_bar()`](https://ggplot2.tidyverse.org/reference/geom_bar.html),
+[`geom_count()`](https://ggplot2.tidyverse.org/reference/geom_count.html),
+[`geom_density()`](https://ggplot2.tidyverse.org/reference/geom_density.html),
+[`geom_density_2d()`](https://ggplot2.tidyverse.org/reference/geom_density_2d.html)
 and
-[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
+[`geom_density_2d_filled()`](https://ggplot2.tidyverse.org/reference/geom_density_2d.html)
 layers with more than 100,000 rows to the fast layers, for the rest of
 the session. Code that calls them, yours or a package’s, needs no
 changes:
@@ -468,25 +537,24 @@ gives the full rules.
 A fast layer that cannot draw a plot its own way draws it as ggplot2
 would, with a message that says why.
 [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md),
-for example, draws shapes 16, 19, 20 and `"."` itself, and leaves other
-shapes to
+for example, draws shapes 0 to 25 and `"."` itself, and leaves shapes
+that R draws as text to
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html):
 
 ``` r
 
 ggplot(pts[1:5000, ], aes(x, y)) +
-  geom_point_fast(shape = 21)
+  geom_point_fast(shape = "a")
 #> `geom_point_fast()` drew this layer with `geom_point()`.
-#> ℹ It does not draw this shape (shapes 16, 19, 20 and "." only).
+#> ℹ It does not draw this shape (shapes 0 to 25 and "." only).
 #> ℹ See `?geom_point_fast` for what it draws itself.
 ```
 
-![Five thousand points drawn as open circles by
+![Five thousand points drawn as the letter a by
 geom_point().](ggfast_files/figure-html/fallback-1.png)
 
-The same happens for a mapped `shape`, `stroke` or `fill`, a stacked
-area whose groups have different x values, and a non-linear coord such
-as
+The same happens for a discrete `stroke`, a stacked area whose groups
+have different x values, and a line on a non-linear coord such as
 [`coord_polar()`](https://ggplot2.tidyverse.org/reference/coord_radial.html).
 The picture is then right but not faster. Each help page lists its
 cases.
@@ -501,7 +569,7 @@ ggplot2 received:
 ggfast_enable()
 p <- ggplot(walk, aes(x, y)) + geom_line()
 nrow(layer_data(p))
-#> [1] 30666
+#> [1] 3
 ggfast_disable()
 ```
 

@@ -10,7 +10,12 @@
 <url><loc>https://ian-flores.github.io/ggfast/news/index.html</loc></url>
 <url><loc>https://ian-flores.github.io/ggfast/reference/bin2d.html</loc></url>
 <url><loc>https://ian-flores.github.io/ggfast/reference/geom_area_fast.html</loc></url>
+<url><loc>https://ian-flores.github.io/ggfast/reference/geom_bar_fast.html</loc></url>
 <url><loc>https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.html</loc></url>
+<url><loc>https://ian-flores.github.io/ggfast/reference/geom_boxplot_fast.html</loc></url>
+<url><loc>https://ian-flores.github.io/ggfast/reference/geom_count_fast.html</loc></url>
+<url><loc>https://ian-flores.github.io/ggfast/reference/geom_density_2d_fast.html</loc></url>
+<url><loc>https://ian-flores.github.io/ggfast/reference/geom_density_fast.html</loc></url>
 <url><loc>https://ian-flores.github.io/ggfast/reference/geom_freqpoly_fast.html</loc></url>
 <url><loc>https://ian-flores.github.io/ggfast/reference/geom_hex_fast.html</loc></url>
 <url><loc>https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.html</loc></url>
@@ -20,6 +25,7 @@
 <url><loc>https://ian-flores.github.io/ggfast/reference/geom_point_raster.html</loc></url>
 <url><loc>https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.html</loc></url>
 <url><loc>https://ian-flores.github.io/ggfast/reference/geom_step_fast.html</loc></url>
+<url><loc>https://ian-flores.github.io/ggfast/reference/geom_violin_fast.html</loc></url>
 <url><loc>https://ian-flores.github.io/ggfast/reference/ggfast-package.html</loc></url>
 <url><loc>https://ian-flores.github.io/ggfast/reference/ggfast_enable.html</loc></url>
 <url><loc>https://ian-flores.github.io/ggfast/reference/ggfast_threads.html</loc></url>
@@ -29,5 +35,6 @@
 <url><loc>https://ian-flores.github.io/ggfast/reference/m4_reduce.html</loc></url>
 <url><loc>https://ian-flores.github.io/ggfast/reference/reference_impls.html</loc></url>
 <url><loc>https://ian-flores.github.io/ggfast/reference/stat_m4.html</loc></url>
+<url><loc>https://ian-flores.github.io/ggfast/reference/stat_summary_fast.html</loc></url>
 </urlset>
 

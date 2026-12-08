@@ -452,25 +452,158 @@ benchmark:</p>
 differences are pixels covered exactly half by black ink, which differ
 by one level in red (see <a href="how-it-works.html#dense-paths-as-images">How it works</a>).</p>
 </div>
+<div class="section level3">
+<h3 id="dense-lines-and-steps">Dense lines and steps<a class="anchor" aria-label="anchor" href="#dense-lines-and-steps"></a>
+</h3>
+<p><code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code> and <code><a href="../reference/geom_step_fast.html">geom_step_fast()</a></code> draw
+a noisy line, such as a random walk with hundreds of rows per pixel
+column, as an image of every row, and a smooth line (a sine wave here)
+from its M4 rows. “M4 rows” is <code>raster = FALSE</code> (the line
+timings in <a href="#lines">Lines</a> were measured that way); “ggfast”
+is the default. The differences are from the ggplot2 PNG at 72 dpi (0 to
+255, over all pixels and channels); 144 dpi and a shifted panel gave the
+same picture in <code>line_dense_*.csv</code>. The shuffled walk has its
+rows in random order, which both layers sort.</p>
+<table class="table">
+<colgroup>
+<col width="16%">
+<col width="8%">
+<col width="6%">
+<col width="6%">
+<col width="5%">
+<col width="9%">
+<col width="6%">
+<col width="21%">
+<col width="20%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">data</th>
+<th align="left">rows</th>
+<th align="right">ggplot2</th>
+<th align="right">M4 rows</th>
+<th align="right">ggfast</th>
+<th align="right">times faster</th>
+<th align="left">drawn</th>
+<th align="right">largest difference, M4 rows</th>
+<th align="right">largest difference, ggfast</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">random walk</td>
+<td align="left">1 million</td>
+<td align="right">1.43 s</td>
+<td align="right">0.15 s</td>
+<td align="right">0.25 s</td>
+<td align="right">5.8x</td>
+<td align="left">image</td>
+<td align="right">235</td>
+<td align="right">1</td>
+</tr>
+<tr class="even">
+<td align="left">random walk</td>
+<td align="left">10 million</td>
+<td align="right">14.6 s</td>
+<td align="right">0.26 s</td>
+<td align="right">0.96 s</td>
+<td align="right">15x</td>
+<td align="left">image</td>
+<td align="right">237</td>
+<td align="right">1</td>
+</tr>
+<tr class="odd">
+<td align="left">sine wave</td>
+<td align="left">1 million</td>
+<td align="right">1.15 s</td>
+<td align="right">0.11 s</td>
+<td align="right">0.12 s</td>
+<td align="right">10x</td>
+<td align="left">M4 rows</td>
+<td align="right">2</td>
+<td align="right">2</td>
+</tr>
+<tr class="even">
+<td align="left">sine wave</td>
+<td align="left">10 million</td>
+<td align="right">12.2 s</td>
+<td align="right">0.22 s</td>
+<td align="right">0.23 s</td>
+<td align="right">52x</td>
+<td align="left">M4 rows</td>
+<td align="right">2</td>
+<td align="right">2</td>
+</tr>
+<tr class="odd">
+<td align="left">random walk, shuffled</td>
+<td align="left">1 million</td>
+<td align="right"></td>
+<td align="right">0.19 s</td>
+<td align="right">0.33 s</td>
+<td align="right"></td>
+<td align="left">image</td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="even">
+<td align="left">random walk, shuffled</td>
+<td align="left">10 million</td>
+<td align="right"></td>
+<td align="right">0.94 s</td>
+<td align="right">2.61 s</td>
+<td align="right"></td>
+<td align="left">image</td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="odd">
+<td align="left">random walk, step</td>
+<td align="left">1 million</td>
+<td align="right">3.44 s</td>
+<td align="right">0.17 s</td>
+<td align="right">0.22 s</td>
+<td align="right">16x</td>
+<td align="left">image</td>
+<td align="right">240</td>
+<td align="right">1</td>
+</tr>
+<tr class="even">
+<td align="left">random walk, step</td>
+<td align="left">10 million</td>
+<td align="right">44.2 s *</td>
+<td align="right">0.29 s</td>
+<td align="right">1.30 s</td>
+<td align="right">34x</td>
+<td align="left">image</td>
+<td align="right">252</td>
+<td align="right">1</td>
+</tr>
+</tbody>
+</table>
+<p>The image strokes every row, so a noisy line costs more than its M4
+rows but is drawn as <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> draws it; deciding that a
+line is smooth costs one pass over its rows.</p>
+</div>
 </div>
 <div class="section level2">
-<h2 id="histograms-2d-bins-and-hexagons">Histograms, 2D bins and hexagons<a class="anchor" aria-label="anchor" href="#histograms-2d-bins-and-hexagons"></a>
+<h2 id="histograms-2d-bins-hexagons-and-counts">Histograms, 2D bins, hexagons and counts<a class="anchor" aria-label="anchor" href="#histograms-2d-bins-hexagons-and-counts"></a>
 </h2>
 <p><code>geom_histogram(bins = 100)</code> with one group and with three
 stacked groups, <code>geom_freqpoly(bins = 100)</code> with three
 groups, <code>geom_bin_2d(bins = 100)</code> and
 <code>geom_hex(bins = 60)</code>, against the fast layers, on the
-scatter data. The layer data was checked to be identical before each
-timing. “Rows to ggplot2” is how many rows the fast layer passed on;
-every row is counted:</p>
-<table style="width:100%;" class="table">
+scatter data. The count layers: <code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_bar()</a></code> of a character x
+with 5 levels, alone and dodged by a fill with 3 levels, and of x
+rounded to 3 decimals (about 8,000 distinct values), and
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_count.html" class="external-link">geom_count()</a></code> of x and y rounded to 1 decimal. The layer
+data was checked to be identical before each timing. “Rows to ggplot2”
+is how many rows the fast layer passed on; every row is counted:</p>
+<table class="table">
 <colgroup>
-<col width="33%">
-<col width="13%">
-<col width="9%">
+<col width="38%">
+<col width="12%">
 <col width="8%">
-<col width="15%">
-<col width="19%">
+<col width="7%">
+<col width="14%">
+<col width="17%">
 </colgroup>
 <thead><tr class="header">
 <th align="left">layer</th>
@@ -561,12 +694,279 @@ every row is counted:</p>
 <td align="right">11x</td>
 <td align="right">5</td>
 </tr>
+<tr class="odd">
+<td align="left">bars, 5 levels</td>
+<td align="left">1 million</td>
+<td align="right">0.33 s</td>
+<td align="right">0.09 s</td>
+<td align="right">3.6x</td>
+<td align="right">5</td>
+</tr>
+<tr class="even">
+<td align="left">bars, 5 levels</td>
+<td align="left">10 million</td>
+<td align="right">2.76 s</td>
+<td align="right">0.17 s</td>
+<td align="right">16x</td>
+<td align="right">5</td>
+</tr>
+<tr class="odd">
+<td align="left">bars, 5 levels dodged by 3 groups</td>
+<td align="left">1 million</td>
+<td align="right">0.41 s</td>
+<td align="right">0.15 s</td>
+<td align="right">2.8x</td>
+<td align="right">15</td>
+</tr>
+<tr class="even">
+<td align="left">bars, 5 levels dodged by 3 groups</td>
+<td align="left">10 million</td>
+<td align="right">2.93 s</td>
+<td align="right">0.21 s</td>
+<td align="right">14x</td>
+<td align="right">15</td>
+</tr>
+<tr class="odd">
+<td align="left">bars, rounded numeric x</td>
+<td align="left">1 million</td>
+<td align="right">0.28 s</td>
+<td align="right">0.14 s</td>
+<td align="right">2.0x</td>
+<td align="right">7,211</td>
+</tr>
+<tr class="even">
+<td align="left">bars, rounded numeric x</td>
+<td align="left">10 million</td>
+<td align="right">2.19 s</td>
+<td align="right">0.18 s</td>
+<td align="right">12x</td>
+<td align="right">8,408</td>
+</tr>
+<tr class="odd">
+<td align="left">geom_count()</td>
+<td align="left">1 million</td>
+<td align="right">0.45 s</td>
+<td align="right">0.19 s</td>
+<td align="right">2.3x</td>
+<td align="right">5,480</td>
+</tr>
+<tr class="even">
+<td align="left">geom_count()</td>
+<td align="left">10 million</td>
+<td align="right">3.04 s</td>
+<td align="right">0.26 s</td>
+<td align="right">12x</td>
+<td align="right">7,216</td>
+</tr>
 </tbody>
 </table>
 <p>The gain grows with the data: the fast layers’ time is mostly ggplot2
 building and drawing a plot of 100 bars or a few thousand tiles, which
 does not depend on the number of rows, while ggplot2’s own time is
-mostly per-row work before its stat runs.</p>
+mostly per-row work before its stat runs. <code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">stat_count()</a></code> and
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_count.html" class="external-link">stat_sum()</a></code> are already vectorised, so for the count layers
+the gain comes almost entirely from handing ggplot2 one row per bar or
+location.</p>
+</div>
+<div class="section level2">
+<h2 id="densities">Densities<a class="anchor" aria-label="anchor" href="#densities"></a>
+</h2>
+<p><code><a href="https://ggplot2.tidyverse.org/reference/geom_density.html" class="external-link">geom_density()</a></code> with one group and with three stacked
+groups, and <code><a href="https://ggplot2.tidyverse.org/reference/geom_density_2d.html" class="external-link">geom_density_2d()</a></code> and
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_density_2d.html" class="external-link">geom_density_2d_filled()</a></code> with their defaults (a 100 x 100
+grid), against the fast layers, on the scatter data. “Largest
+difference” compares the layer data of the two, per numeric column,
+relative to the column’s largest value. The stock 2D layers were run at
+1 million rows only: <code><a href="https://rdrr.io/pkg/MASS/man/kde2d.html" class="external-link">MASS::kde2d()</a></code> holds two matrices of
+100 values per row, 16 GB at 10 million rows.</p>
+<table class="table">
+<colgroup>
+<col width="30%">
+<col width="13%">
+<col width="9%">
+<col width="8%">
+<col width="15%">
+<col width="22%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">layer</th>
+<th align="left">rows</th>
+<th align="right">ggplot2</th>
+<th align="right">ggfast</th>
+<th align="right">times faster</th>
+<th align="right">largest difference</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">density</td>
+<td align="left">1 million</td>
+<td align="right">0.31 s</td>
+<td align="right">0.12 s</td>
+<td align="right">2.7x</td>
+<td align="right">3e-15</td>
+</tr>
+<tr class="even">
+<td align="left">density</td>
+<td align="left">10 million</td>
+<td align="right">2.21 s</td>
+<td align="right">0.25 s</td>
+<td align="right">8.7x</td>
+<td align="right">9e-15</td>
+</tr>
+<tr class="odd">
+<td align="left">density, 3 stacked groups</td>
+<td align="left">1 million</td>
+<td align="right">0.40 s</td>
+<td align="right">0.25 s</td>
+<td align="right">1.6x</td>
+<td align="right">2e-15</td>
+</tr>
+<tr class="even">
+<td align="left">density, 3 stacked groups</td>
+<td align="left">10 million</td>
+<td align="right">2.41 s</td>
+<td align="right">0.44 s</td>
+<td align="right">5.5x</td>
+<td align="right">9e-15</td>
+</tr>
+<tr class="odd">
+<td align="left">2D density contours</td>
+<td align="left">1 million</td>
+<td align="right">13.8 s</td>
+<td align="right">0.61 s</td>
+<td align="right">23x</td>
+<td align="right">3e-14</td>
+</tr>
+<tr class="even">
+<td align="left">2D density contours</td>
+<td align="left">10 million</td>
+<td align="right"></td>
+<td align="right">2.21 s</td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="odd">
+<td align="left">2D density bands</td>
+<td align="left">1 million</td>
+<td align="right">13.7 s</td>
+<td align="right">0.73 s</td>
+<td align="right">19x</td>
+<td align="right">1e-14</td>
+</tr>
+<tr class="even">
+<td align="left">2D density bands</td>
+<td align="left">10 million</td>
+<td align="right"></td>
+<td align="right">2.14 s</td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+</tbody>
+</table>
+<p>For one density curve, most of ggplot2’s time is per-row work before
+the stat and the bandwidth’s quartiles; the fast layer’s is the passes
+over the stored values. The 2D layers evaluate the Gaussian kernel of
+every row at the grid points near it, in parallel, without the
+matrices.</p>
+</div>
+<div class="section level2">
+<h2 id="boxplots-violins-and-summaries">Boxplots, violins and summaries<a class="anchor" aria-label="anchor" href="#boxplots-violins-and-summaries"></a>
+</h2>
+<p><code><a href="https://ggplot2.tidyverse.org/reference/geom_boxplot.html" class="external-link">geom_boxplot()</a></code> of a value by a character column with 5
+and with 200 levels, <code><a href="https://ggplot2.tidyverse.org/reference/geom_violin.html" class="external-link">geom_violin()</a></code> with 5 levels, and
+<code><a href="https://ggplot2.tidyverse.org/reference/stat_summary.html" class="external-link">stat_summary()</a></code> (the default <code><a href="https://ggplot2.tidyverse.org/reference/mean_se.html" class="external-link">mean_se()</a></code>) at 50
+integer x values, against the fast layers. The values are normal plus
+exponential, so every box has outliers; at 10 million rows about 200,000
+of them, which both layers draw. “Largest difference” is the largest
+difference in any numeric column of the layer data, relative to that
+column’s largest value (0: identical):</p>
+<table class="table">
+<colgroup>
+<col width="32%">
+<col width="12%">
+<col width="9%">
+<col width="8%">
+<col width="15%">
+<col width="22%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">layer</th>
+<th align="left">rows</th>
+<th align="right">ggplot2</th>
+<th align="right">ggfast</th>
+<th align="right">times faster</th>
+<th align="right">largest difference</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">boxplot, 5 groups</td>
+<td align="left">1 million</td>
+<td align="right">0.54 s</td>
+<td align="right">0.20 s</td>
+<td align="right">2.7x</td>
+<td align="right">0</td>
+</tr>
+<tr class="even">
+<td align="left">boxplot, 5 groups</td>
+<td align="left">10 million</td>
+<td align="right">4.78 s</td>
+<td align="right">1.06 s</td>
+<td align="right">4.5x</td>
+<td align="right">0</td>
+</tr>
+<tr class="odd">
+<td align="left">boxplot, 200 groups</td>
+<td align="left">1 million</td>
+<td align="right">1.40 s</td>
+<td align="right">1.09 s</td>
+<td align="right">1.3x</td>
+<td align="right">0</td>
+</tr>
+<tr class="even">
+<td align="left">boxplot, 200 groups</td>
+<td align="left">10 million</td>
+<td align="right">6.05 s</td>
+<td align="right">1.56 s</td>
+<td align="right">3.9x</td>
+<td align="right">0</td>
+</tr>
+<tr class="odd">
+<td align="left">violin, 5 groups</td>
+<td align="left">1 million</td>
+<td align="right">0.44 s</td>
+<td align="right">0.19 s</td>
+<td align="right">2.4x</td>
+<td align="right">2.1e-15</td>
+</tr>
+<tr class="even">
+<td align="left">violin, 5 groups</td>
+<td align="left">10 million</td>
+<td align="right">3.28 s</td>
+<td align="right">0.92 s</td>
+<td align="right">3.6x</td>
+<td align="right">7.3e-15</td>
+</tr>
+<tr class="odd">
+<td align="left">stat_summary(), 50 x values</td>
+<td align="left">1 million</td>
+<td align="right">0.47 s</td>
+<td align="right">0.14 s</td>
+<td align="right">3.3x</td>
+<td align="right">2.2e-16</td>
+</tr>
+<tr class="even">
+<td align="left">stat_summary(), 50 x values</td>
+<td align="left">10 million</td>
+<td align="right">4.43 s</td>
+<td align="right">0.65 s</td>
+<td align="right">6.8x</td>
+<td align="right">2.2e-16</td>
+</tr>
+</tbody>
+</table>
+<p>At 1 million rows the gain is small, and smallest with 200 boxes:
+there ggplot2’s drawing of the boxes and outliers, which the fast layers
+do not change, takes most of the time.</p>
 </div>
 <div class="section level2">
 <h2 id="where-the-time-goes">Where the time goes<a class="anchor" aria-label="anchor" href="#where-the-time-goes"></a>
@@ -832,16 +1232,31 @@ layers, kernels</td>
 <td align="right">3.9 to 11.5</td>
 </tr>
 <tr class="odd">
-<td align="left">histograms, 2D bins and hexagons</td>
-<td align="left">2026-12-07</td>
-<td align="right">4.2 to 10.7</td>
+<td align="left">dense lines and steps</td>
+<td align="left">2026-12-08</td>
+<td align="right">12.6 to 55.4</td>
 </tr>
 <tr class="even">
+<td align="left">histograms, 2D bins, hexagons and counts</td>
+<td align="left">2026-12-07</td>
+<td align="right">4.2 to 20.3</td>
+</tr>
+<tr class="odd">
+<td align="left">densities</td>
+<td align="left">2026-12-08</td>
+<td align="right">26.3 to 38.9</td>
+</tr>
+<tr class="even">
+<td align="left">boxplots, violins and summaries</td>
+<td align="left">2026-12-08</td>
+<td align="right">10.7 to 13.5</td>
+</tr>
+<tr class="odd">
 <td align="left">100 million rows</td>
 <td align="left">not recorded</td>
 <td align="right">7.7 to 33.3</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">character or factor colour</td>
 <td align="left">2026-12-07</td>
 <td align="right">7.7 to 9.1</td>
@@ -855,8 +1270,11 @@ To run them yourself, from the package source after installing it:</p>
 <span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="fu">sh</span> bench/run_1e8.sh 1e8   <span class="co"># needs about 4 GB of free memory</span></span>
 <span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="ex">Rscript</span> bench/line_family.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
 <span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a><span class="ex">Rscript</span> bench/path_dense.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
-<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a><span class="ex">Rscript</span> bench/scatter_features.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7 <span class="at">--stock_max</span><span class="op">=</span>1e7</span>
-<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a><span class="ex">Rscript</span> bench/bins.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span></code></pre></div>
+<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a><span class="ex">Rscript</span> bench/line_dense.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
+<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a><span class="ex">Rscript</span> bench/scatter_features.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7 <span class="at">--stock_max</span><span class="op">=</span>1e7</span>
+<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a><span class="ex">Rscript</span> bench/bins.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
+<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a><span class="ex">Rscript</span> bench/density.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span>
+<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a><span class="ex">Rscript</span> bench/summaries.R <span class="at">--sizes</span><span class="op">=</span>1e6,1e7</span></code></pre></div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

@@ -14,8 +14,8 @@
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><link href="extra.css" rel="stylesheet">
 <meta property="og:title" content="Fast ggplot2 Layers for Large Data">
-<meta name="description" content="Line and scatter plot layers for ggplot2 that reduce large data to what the output device can show before ggplot2 processes it. geom_line_fast() keeps the first, last, lowest and highest point of each line in each of a few buckets per pixel (M4 decimation). geom_point_fast() counts the points in each pixel and draws one count image per panel, with a count legend and optional blending of discrete colours. Histogram, 2D bin and hexagon layers give the same output as ggplot2 and count in Rust. The reduction runs in Rust code.">
-<meta property="og:description" content="Line and scatter plot layers for ggplot2 that reduce large data to what the output device can show before ggplot2 processes it. geom_line_fast() keeps the first, last, lowest and highest point of each line in each of a few buckets per pixel (M4 decimation). geom_point_fast() counts the points in each pixel and draws one count image per panel, with a count legend and optional blending of discrete colours. Histogram, 2D bin and hexagon layers give the same output as ggplot2 and count in Rust. The reduction runs in Rust code.">
+<meta name="description" content="Line and scatter plot layers for ggplot2 that reduce large data to what the output device can show before ggplot2 processes it. geom_line_fast() keeps the first, last, lowest and highest point of each line in each of a few buckets per pixel (M4 decimation). geom_point_fast() counts the points in each pixel and draws one count image per panel, with a count legend and optional blending of discrete colours. Histogram, 2D bin and hexagon layers give the same output as ggplot2 and count in Rust; density layers give the same curves and contours up to rounding. The reduction runs in Rust code.">
+<meta property="og:description" content="Line and scatter plot layers for ggplot2 that reduce large data to what the output device can show before ggplot2 processes it. geom_line_fast() keeps the first, last, lowest and highest point of each line in each of a few buckets per pixel (M4 decimation). geom_point_fast() counts the points in each pixel and draws one count image per panel, with a count legend and optional blending of discrete colours. Histogram, 2D bin and hexagon layers give the same output as ggplot2 and count in Rust; density layers give the same curves and contours up to rounding. The reduction runs in Rust code.">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -107,7 +107,7 @@ Four plots of 10 million rows each, drawn with the fast layers.
 <td>
 <code><a href="reference/geom_line_fast.html">geom_line_fast()</a></code>, <code><a href="reference/geom_step_fast.html">geom_step_fast()</a></code>
 </td>
-<td>the first, last, lowest and highest row</td>
+<td>the first, last, lowest and highest row; a noisy line is drawn as an image</td>
 </tr>
 <tr>
 <td>
@@ -172,6 +172,39 @@ Four plots of 10 million rows each, drawn with the fast layers.
 </td>
 <td>the same tiles and hexagons, without hexbin</td>
 </tr>
+<tr>
+<td>
+<code><a href="reference/geom_boxplot_fast.html">geom_boxplot_fast()</a></code>, <code><a href="reference/geom_violin_fast.html">geom_violin_fast()</a></code>
+</td>
+<td>the same boxes, outliers and violins</td>
+</tr>
+<tr>
+<td><code><a href="reference/stat_summary_fast.html">stat_summary_fast()</a></code></td>
+<td>the same summaries for <code><a href="https://ggplot2.tidyverse.org/reference/mean_se.html" class="external-link">mean_se()</a></code>, <code>median</code>, <code>min</code>, <code>max</code> and the like; means to about 1e-12</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Densities.</strong> The same layer data as ggplot2, up to rounding; the passes over every row run in Rust.</p>
+<table class="table">
+<colgroup>
+<col width="50%">
+<col width="50%">
+</colgroup>
+<thead><tr>
+<th>layer</th>
+<th>gives</th>
+</tr></thead>
+<tbody>
+<tr>
+<td><code><a href="reference/geom_density_fast.html">geom_density_fast()</a></code></td>
+<td>the same curves (within 1e-9 of the largest value)</td>
+</tr>
+<tr>
+<td>
+<code><a href="reference/geom_density_2d_fast.html">geom_density_2d_fast()</a></code>, <code><a href="reference/geom_density_2d_fast.html">geom_density_2d_filled_fast()</a></code>
+</td>
+<td>the same contours, from <code><a href="https://rdrr.io/pkg/MASS/man/kde2d.html" class="external-link">MASS::kde2d()</a></code>’s exact sums</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -221,15 +254,17 @@ Four plots of 10 million rows each, drawn with the fast layers.
 </h2>
 <ul>
 <li>
-<strong>Lines, steps, ribbons, areas.</strong> Every pixel column keeps its exact extremes, but where a line is dense and noisy the reduced one comes out slightly thinner and lighter. Raise <code>multiplier</code>, or use the ggplot2 layer when the picture must match exactly.</li>
+<strong>Lines, steps, ribbons, areas.</strong> Every pixel column keeps its exact extremes. A line or step that is dense and noisy, where the reduced one would come out thinner and lighter, is drawn as an image of the full line instead, which on ragg is within one level of <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> for a line of one opaque colour. Ribbon and area edges differ in anti-aliased pixels.</li>
 <li>
 <strong>Paths.</strong> The reduced path stays within 0.35 px of the full one. A dense path is drawn as an image instead, which on ragg is within one level of <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> for a path of one opaque colour.</li>
 <li>
 <strong>Scatter plots.</strong> With nothing set you see counts per pixel, with a <code>count</code> legend, instead of overlapping discs. A numeric colour alone shows the mean per pixel, a different picture from <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>, which shows whichever point was drawn last. With <code>size</code> or <code>alpha</code>, dense translucent regions differ slightly from ragg, which rounds to 8 bits after every point.</li>
 <li>
-<strong>Histograms, 2D bins, hexagons.</strong> Nothing changes; only sums of non-integer weights can differ in the last digits.</li>
+<strong>Histograms, 2D bins, hexagons, bars, counts.</strong> Nothing changes; only sums of non-integer weights can differ in the last digits.</li>
+<li>
+<strong>Densities.</strong> Nothing visible changes; the values differ from ggplot2’s by rounding only (about 1e-14 of the largest value).</li>
 </ul>
-<p>What a layer cannot draw this way, such as a mapped <code>shape</code>, it leaves to ggplot2, with a message. <a href="https://ian-flores.github.io/ggfast/articles/how-it-works.html">How it works</a> lists every such case.</p>
+<p>What a layer cannot draw this way, such as a point shape drawn as text, it leaves to ggplot2, with a message. <a href="https://ian-flores.github.io/ggfast/articles/how-it-works.html">How it works</a> lists every such case.</p>
 </div>
 <div class="section level2">
 <h2 id="learn-more">Learn more<a class="anchor" aria-label="anchor" href="#learn-more"></a>

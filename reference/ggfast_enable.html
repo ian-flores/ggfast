@@ -3,19 +3,31 @@
 geom_area(), geom_ribbon(), geom_path() and geom_point() layers
 draw through geom_line_fast(), geom_step_fast(), geom_area_fast(),
 geom_ribbon_fast(), geom_path_fast() and geom_point_fast(), and
-plain geom_histogram(), geom_freqpoly(), geom_bin_2d() and
-geom_hex() layers bin through geom_histogram_fast(),
-geom_freqpoly_fast(), geom_bin_2d_fast() and geom_hex_fast(), when
-their data is big, for the rest of the session. Your own code and every
+plain geom_histogram(), geom_freqpoly(), geom_bin_2d(),
+geom_hex(), geom_bar() and geom_count() layers bin or count through
+geom_histogram_fast(), geom_freqpoly_fast(), geom_bin_2d_fast(),
+geom_hex_fast(), geom_bar_fast() and geom_count_fast(), and
+plain geom_density(), geom_density_2d() and geom_density_2d_filled()
+layers compute through geom_density_fast(), geom_density_2d_fast()
+and geom_density_2d_filled_fast(), and plain geom_boxplot(),
+geom_violin() and stat_summary() layers compute through
+geom_boxplot_fast(), geom_violin_fast() and stat_summary_fast(),
+when their data is big, for the rest of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. ggfast_disable() turns it off."><meta property="og:description" content="ggfast_enable() makes plain geom_line(), geom_step(),
 geom_area(), geom_ribbon(), geom_path() and geom_point() layers
 draw through geom_line_fast(), geom_step_fast(), geom_area_fast(),
 geom_ribbon_fast(), geom_path_fast() and geom_point_fast(), and
-plain geom_histogram(), geom_freqpoly(), geom_bin_2d() and
-geom_hex() layers bin through geom_histogram_fast(),
-geom_freqpoly_fast(), geom_bin_2d_fast() and geom_hex_fast(), when
-their data is big, for the rest of the session. Your own code and every
+plain geom_histogram(), geom_freqpoly(), geom_bin_2d(),
+geom_hex(), geom_bar() and geom_count() layers bin or count through
+geom_histogram_fast(), geom_freqpoly_fast(), geom_bin_2d_fast(),
+geom_hex_fast(), geom_bar_fast() and geom_count_fast(), and
+plain geom_density(), geom_density_2d() and geom_density_2d_filled()
+layers compute through geom_density_fast(), geom_density_2d_fast()
+and geom_density_2d_filled_fast(), and plain geom_boxplot(),
+geom_violin() and stat_summary() layers compute through
+geom_boxplot_fast(), geom_violin_fast() and stat_summary_fast(),
+when their data is big, for the rest of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. ggfast_disable() turns it off."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -62,10 +74,16 @@ edited. ggfast_disable() turns it off."></head><body>
 <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_ribbon()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> layers
 draw through <code><a href="geom_line_fast.html">geom_line_fast()</a></code>, <code><a href="geom_step_fast.html">geom_step_fast()</a></code>, <code><a href="geom_area_fast.html">geom_area_fast()</a></code>,
 <code><a href="geom_ribbon_fast.html">geom_ribbon_fast()</a></code>, <code><a href="geom_path_fast.html">geom_path_fast()</a></code> and <code><a href="geom_point_fast.html">geom_point_fast()</a></code>, and
-plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_freqpoly()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code> and
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code> layers bin through <code><a href="geom_histogram_fast.html">geom_histogram_fast()</a></code>,
-<code><a href="geom_freqpoly_fast.html">geom_freqpoly_fast()</a></code>, <code><a href="geom_bin_2d_fast.html">geom_bin_2d_fast()</a></code> and <code><a href="geom_hex_fast.html">geom_hex_fast()</a></code>, when
-their data is big, for the rest of the session. Your own code and every
+plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_freqpoly()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code>,
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_bar()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_count.html" class="external-link">geom_count()</a></code> layers bin or count through
+<code><a href="geom_histogram_fast.html">geom_histogram_fast()</a></code>, <code><a href="geom_freqpoly_fast.html">geom_freqpoly_fast()</a></code>, <code><a href="geom_bin_2d_fast.html">geom_bin_2d_fast()</a></code>,
+<code><a href="geom_hex_fast.html">geom_hex_fast()</a></code>, <code><a href="geom_bar_fast.html">geom_bar_fast()</a></code> and <code><a href="geom_count_fast.html">geom_count_fast()</a></code>, and
+plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_density.html" class="external-link">geom_density()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_density_2d.html" class="external-link">geom_density_2d()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_density_2d.html" class="external-link">geom_density_2d_filled()</a></code>
+layers compute through <code><a href="geom_density_fast.html">geom_density_fast()</a></code>, <code><a href="geom_density_2d_fast.html">geom_density_2d_fast()</a></code>
+and <code><a href="geom_density_2d_fast.html">geom_density_2d_filled_fast()</a></code>, and plain <code><a href="https://ggplot2.tidyverse.org/reference/geom_boxplot.html" class="external-link">geom_boxplot()</a></code>,
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_violin.html" class="external-link">geom_violin()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/stat_summary.html" class="external-link">stat_summary()</a></code> layers compute through
+<code><a href="geom_boxplot_fast.html">geom_boxplot_fast()</a></code>, <code><a href="geom_violin_fast.html">geom_violin_fast()</a></code> and <code><a href="stat_summary_fast.html">stat_summary_fast()</a></code>,
+when their data is big, for the rest of the session. Your own code and every
 package that builds plots with ggplot2 get the fast layers without being
 edited. <code>ggfast_disable()</code> turns it off.</p>
     </div>
@@ -82,13 +100,19 @@ edited. <code>ggfast_disable()</code> turns it off.</p>
 <span>  areas <span class="op">=</span> <span class="va">lines</span>,</span>
 <span>  paths <span class="op">=</span> <span class="va">lines</span>,</span>
 <span>  bins <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  bin_rows <span class="op">=</span> <span class="fl">1e+05</span></span>
+<span>  bin_rows <span class="op">=</span> <span class="fl">1e+05</span>,</span>
+<span>  density <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  density_rows <span class="op">=</span> <span class="fl">1e+05</span>,</span>
+<span>  summaries <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  summary_rows <span class="op">=</span> <span class="fl">1e+05</span>,</span>
+<span>  raster <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"ggfast.raster"</span>, <span class="fu">raster_default</span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu">ggfast_disable</span><span class="op">(</span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu">ggfast_enabled</span><span class="op">(</span></span>
-<span>  layer <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"any"</span>, <span class="st">"lines"</span>, <span class="st">"points"</span>, <span class="st">"steps"</span>, <span class="st">"areas"</span>, <span class="st">"paths"</span>, <span class="st">"bins"</span><span class="op">)</span></span>
+<span>  layer <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"any"</span>, <span class="st">"lines"</span>, <span class="st">"points"</span>, <span class="st">"steps"</span>, <span class="st">"areas"</span>, <span class="st">"paths"</span>, <span class="st">"bins"</span>, <span class="st">"density"</span>,</span>
+<span>    <span class="st">"summaries"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -122,19 +146,49 @@ family alone.</p></dd>
 
 
 <dt id="arg-bins">bins<a class="anchor" aria-label="anchor" href="#arg-bins"></a></dt>
-<dd><p>Switch <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_freqpoly()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code>
-and <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code> layers, and <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">stat_bin()</a></code> layers drawn as lines, steps,
-areas or points.</p></dd>
+<dd><p>Switch <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_freqpoly()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code>,
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_bar()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_count.html" class="external-link">geom_count()</a></code> layers, and <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">stat_bin()</a></code>
+layers drawn as lines, steps, areas or points.</p></dd>
 
 
 <dt id="arg-bin-rows">bin_rows<a class="anchor" aria-label="anchor" href="#arg-bin-rows"></a></dt>
-<dd><p>Use the fast path only for binned layers with more rows
-than this.</p></dd>
+<dd><p>Use the fast path only for binned and count layers with
+more rows than this.</p></dd>
+
+
+<dt id="arg-density">density<a class="anchor" aria-label="anchor" href="#arg-density"></a></dt>
+<dd><p>Switch <code><a href="https://ggplot2.tidyverse.org/reference/geom_density.html" class="external-link">geom_density()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_density_2d.html" class="external-link">geom_density_2d()</a></code> and
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_density_2d.html" class="external-link">geom_density_2d_filled()</a></code> layers, and other layers with their stats.</p></dd>
+
+
+<dt id="arg-density-rows">density_rows<a class="anchor" aria-label="anchor" href="#arg-density-rows"></a></dt>
+<dd><p>Use the fast path only for density layers with more
+rows than this.</p></dd>
+
+
+<dt id="arg-summaries">summaries<a class="anchor" aria-label="anchor" href="#arg-summaries"></a></dt>
+<dd><p>Switch <code><a href="https://ggplot2.tidyverse.org/reference/geom_boxplot.html" class="external-link">geom_boxplot()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_violin.html" class="external-link">geom_violin()</a></code> layers, and
+<code><a href="https://ggplot2.tidyverse.org/reference/stat_summary.html" class="external-link">stat_summary()</a></code> layers with a summary computed in Rust.</p></dd>
+
+
+<dt id="arg-summary-rows">summary_rows<a class="anchor" aria-label="anchor" href="#arg-summary-rows"></a></dt>
+<dd><p>Use the fast path only for boxplot, violin and summary
+layers with more rows than this.</p></dd>
+
+
+<dt id="arg-raster">raster<a class="anchor" aria-label="anchor" href="#arg-raster"></a></dt>
+<dd><p>How switched <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_step()</a></code> and <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code>
+layers are drawn, as the argument of the same name of
+<code><a href="geom_line_fast.html">geom_line_fast()</a></code>, <code><a href="geom_step_fast.html">geom_step_fast()</a></code> and <code><a href="geom_path_fast.html">geom_path_fast()</a></code>: <code>NA</code>
+draws a noisy line or a dense path as an image, <code>TRUE</code> always when
+supported, <code>FALSE</code> never (the reduced rows are drawn). Defaults to the
+option <code>ggfast.raster</code> (<code>NA</code> when it is not set), read when
+<code>ggfast_enable()</code> is called.</p></dd>
 
 
 <dt id="arg-layer">layer<a class="anchor" aria-label="anchor" href="#arg-layer"></a></dt>
 <dd><p>Which switch to report: <code>"any"</code>, <code>"lines"</code>, <code>"points"</code>,
-<code>"steps"</code>, <code>"areas"</code>, <code>"paths"</code> or <code>"bins"</code>.</p></dd>
+<code>"steps"</code>, <code>"areas"</code>, <code>"paths"</code>, <code>"bins"</code>, <code>"density"</code> or <code>"summaries"</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -152,45 +206,74 @@ another package's geom);</p></li>
 <li><p>its stat is the geom's default and its position is identity, except
 that <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code> keeps its defaults <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">stat_align()</a></code> and
 <code><a href="https://ggplot2.tidyverse.org/reference/position_stack.html" class="external-link">position_stack()</a></code> (or uses <code><a href="https://ggplot2.tidyverse.org/reference/position_identity.html" class="external-link">position_identity()</a></code>);</p></li>
-<li><p>the positions are continuous and the coord is linear
-(<code><a href="https://ggplot2.tidyverse.org/reference/coord_cartesian.html" class="external-link">coord_cartesian()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/coord_flip.html" class="external-link">coord_flip()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/coord_fixed.html" class="external-link">coord_fixed()</a></code>);</p></li>
+<li><p>the positions are continuous and, except for points, the coord is
+linear (<code><a href="https://ggplot2.tidyverse.org/reference/coord_cartesian.html" class="external-link">coord_cartesian()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/coord_flip.html" class="external-link">coord_flip()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/coord_fixed.html" class="external-link">coord_fixed()</a></code>); points
+are switched on any coord (on a non-linear one, such as
+<code><a href="https://ggplot2.tidyverse.org/reference/coord_transform.html" class="external-link">coord_transform()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/coord_radial.html" class="external-link">coord_polar()</a></code> or <code><a href="https://ggplot2.tidyverse.org/reference/coord_radial.html" class="external-link">coord_radial()</a></code>, the fast
+layer works on the positions after the coord's transform);</p></li>
 <li><p>for points, the only mapped aesthetics are x, y, <code>group</code>, <code>colour</code>
-(discrete with at most 64 levels, or numeric), <code>size</code> and <code>alpha</code>
-(discrete or numeric), and either nothing is set, or <code>size</code>, <code>alpha</code>,
-<code>shape</code> (16, 19, 20 or <code>"."</code>) or <code>stroke</code> is set, optionally with a
-constant <code>colour</code> (<code>geom_point(colour = "red")</code> alone is not
+(discrete with at most 64 levels, or numeric), <code>size</code>, <code>alpha</code> and
+<code>fill</code> (discrete or numeric), <code>shape</code> (discrete) and <code>stroke</code>
+(numeric), and either nothing is set, or <code>size</code>, <code>alpha</code>, <code>shape</code> (0
+to 25 or <code>"."</code>) or <code>stroke</code> is set, optionally with a constant
+<code>colour</code> and <code>fill</code> (<code>geom_point(colour = "red")</code> alone is not
 switched);</p></li>
 <li><p>for binned layers, the geom and stat are those of <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code>,
 <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_freqpoly()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">geom_bin_2d()</a></code> or <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code>, or of <code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">stat_bin()</a></code>,
 <code><a href="https://ggplot2.tidyverse.org/reference/geom_bin_2d.html" class="external-link">stat_bin_2d()</a></code> or <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">stat_bin_hex()</a></code> with their default geoms, or of
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">stat_bin()</a></code> with <code>geom = "line"</code>, <code>"step"</code>, <code>"area"</code> or <code>"point"</code>
-(any position, coord and arguments). A layer with <code>stat = "bin"</code> is
-only ever switched as a binned layer, never as a line or point layer;
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">stat_bin()</a></code> with <code>geom = "line"</code>, <code>"step"</code>, <code>"area"</code> or <code>"point"</code>,
+and for count layers those of <code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_bar()</a></code> / <code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">stat_count()</a></code> and
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_count.html" class="external-link">geom_count()</a></code> / <code><a href="https://ggplot2.tidyverse.org/reference/geom_count.html" class="external-link">stat_sum()</a></code> (any position, coord and arguments). A
+layer with <code>stat = "bin"</code> or <code>stat = "sum"</code> is only ever switched as a
+binned or count layer, never as a line or point layer;
 <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code> is switched only if the hexbin package is installed, so
-that a plot that fails without it still fails.</p></li>
+that a plot that fails without it still fails;</p></li>
+<li><p>for density layers, the stat is that of <code><a href="https://ggplot2.tidyverse.org/reference/geom_density.html" class="external-link">geom_density()</a></code> (drawn as a
+density, area, line, path, step or points, e.g. <code><a href="https://ggplot2.tidyverse.org/reference/geom_density.html" class="external-link">stat_density()</a></code> or
+<code>geom_line(stat = "density")</code>), <code><a href="https://ggplot2.tidyverse.org/reference/geom_density_2d.html" class="external-link">geom_density_2d()</a></code> or
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_density_2d.html" class="external-link">geom_density_2d_filled()</a></code> (drawn with their default geoms, or as
+tiles, raster or points), with any position, coord and arguments. A
+layer with a density stat is never switched as a line, area or point
+layer; the 2D layers are switched only if MASS is installed;</p></li>
+<li><p>for summary layers, the geom and stat are those of <code><a href="https://ggplot2.tidyverse.org/reference/geom_boxplot.html" class="external-link">geom_boxplot()</a></code> /
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_boxplot.html" class="external-link">stat_boxplot()</a></code> or <code><a href="https://ggplot2.tidyverse.org/reference/geom_violin.html" class="external-link">geom_violin()</a></code> / <code><a href="https://ggplot2.tidyverse.org/reference/geom_violin.html" class="external-link">stat_ydensity()</a></code>, or the stat is
+<code><a href="https://ggplot2.tidyverse.org/reference/stat_summary.html" class="external-link">stat_summary()</a></code> (any geom) with a summary <code><a href="stat_summary_fast.html">stat_summary_fast()</a></code>
+computes in Rust (e.g. the default <code><a href="https://ggplot2.tidyverse.org/reference/mean_se.html" class="external-link">mean_se()</a></code>, or <code>fun = median</code>);
+<code><a href="https://ggplot2.tidyverse.org/reference/stat_summary.html" class="external-link">stat_summary()</a></code> with your own function is left alone. These are never
+switched as line or point layers.</p></li>
 </ul><p>Whether a switched layer then uses the fast path is decided each time
 the plot is built: only if the switch is still on and the layer has
 more than <code>line_rows</code> (lines, steps, areas, ribbons and paths),
-<code>point_rows</code> (points) or <code>bin_rows</code> (binned layers) rows. Otherwise it is
+<code>point_rows</code> (points), <code>bin_rows</code> (binned and count layers),
+<code>density_rows</code> (density layers) or <code>summary_rows</code> (boxplots, violins and
+summaries) rows. Otherwise it is
 drawn exactly as ggplot2 draws it, without a message; compare
 <code>nrow(layer_data(p))</code> with the rows of your data to see whether a layer
 was reduced. A stacked <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code> that cannot be reduced exactly (see
 <code><a href="geom_area_fast.html">geom_area_fast()</a></code>) is also drawn as ggplot2 draws it, without a message.
 Everything else is left alone.</p>
 <p>The switches change the picture by different amounts. The line-family
-swaps keep every bucket's extremes (paths: every point within 0.35 px;
-a switched path is never drawn as an image, see <code><a href="geom_path_fast.html">geom_path_fast()</a></code>),
+swaps keep every bucket's extremes (paths: every point within 0.35 px),
 so the drawing looks nearly the same (see the "Not pixel-identical"
-sections of each layer). The point swap depends on the layer: with
+sections of each layer). Switched lines, steps and paths are drawn as
+an image under the same conditions as <code><a href="geom_line_fast.html">geom_line_fast()</a></code>,
+<code><a href="geom_step_fast.html">geom_step_fast()</a></code> and <code><a href="geom_path_fast.html">geom_path_fast()</a></code> (a noisy line or a dense
+path; <code>raster = FALSE</code> draws their reduced rows instead), which on ragg
+gives the same pixels as the stock layer for one
+opaque colour. The point swap depends on the layer: with
 nothing set it draws counts per pixel instead of points (one raster per
 panel with a "count" legend); with a numeric colour, the mean colour
 value per pixel through the plot's colour scale (same colourbar); with
-size, alpha, shape or stroke set or size or alpha mapped, the points
-themselves as ragg draws them, each in its own colour (within a few
-levels of 255 per pixel, see <code><a href="geom_point_fast.html">geom_point_fast()</a></code>).
-The binned swaps
-draw the same bars, tiles and hexagons as ggplot2 (see the "Same output"
-sections of each layer). Turn any family off with its argument, e.g.
+size, alpha, shape or stroke set or size, alpha, shape, stroke or fill
+mapped, the points themselves as ragg draws them, each in its own colour
+(within a few levels of 255 per pixel, see <code><a href="geom_point_fast.html">geom_point_fast()</a></code>).
+The binned and count swaps
+draw the same bars, tiles, hexagons and points as ggplot2 (see the "Same output"
+sections of each layer); the density swaps the same curves and contours
+up to rounding (within 1e-9 of each column's largest value, see
+<code><a href="geom_density_fast.html">geom_density_fast()</a></code>); the summary swaps the same boxes, violins and
+summaries (means and sums to about 1e-12; violins as the density
+layers). Turn any family off with its argument, e.g.
 <code>points = FALSE</code>.</p>
 <p>The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
 at 1e5 rows <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> takes 0.22 s against 0.11 s for
@@ -226,7 +309,7 @@ your <code>.Rprofile</code>.</p>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Lower thresholds than the defaults, to keep the example small</span></span></span>
 <span class="r-in"><span><span class="fu">ggfast_enable</span><span class="op">(</span>line_rows <span class="op">=</span> <span class="fl">1e4</span>, point_rows <span class="op">=</span> <span class="fl">1e4</span>, bin_rows <span class="op">=</span> <span class="fl">1e4</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 10,000 rows, geom_point() above 10,000 rows, geom_histogram(), geom_freqpoly(), geom_bin_2d(), geom_hex() above 10,000 rows. Turn it off with ggfast_disable().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> ggfast is on for: geom_line(), geom_step(), geom_area(), geom_ribbon(), geom_path() above 10,000 rows, geom_point() above 10,000 rows, geom_histogram(), geom_freqpoly(), geom_bin_2d(), geom_hex(), geom_bar(), geom_count() above 10,000 rows, geom_density(), geom_density_2d(), geom_density_2d_filled() above 100,000 rows, geom_boxplot(), geom_violin(), stat_summary() above 100,000 rows. Turn it off with ggfast_disable().</span>
 <span class="r-in"><span><span class="fu">ggfast_enabled</span><span class="op">(</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] TRUE</span>
 <span class="r-in"><span></span></span>
@@ -255,9 +338,10 @@ your <code>.Rprofile</code>.</p>
 <span class="r-in"><span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>alpha <span class="op">=</span> <span class="fl">0.1</span><span class="op">)</span></span></span>
 <span class="r-plt img"><img src="ggfast_enable-5.png" alt="" width="700" height="433"></span>
 <span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co"># Not plain (shape 21 is not drawn by the fast layer): drawn by geom_point()</span></span></span>
+<span class="r-in"><span><span class="co"># Not plain (text shapes are not drawn by the fast layer): drawn by</span></span></span>
+<span class="r-in"><span><span class="co"># geom_point()</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">2000</span>, <span class="op">]</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span></span>
-<span class="r-in"><span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>shape <span class="op">=</span> <span class="fl">21</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>shape <span class="op">=</span> <span class="st">"a"</span><span class="op">)</span></span></span>
 <span class="r-plt img"><img src="ggfast_enable-6.png" alt="" width="700" height="433"></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu">ggfast_disable</span><span class="op">(</span><span class="op">)</span></span></span>

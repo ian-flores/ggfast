@@ -39,7 +39,7 @@ or the points themselves.
 - [`last_draw_geometry()`](https://ian-flores.github.io/ggfast/reference/last_draw_geometry.md)
   : Pixel geometry of the last images a geom_point_fast() layer drew
 
-## Histograms, 2D bins and hexagons
+## Histograms, 2D bins, hexagons and counts
 
 Drop-ins that give the same layer data as the ggplot2 layers and count
 every row in Rust.
@@ -52,6 +52,34 @@ every row in Rust.
   : Heatmap of 2D bin counts that bins in Rust
 - [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md)
   : Hexagon heatmap that bins in Rust, without the hexbin package
+- [`geom_bar_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bar_fast.md)
+  : Bar chart of counts that counts in Rust
+- [`geom_count_fast()`](https://ian-flores.github.io/ggfast/reference/geom_count_fast.md)
+  : Counts of overlapping points that counts in Rust
+
+## Densities
+
+Drop-ins that give the layer data of the ggplot2 layers up to rounding,
+with the passes over every row in Rust.
+
+- [`geom_density_fast()`](https://ian-flores.github.io/ggfast/reference/geom_density_fast.md)
+  : Smoothed density layer that bins in Rust
+- [`geom_density_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_density_2d_fast.md)
+  [`geom_density_2d_filled_fast()`](https://ian-flores.github.io/ggfast/reference/geom_density_2d_fast.md)
+  : 2D density contours with the kernel sums in Rust
+
+## Boxplots, violins and summaries
+
+Drop-ins that give the same layer data as the ggplot2 layers and compute
+each group’s statistics from every row in Rust.
+
+- [`geom_boxplot_fast()`](https://ian-flores.github.io/ggfast/reference/geom_boxplot_fast.md)
+  : Boxplots whose statistics are computed in Rust
+- [`geom_violin_fast()`](https://ian-flores.github.io/ggfast/reference/geom_violin_fast.md)
+  : Violins whose densities are computed from all rows, without ggplot2
+  processing every row
+- [`stat_summary_fast()`](https://ian-flores.github.io/ggfast/reference/stat_summary_fast.md)
+  : Summaries of y at each x, computed in Rust
 
 ## Lower-level layers
 

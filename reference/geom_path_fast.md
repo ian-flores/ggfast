@@ -23,7 +23,7 @@ geom_path_fast(
   arrow.fill = NULL,
   n_bins = NULL,
   multiplier = 4,
-  raster = NA,
+  raster = getOption("ggfast.raster", raster_default()),
   na.rm = FALSE,
   show.legend = NA,
   inherit.aes = TRUE
@@ -151,7 +151,10 @@ geom_path_fast(
 - raster:
 
   `NA` (default) draws a dense path as an image (see Details), `TRUE`
-  always when supported, `FALSE` never (the reduced rows are drawn).
+  always when supported, `FALSE` never (the reduced rows are drawn). The
+  default comes from the option `ggfast.raster` (`NA` when it is not
+  set), as for
+  [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md).
 
 - na.rm:
 
@@ -224,12 +227,15 @@ group (as
 [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
 then draws each group as one polyline); otherwise, and when the coord
 does not clip to the panel, the reduced rows are drawn, with a message.
-Layers switched by
-[`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-do not use raster mode: a dense
 [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-is drawn from its reduced rows. The stroking code is a port to Rust of
-parts of Anti-Grain Geometry 2.4 (see the LICENSE.note file).
+layers switched by
+[`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
+use raster mode under the same conditions. The stroking code is a port
+to Rust of parts of Anti-Grain Geometry 2.4 (see the LICENSE.note file);
+[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
+and
+[`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md)
+use it too.
 
 Groups follow ggplot2 (the `group` aesthetic if mapped, otherwise every
 discrete mapped aesthetic, within each facet panel); rows of a group

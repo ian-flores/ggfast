@@ -57,7 +57,7 @@ keep the line’s extremes.
 
 | layer | keeps |
 |----|----|
-| [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md), [`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md) | the first, last, lowest and highest row |
+| [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md), [`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md) | the first, last, lowest and highest row; a noisy line is drawn as an image |
 | [`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md), [`geom_area_fast()`](https://ian-flores.github.io/ggfast/reference/geom_area_fast.md) | the same for both edges; stacks whose groups share their x values |
 | [`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md) | a row each time the path moves a quarter pixel; a dense path is drawn as an image |
 
@@ -77,6 +77,16 @@ draws one image per panel, one cell per device pixel.
 |----|----|
 | [`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md), [`geom_freqpoly_fast()`](https://ian-flores.github.io/ggfast/reference/geom_freqpoly_fast.md) | the same bars and lines |
 | [`geom_bin_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bin_2d_fast.md), [`geom_hex_fast()`](https://ian-flores.github.io/ggfast/reference/geom_hex_fast.md) | the same tiles and hexagons, without hexbin |
+| [`geom_boxplot_fast()`](https://ian-flores.github.io/ggfast/reference/geom_boxplot_fast.md), [`geom_violin_fast()`](https://ian-flores.github.io/ggfast/reference/geom_violin_fast.md) | the same boxes, outliers and violins |
+| [`stat_summary_fast()`](https://ian-flores.github.io/ggfast/reference/stat_summary_fast.md) | the same summaries for [`mean_se()`](https://ggplot2.tidyverse.org/reference/mean_se.html), `median`, `min`, `max` and the like; means to about 1e-12 |
+
+**Densities.** The same layer data as ggplot2, up to rounding; the
+passes over every row run in Rust.
+
+| layer | gives |
+|----|----|
+| [`geom_density_fast()`](https://ian-flores.github.io/ggfast/reference/geom_density_fast.md) | the same curves (within 1e-9 of the largest value) |
+| [`geom_density_2d_fast()`](https://ian-flores.github.io/ggfast/reference/geom_density_2d_fast.md), [`geom_density_2d_filled_fast()`](https://ian-flores.github.io/ggfast/reference/geom_density_2d_fast.md) | the same contours, from [`MASS::kde2d()`](https://rdrr.io/pkg/MASS/man/kde2d.html)’s exact sums |
 
 ## How much faster
 
@@ -97,9 +107,12 @@ measured.
 ## What changes in the picture
 
 - **Lines, steps, ribbons, areas.** Every pixel column keeps its exact
-  extremes, but where a line is dense and noisy the reduced one comes
-  out slightly thinner and lighter. Raise `multiplier`, or use the
-  ggplot2 layer when the picture must match exactly.
+  extremes. A line or step that is dense and noisy, where the reduced
+  one would come out thinner and lighter, is drawn as an image of the
+  full line instead, which on ragg is within one level of
+  [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+  for a line of one opaque colour. Ribbon and area edges differ in
+  anti-aliased pixels.
 - **Paths.** The reduced path stays within 0.35 px of the full one. A
   dense path is drawn as an image instead, which on ragg is within one
   level of
@@ -112,11 +125,13 @@ measured.
   which shows whichever point was drawn last. With `size` or `alpha`,
   dense translucent regions differ slightly from ragg, which rounds to 8
   bits after every point.
-- **Histograms, 2D bins, hexagons.** Nothing changes; only sums of
-  non-integer weights can differ in the last digits.
+- **Histograms, 2D bins, hexagons, bars, counts.** Nothing changes; only
+  sums of non-integer weights can differ in the last digits.
+- **Densities.** Nothing visible changes; the values differ from
+  ggplot2’s by rounding only (about 1e-14 of the largest value).
 
-What a layer cannot draw this way, such as a mapped `shape`, it leaves
-to ggplot2, with a message. [How it
+What a layer cannot draw this way, such as a point shape drawn as text,
+it leaves to ggplot2, with a message. [How it
 works](https://ian-flores.github.io/ggfast/articles/how-it-works.html)
 lists every such case.
 
