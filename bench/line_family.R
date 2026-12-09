@@ -7,8 +7,9 @@
 #
 # Render target: ragg::agg_png 1600x1000 @72dpi. Timed region: build the
 # ggplot object, open the device, print(), dev.off(). Data generation is not
-# timed. Fast layers: 3 runs. Stock layers: 3 runs at sizes below 1e7 unless
-# the first run takes 30 s or more, 1 run at 1e7. The stacked area is not
+# timed. The two layers of a cell are timed in turn (see bench/timing.R: one
+# warm-up each, then interleaved runs; the minimum is the headline). The
+# stacked area is not
 # drawn by stock geom_area() at 1e7: ggplot2 stacks one x position at a time
 # (about 68 s at 1e6 rows) and stat_align() triples the positions, so it
 # would take over ten minutes and about 30 million intermediate rows.
@@ -17,6 +18,7 @@ suppressPackageStartupMessages({
   library(ggplot2)
   library(ggfast)
 })
+source(file.path("bench", "timing.R"))
 
 args <- list(sizes = "1e6,1e7", out = file.path("bench", "results"))
 for (a in commandArgs(TRUE)) {
@@ -26,6 +28,7 @@ for (a in commandArgs(TRUE)) {
 sizes <- as.numeric(strsplit(args$sizes, ",")[[1]])
 dir.create(args$out, showWarnings = FALSE, recursive = TRUE)
 stamp <- format(Sys.time(), "%Y%m%d-%H%M%S")
+start_uptime <- bench_uptime()
 
 render <- function(make) {
   f <- tempfile(fileext = ".png")
@@ -82,23 +85,25 @@ rows <- list()
 for (n in sizes) {
   d <- make_data(n)
   cs <- cells(d)
-  for (cell in names(cs)) for (layer in c("fast", "stock")) {
-    if (layer == "stock" && cell == "area_stack" && n >= 1e7) {
-      cat(sprintf("  %-12s n=%-6g %-5s skipped (see header)\n", cell, n, layer))
-      next
+  for (cell in names(cs)) {
+    layers <- c("fast", "stock")
+    if (cell == "area_stack" && n >= 1e7) {
+      cat(sprintf("  %-12s n=%-6g stock skipped (see header)\n", cell, n))
+      layers <- "fast"
     }
-    r <- render(cs[[cell]][[layer]])
-    times <- r$t
-    reps <- if (layer == "fast") 3L else if (n >= 1e7 || r$t >= 30) 1L else 3L
-    for (i in seq_len(reps - 1L)) times <- c(times, render(cs[[cell]][[layer]])$t)
-    kept <- if (layer == "fast") r$p@layers[[1]]$last_reduction$n_out %||% NA_integer_ else NA_integer_
-    rows[[length(rows) + 1L]] <- data.frame(
-      cell = cell, layer = layer, n = n, runs = length(times),
-      median_s = stats::median(times), min_s = min(times), max_s = max(times),
-      rows_drawn = kept)
-    cat(sprintf("  %-12s n=%-6g %-5s median %8.3f s  min %8.3f  max %8.3f  (%d runs)%s\n",
-                cell, n, layer, stats::median(times), min(times), max(times), length(times),
-                if (is.na(kept)) "" else sprintf("  rows drawn %d", kept)))
+    arms <- lapply(setNames(layers, layers), function(layer)
+      function(first) render(cs[[cell]][[layer]]))
+    tm <- interleave(arms)
+    for (layer in layers) {
+      times <- tm$times[[layer]]
+      kept <- if (layer == "fast") tm$first$fast$p@layers[[1]]$last_reduction$n_out %||% NA_integer_ else NA_integer_
+      rows[[length(rows) + 1L]] <- data.frame(
+        cell = cell, layer = layer, n = n, time_cols(times), rows_drawn = kept,
+        load = bench_load())
+      cat(sprintf("  %-12s n=%-6g %-5s min %8.3f s  median %8.3f  max %8.3f  (%d runs)%s\n",
+                  cell, n, layer, min(times), stats::median(times), max(times), length(times),
+                  if (is.na(kept)) "" else sprintf("  rows drawn %d", kept)))
+    }
   }
   rm(d, cs); invisible(gc())
 }
@@ -106,4 +111,5 @@ for (n in sizes) {
 out <- do.call(rbind, rows)
 f <- file.path(args$out, paste0("line_family_", stamp, ".csv"))
 utils::write.csv(out, f, row.names = FALSE)
+write_conditions(sub("[.]csv$", "", f), start_uptime)
 cat("wrote", f, "\n")

@@ -1,10 +1,14 @@
 # Plots of a Parquet file: collect() then ggplot2, collect() then the fast
 # layer, and the fast layer reading a ggfast_source() in batches.
 #
-# Each cell runs in a fresh R process under /usr/bin/time -l (macOS), which
-# gives its wall time and peak resident memory; the cell itself reports the
-# seconds from opening the file to the drawn PNG. Results go to
-# bench/results/sources.csv.
+# Each run of a cell is a fresh R process under /usr/bin/time -l (macOS),
+# which gives its wall time and peak resident memory; the cell itself
+# reports the seconds from opening the file to the drawn PNG. The cells of a
+# run are timed in turn (see bench/timing.R: one untimed warm-up process
+# each, which also warms the file cache, then interleaved runs; the minimum
+# is the headline). peak_mb is the largest peak over the timed runs.
+# Results go to bench/results/sources_<YYYYMMDD>.csv (cells already there
+# from the same day are kept, the ones run are replaced).
 #
 # Usage, from the package root, with ggfast, duckdb, dbplyr, arrow and
 # nanoarrow installed in the library R uses:
@@ -68,7 +72,9 @@ run_cell <- function(file, engine, layer, mode) {
 }
 
 run_all <- function(dir, rows = NULL) {
-  res_file <- file.path("bench", "results", "sources.csv")
+  source(file.path("bench", "timing.R"))
+  stem <- file.path("bench", "results", paste0("sources_", format(Sys.Date(), "%Y%m%d")))
+  res_file <- paste0(stem, ".csv")
   cells <- expand.grid(rows = c("1e+07", "1e+08"), engine = c("duckdb", "arrow"),
                        layer = names(layers), mode = c("stock", "collect", "stream"),
                        stringsAsFactors = FALSE)
@@ -81,38 +87,53 @@ run_all <- function(dir, rows = NULL) {
   # without finishing (stopped); not run
   cells <- cells[!(cells$mode == "stock" & cells$layer == "line"), ]
   if (!is.null(rows)) cells <- cells[cells$rows == rows, ]
-  before <- system("uptime", intern = TRUE)
-  # earlier results for other cells are kept
-  out <- if (file.exists(res_file)) utils::read.csv(res_file, colClasses = c(rows = "character"))
-  if (!is.null(out)) {
-    key <- function(d) paste(d$rows, d$engine, d$layer, d$mode)
-    out <- out[!key(out) %in% key(cells), ]
-  }
-  for (i in seq_len(nrow(cells))) {
-    cl <- cells[i, ]
+  before <- bench_uptime()
+  one_run <- function(cl) {
     file <- file.path(dir, sprintf("rows_%s.parquet", cl$rows))
     tf <- tempfile()
     so <- system2("/usr/bin/time", c("-l", "caffeinate", "-is", file.path(R.home("bin"), "Rscript"),
                                      "bench/sources.R", "cell", file, cl$engine, cl$layer, cl$mode),
                   stdout = TRUE, stderr = tf)
     err <- readLines(tf)
+    unlink(tf)
     plot_s <- suppressWarnings(as.numeric(sub("RESULT ", "", grep("^RESULT", so, value = TRUE))))
     rss <- as.numeric(sub("^ *([0-9]+) +maximum resident set size.*", "\\1",
                           grep("maximum resident set size", err, value = TRUE)))
     wall <- as.numeric(sub("^ *([0-9.]+) real.*", "\\1", grep(" real ", err, value = TRUE)))
-    row <- data.frame(cl, seconds = if (length(plot_s)) plot_s else NA_real_,
-                      wall_seconds = if (length(wall)) wall else NA_real_,
-                      peak_mb = if (length(rss)) round(rss / 2^20) else NA_real_,
-                      ok = length(plot_s) == 1L)
-    print(row)
-    out <- rbind(out, row)
-    utils::write.csv(out, res_file, row.names = FALSE)
+    list(t = if (length(plot_s) == 1L) plot_s else NA_real_,
+         wall = if (length(wall)) wall else NA_real_,
+         mb = if (length(rss)) rss / 2^20 else NA_real_)
   }
-  cat(paste("date:", format(Sys.Date())),
-      paste("machine:", Sys.info()[["machine"]], R.version.string),
-      paste("cells:", rows %||% "all"),
-      paste("before:", before), paste("after:", system("uptime", intern = TRUE)),
-      file = file.path("bench", "results", "sources_conditions.txt"), sep = "\n", append = TRUE)
+  keys <- paste(cells$rows, cells$engine, cells$layer, cells$mode)
+  extra <- setNames(rep(list(list(wall = numeric(), mb = numeric())), nrow(cells)), keys)
+  arms <- lapply(setNames(seq_len(nrow(cells)), keys), function(i) function(first) {
+    r <- one_run(cells[i, ])
+    if (!first) {
+      extra[[keys[i]]]$wall <<- c(extra[[keys[i]]]$wall, r$wall)
+      extra[[keys[i]]]$mb <<- c(extra[[keys[i]]]$mb, r$mb)
+    }
+    r
+  })
+  tm <- interleave(arms)
+  new <- do.call(rbind, lapply(seq_len(nrow(cells)), function(i) {
+    t <- tm$times[[keys[i]]]
+    ok <- length(t) > 0 && !anyNA(t)
+    data.frame(cells[i, ], seconds = if (ok) min(t) else NA_real_,
+               median_s = if (ok) stats::median(t) else NA_real_,
+               max_s = if (ok) max(t) else NA_real_, runs = length(t),
+               wall_seconds = min(extra[[keys[i]]]$wall),
+               peak_mb = round(max(extra[[keys[i]]]$mb)), ok = ok)
+  }))
+  print(new, row.names = FALSE)
+  out <- if (file.exists(res_file)) utils::read.csv(res_file, colClasses = c(rows = "character"))
+  if (!is.null(out)) {
+    key <- function(d) paste(d$rows, d$engine, d$layer, d$mode)
+    out <- out[!key(out) %in% key(cells), ]
+  }
+  out <- rbind(out, new)
+  utils::write.csv(out, res_file, row.names = FALSE)
+  cond <- paste0(stem, "_", gsub("[+]", "", rows %||% "all"))
+  write_conditions(cond, before, paste("cells:", rows %||% "all"))
   invisible(out)
 }
 

@@ -1,0 +1,35 @@
+line data generation: 2.81 s
+m4 kernel alone (6400 bins): 0.326 s
+aesthetic evaluation x,y (column lookup): 0.0010 s
+    warm-up j_line_fast_layer 5.737 s, j2_line_fast_m4_rows 0.995 s -> runs 10/20
+              cell     n build_s gtable_s draw_s total_s runs median_total_s
+ j_line_fast_layer 1e+08   1.626    0.018  3.693   5.337   10         5.8005
+ max_total_s rows_drawn           load
+       5.988          3 6.69 3.37 2.74
+                 cell     n build_s gtable_s draw_s total_s runs median_total_s
+ j2_line_fast_m4_rows 1e+08   0.652    0.029    0.1   0.781   20          0.787
+ max_total_s rows_drawn           load
+       1.179      25497 6.69 3.37 2.74
+scatter data generation: 7.71 s
+bin2d kernel alone (rayon, 10 threads): 0.052 s
+    warm-up k_point_fast_layer 0.776 s, k3_point_fast_colour 1.255 s -> runs 20/15
+               cell     n build_s gtable_s draw_s total_s runs median_total_s
+ k_point_fast_layer 1e+08   0.399    0.031  0.199   0.629   20          0.647
+ max_total_s rows_drawn           load
+       0.705       3573 4.11 3.15 2.69
+                 cell     n build_s gtable_s draw_s total_s runs median_total_s
+ k3_point_fast_colour 1e+08   0.809     0.06  0.224   1.093   15          1.106
+ max_total_s rows_drawn           load
+       1.117       3573 4.11 3.15 2.69
+
+## 1e8 results
+                 cell     n build_s gtable_s draw_s total_s runs median_total_s
+    j_line_fast_layer 1e+08   1.626    0.018  3.693   5.337   10          5.801
+ j2_line_fast_m4_rows 1e+08   0.652    0.029  0.100   0.781   20          0.787
+   k_point_fast_layer 1e+08   0.399    0.031  0.199   0.629   20          0.647
+ k3_point_fast_colour 1e+08   0.809    0.060  0.224   1.093   15          1.106
+ max_total_s rows_drawn           load
+       5.988          3 6.69 3.37 2.74
+       1.179      25497 6.69 3.37 2.74
+       0.705       3573 4.11 3.15 2.69
+       1.117       3573 4.11 3.15 2.69

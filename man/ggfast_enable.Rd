@@ -205,8 +205,8 @@ Turn any family off with its argument, e.g.
 \code{points = FALSE}.
 
 The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
-at 1e5 rows \code{geom_line()} takes 0.22 s against 0.11 s for
-\code{\link[=geom_line_fast]{geom_line_fast()}}, and \code{geom_point()} 0.51 s against 0.25 s for
+at 1e5 rows \code{geom_line()} takes 0.21 s against 0.10 s for
+\code{\link[=geom_line_fast]{geom_line_fast()}}, and \code{geom_point()} 0.49 s against 0.30 s for
 \code{\link[=geom_point_fast]{geom_point_fast()}}; below that the time saved is small and the plain
 layers show the data exactly.
 }

@@ -9,12 +9,12 @@
 #
 # Render target: ragg::agg_png 1600x1000 @72dpi. Timed region: build the
 # ggplot object, open the device, print(), dev.off(). Data generation is not
-# timed. Each cell is run 3 times and the median reported; a run over 60 s
-# is not repeated, and a stock cell whose first run takes over 300 s is not
-# run at the next size. geom_col() stock is run at 1e6 only: it stacks with
+# timed. Each cell's two layers are timed in turn (see bench/timing.R: one
+# warm-up each, then interleaved runs; the minimum is the headline), and a
+# stock cell whose warm-up takes over 300 s is not run at the next size. geom_col() stock is run at 1e6 only: it stacks with
 # one R call per x position (17 s at 1e6 here); a single run at 1e7 was
 # stopped after 9 minutes on 2026-12-08.
-# Fidelity: where both layers ran at a size, the PNGs of their first runs
+# Fidelity: where both layers ran at a size, the PNGs of their warm-up runs
 # are compared: the largest difference of any channel (0-255) and the share
 # of pixels that differ at all. The load average is recorded before and
 # after each size, as the machine may not be idle.
@@ -23,6 +23,7 @@ suppressPackageStartupMessages({
   library(ggplot2)
   library(ggfast)
 })
+source(file.path("bench", "timing.R"))
 
 args <- list(sizes = "1e6,1e7", out = file.path("bench", "results"), cells = "")
 for (a in commandArgs(TRUE)) {
@@ -32,6 +33,7 @@ for (a in commandArgs(TRUE)) {
 sizes <- as.numeric(strsplit(args$sizes, ",")[[1]])
 dir.create(args$out, showWarnings = FALSE, recursive = TRUE)
 stamp <- format(Sys.time(), "%Y%m%d-%H%M%S")
+start_uptime <- bench_uptime()
 
 load_avg <- function() {
   u <- tryCatch(system("uptime", intern = TRUE), error = function(e) NA_character_)
@@ -114,24 +116,25 @@ for (n in sizes) {
   cat(sprintf("n = %g, load average before: %s\n", n, la_before))
   for (cell in names(cs)) {
     pngs <- c(fast = tempfile(fileext = ".png"), stock = tempfile(fileext = ".png"))
-    for (layer in c("fast", "stock")) {
-      skip <- if (layer == "stock" && cell %in% too_slow) "over 300 s at a smaller size" else
-        if (layer == "stock" && cell == "col" && n > 1e6) "over 9 minutes (see the header)"
-      if (!is.null(skip)) {
-        cat(sprintf("  %-15s n=%-6g %-5s skipped: %s\n", cell, n, layer, skip))
-        next
-      }
-      t1 <- render(cs[[cell]][[layer]], keep = pngs[[layer]])
-      times <- t1
-      if (layer == "stock" && t1 > 300) too_slow <- c(too_slow, cell)
-      if (t1 <= 60) for (i in 1:2) times <- c(times, render(cs[[cell]][[layer]]))
+    layers <- c("fast", "stock")
+    skip <- if (cell %in% too_slow) "over 300 s at a smaller size" else
+      if (cell == "col" && n > 1e6) "over 9 minutes (see the header)"
+    if (!is.null(skip)) {
+      cat(sprintf("  %-15s n=%-6g stock skipped: %s\n", cell, n, skip))
+      layers <- "fast"
+    }
+    arms <- lapply(setNames(layers, layers), function(layer)
+      function(first) render(cs[[cell]][[layer]], keep = if (first) pngs[[layer]]))
+    tm <- interleave(arms)
+    if ("stock" %in% layers && tm$warm_s[["stock"]] > 300) too_slow <- c(too_slow, cell)
+    for (layer in layers) {
+      times <- tm$times[[layer]]
       rows[[length(rows) + 1L]] <- data.frame(
-        cell = cell, layer = layer, n = n, runs = length(times),
-        median_s = stats::median(times), min_s = min(times), max_s = max(times),
+        cell = cell, layer = layer, n = n, time_cols(times),
         max_diff = NA_real_, share_px_diff = NA_real_,
         load_before = la_before, load_after = NA_character_)
-      cat(sprintf("  %-15s n=%-6g %-5s median %8.3f s  min %8.3f  max %8.3f  (%d runs)\n",
-                  cell, n, layer, stats::median(times), min(times), max(times), length(times)))
+      cat(sprintf("  %-15s n=%-6g %-5s min %8.3f s  median %8.3f  max %8.3f  (%d runs)\n",
+                  cell, n, layer, min(times), stats::median(times), max(times), length(times)))
     }
     if (all(file.exists(pngs))) {
       pc <- pixel_cmp(pngs[["stock"]], pngs[["fast"]])
@@ -152,4 +155,5 @@ for (n in sizes) {
 out <- do.call(rbind, rows)
 f <- file.path(args$out, paste0("marks_", stamp, ".csv"))
 utils::write.csv(out, f, row.names = FALSE)
+write_conditions(sub("[.]csv$", "", f), start_uptime)
 cat("wrote", f, "\n")

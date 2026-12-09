@@ -12,8 +12,9 @@
 # and down), a sine wave (smooth), the random walk with its rows shuffled
 # (speed only: the layers sort it), and the random walk as a step ("hv").
 # Render target: ragg::agg_png 1600 x 1000. Timed region: build the ggplot
-# object, open the device, print(), dev.off(); 3 runs at 72 dpi (1 for
-# stock runs of 30 s or more). Fidelity: at sizes up to --stock_max each
+# object, open the device, print(), dev.off(), at 72 dpi; the layers of a
+# cell are timed in turn (see bench/timing.R: one warm-up each, then
+# interleaved runs; the minimum is the headline). Fidelity: at sizes up to --stock_max each
 # layer is also drawn once at 72 and 144 dpi with plot.margin shifted by 0
 # and 0.5 pt, and compared with the stock PNG drawn the same way: largest
 # difference over all pixels and channels (0-255), share of pixels that
@@ -24,6 +25,7 @@ suppressPackageStartupMessages({
   library(ggplot2)
   library(ggfast)
 })
+source(file.path("bench", "timing.R"))
 
 args <- list(sizes = "1e6,1e7", stock_max = "1e7", out = file.path("bench", "results"),
              cells = "line_walk,line_smooth,line_shuffled,step_walk")
@@ -35,6 +37,7 @@ sizes <- as.numeric(strsplit(args$sizes, ",")[[1]])
 stock_max <- as.numeric(args$stock_max)
 dir.create(args$out, showWarnings = FALSE, recursive = TRUE)
 stamp <- format(Sys.time(), "%Y%m%d-%H%M%S")
+start_uptime <- bench_uptime()
 
 render <- function(make, res = 72, shift = 0, keep = FALSE) {
   f <- tempfile(fileext = ".png")
@@ -109,21 +112,20 @@ for (n in sizes) {
   for (cell in names(cs)) {
     fid <- n <= stock_max && !is.null(cs[[cell]]$stock)
     refs <- list()
+    arms <- lapply(setNames(names(cs[[cell]]), names(cs[[cell]])), function(layer)
+      function(first) render(cs[[cell]][[layer]], keep = first && fid))
+    tm <- interleave(arms)
     for (layer in names(cs[[cell]])) {
       make <- cs[[cell]][[layer]]
-      # timing at 72 dpi, no shift
-      r <- render(make, keep = fid)
-      times <- r$t
-      reps <- if (layer == "stock" && r$t >= 30) 1L else 3L
-      for (i in seq_len(reps - 1L)) times <- c(times, render(make)$t)
+      r <- tm$first[[layer]]
+      times <- tm$times[[layer]]
       lr <- if (layer != "stock") r$p@layers[[1]]$last_reduction else NULL
-      add(cell = cell, layer = layer, n = n, res = 72, shift = 0, runs = length(times),
-          median_s = stats::median(times), min_s = min(times), max_s = max(times),
+      add(cell = cell, layer = layer, n = n, res = 72, shift = 0, time_cols(times),
           mode = lr$mode %||% NA_character_, rows_drawn = lr$n_out %||% NA_integer_,
           excess_travel = lr$excess_travel %||% NA_real_,
           max_diff = NA_real_, frac_px_diff = NA_real_, mad_ink = NA_real_)
-      cat(sprintf("  %-13s n=%-6g %-8s median %8.3f s  min %8.3f  max %8.3f  (%d runs)%s\n",
-                  cell, n, layer, stats::median(times), min(times), max(times), length(times),
+      cat(sprintf("  %-13s n=%-6g %-8s min %8.3f s  median %8.3f  max %8.3f  (%d runs)%s\n",
+                  cell, n, layer, min(times), stats::median(times), max(times), length(times),
                   if (is.null(lr)) "" else sprintf("  mode %s, rows to ggplot2 %d%s", lr$mode, lr$n_out,
                     if (is.null(lr$excess_travel)) "" else sprintf(", excess travel %.3g px", lr$excess_travel))))
       if (!fid) next
@@ -136,7 +138,7 @@ for (n in sizes) {
         }
         cmp <- compare(refs[[key]], img)
         add(cell = cell, layer = layer, n = n, res = v[1], shift = v[2], runs = 0L,
-            median_s = NA_real_, min_s = NA_real_, max_s = NA_real_,
+            min_s = NA_real_, median_s = NA_real_, max_s = NA_real_,
             mode = lr$mode %||% NA_character_, rows_drawn = lr$n_out %||% NA_integer_,
             excess_travel = lr$excess_travel %||% NA_real_,
             max_diff = cmp[["max_diff"]], frac_px_diff = cmp[["frac_px_diff"]],
@@ -146,6 +148,7 @@ for (n in sizes) {
       }
       rm(img); invisible(gc())
     }
+    rm(tm)
     rm(refs); invisible(gc())
   }
   rm(d, cs); invisible(gc())
@@ -155,4 +158,5 @@ cat("load average at end:", load_avg(), "\n")
 out <- do.call(rbind, rows)
 f <- file.path(args$out, paste0("line_dense_", stamp, ".csv"))
 utils::write.csv(out, f, row.names = FALSE)
+write_conditions(sub("[.]csv$", "", f), start_uptime)
 cat("wrote", f, "\n")

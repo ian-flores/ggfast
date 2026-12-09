@@ -7,9 +7,9 @@
 #
 # Render target: ragg::agg_png 1600x1000 @72dpi. Timed region: build the
 # ggplot object, open the device, print(), dev.off(). Data generation is not
-# timed. Each cell is run 3 times and the median reported; a stock cell
-# whose first run takes over 300 s is not repeated and not run at the next
-# size. Before the runs, the fast and stock layer data are compared:
+# timed. Each cell's two layers are timed in turn (see bench/timing.R: one
+# warm-up each, then interleaved runs; the minimum is the headline); a stock
+# cell whose warm-up takes over 300 s is not run at the next size. Before the runs, the fast and stock layer data are compared:
 # the largest difference of any numeric column relative to that column's
 # largest value (0 = identical). The load
 # average is recorded before and after each size, as the machine may not be
@@ -19,6 +19,7 @@ suppressPackageStartupMessages({
   library(ggplot2)
   library(ggfast)
 })
+source(file.path("bench", "timing.R"))
 
 args <- list(sizes = "1e6,1e7", out = file.path("bench", "results"), cells = "")
 for (a in commandArgs(TRUE)) {
@@ -28,6 +29,7 @@ for (a in commandArgs(TRUE)) {
 sizes <- as.numeric(strsplit(args$sizes, ",")[[1]])
 dir.create(args$out, showWarnings = FALSE, recursive = TRUE)
 stamp <- format(Sys.time(), "%Y%m%d-%H%M%S")
+start_uptime <- bench_uptime()
 
 load_avg <- function() {
   u <- tryCatch(system("uptime", intern = TRUE), error = function(e) NA_character_)
@@ -111,26 +113,23 @@ for (n in sizes) {
     diff <- if (cell %in% too_slow) NA_real_ else max_rel_diff(
       suppressMessages(layer_data(cs[[cell]]$stock())),
       suppressMessages(layer_data(cs[[cell]]$fast())))
-    for (layer in c("fast", "stock")) {
-      if (layer == "stock" && cell %in% too_slow) {
-        cat(sprintf("  %-20s n=%-6g %-5s skipped: over 300 s at a smaller size\n", cell, n, layer))
-        next
-      }
-      r <- suppressMessages(render(cs[[cell]][[layer]]))
-      times <- r$t
-      reps <- if (layer == "stock" && r$t > 300) 1L else 3L
-      if (layer == "stock" && r$t > 300) too_slow <- c(too_slow, cell)
-      for (i in seq_len(reps - 1L)) {
-        times <- c(times, suppressMessages(render(cs[[cell]][[layer]]))$t)
-      }
-      path <- if (layer == "fast") ggfast:::bins_last_build(r$p@layers[[1]]) else NULL
+    layers <- if (cell %in% too_slow) "fast" else c("fast", "stock")
+    if (cell %in% too_slow) {
+      cat(sprintf("  %-20s n=%-6g stock skipped: over 300 s at a smaller size\n", cell, n))
+    }
+    arms <- lapply(setNames(layers, layers), function(layer)
+      function(first) suppressMessages(render(cs[[cell]][[layer]])))
+    tm <- interleave(arms)
+    if ("stock" %in% layers && tm$warm_s[["stock"]] > 300) too_slow <- c(too_slow, cell)
+    for (layer in layers) {
+      times <- tm$times[[layer]]
+      path <- if (layer == "fast") ggfast:::bins_last_build(tm$first$fast$p@layers[[1]]) else NULL
       rows[[length(rows) + 1L]] <- data.frame(
-        cell = cell, layer = layer, n = n, runs = length(times),
-        median_s = stats::median(times), min_s = min(times), max_s = max(times),
+        cell = cell, layer = layer, n = n, time_cols(times),
         rows_to_ggplot2 = if (is.null(path)) n else path$n_out,
         max_rel_diff = diff, load_before = la_before, load_after = NA_character_)
-      cat(sprintf("  %-20s n=%-6g %-5s median %8.3f s  min %8.3f  max %8.3f  (%d runs)%s\n",
-                  cell, n, layer, stats::median(times), min(times), max(times), length(times),
+      cat(sprintf("  %-20s n=%-6g %-5s min %8.3f s  median %8.3f  max %8.3f  (%d runs)%s\n",
+                  cell, n, layer, min(times), stats::median(times), max(times), length(times),
                   if (is.null(path)) "" else sprintf("  rows to ggplot2 %d, max rel diff %g",
                                                      path$n_out, diff)))
     }
@@ -144,4 +143,5 @@ for (n in sizes) {
 out <- do.call(rbind, rows)
 f <- file.path(args$out, paste0("summaries_", stamp, ".csv"))
 utils::write.csv(out, f, row.names = FALSE)
+write_conditions(sub("[.]csv$", "", f), start_uptime)
 cat("wrote", f, "\n")

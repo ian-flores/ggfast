@@ -1,0 +1,9 @@
+date: 2026-12-08 20:55:26 PST
+uptime at start: 20:32  up 26 days, 13:01, 5 users, load averages: 2.82 5.17 6.82
+uptime at end: 20:55  up 26 days, 13:24, 5 users, load averages: 4.20 3.82 4.38
+R: R version 4.5.2 (2025-10-31)
+ggplot2: 4.0.5
+ggfast: 0.1.0
+ragg: 1.5.0
+cpu: Apple M1 Pro (10 cores, 16 GB)
+note: timings are minima of interleaved runs (one untimed warm-up per arm, then the arms in turn, gc() before each run) on a laptop under background load; median and max are in the results file. Runs per arm: 20 under 1 s, 15 under 2 s, 10 under 10 s, 5 under 120 s, else 3.

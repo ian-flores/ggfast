@@ -11,14 +11,17 @@
 # timed. Layers: "fast" (default, raster = NA: image or rows chosen per
 # build), "fast_rows" (raster = FALSE: the row-reduction kernel only, the
 # behaviour before the image mode) and "stock" (geom_path(), only at sizes up
-# to --stock_max). 3 runs each, 1 for stock runs of 30 s or more. At sizes
-# where stock runs, the fast PNG is compared with the stock PNG (max
+# to --stock_max). The layers of a cell are timed in turn (see
+# bench/timing.R: one warm-up each, then interleaved runs; the minimum is
+# the headline). At sizes where stock runs, the fast PNG (warm-up run) is
+# compared with the stock PNG (max
 # difference over all channels, 0-255, and the share of differing pixels).
 
 suppressPackageStartupMessages({
   library(ggplot2)
   library(ggfast)
 })
+source(file.path("bench", "timing.R"))
 
 args <- list(sizes = "1e6,1e7", stock_max = "1e6", out = file.path("bench", "results"))
 for (a in commandArgs(TRUE)) {
@@ -29,6 +32,7 @@ sizes <- as.numeric(strsplit(args$sizes, ",")[[1]])
 stock_max <- as.numeric(args$stock_max)
 dir.create(args$out, showWarnings = FALSE, recursive = TRUE)
 stamp <- format(Sys.time(), "%Y%m%d-%H%M%S")
+start_uptime <- bench_uptime()
 
 render <- function(make, keep = FALSE) {
   f <- tempfile(fileext = ".png")
@@ -84,15 +88,15 @@ for (n in sizes) {
   d <- make_data(n)
   cs <- cells(d)
   for (cell in names(cs)) {
-    ref <- NULL
-    for (layer in c("stock", "fast", "fast_rows")) {
-      if (layer == "stock" && n > stock_max) next
-      r <- render(cs[[cell]][[layer]], keep = n <= stock_max)
-      times <- r$t
-      reps <- if (layer == "stock" && r$t >= 30) 1L else 3L
-      for (i in seq_len(reps - 1L)) times <- c(times, render(cs[[cell]][[layer]])$t)
+    layers <- if (n > stock_max) c("fast", "fast_rows") else c("stock", "fast", "fast_rows")
+    arms <- lapply(setNames(layers, layers), function(layer)
+      function(first) render(cs[[cell]][[layer]], keep = first && n <= stock_max))
+    tm <- interleave(arms)
+    ref <- tm$first$stock$img
+    for (layer in layers) {
+      times <- tm$times[[layer]]
+      r <- tm$first[[layer]]
       lr <- if (layer != "stock") r$p@layers[[1]]$last_reduction else NULL
-      if (layer == "stock") ref <- r$img
       maxdiff <- NA_real_; fracdiff <- NA_real_
       if (layer != "stock" && !is.null(ref)) {
         dd <- abs(ref - r$img)
@@ -100,20 +104,20 @@ for (n in sizes) {
         fracdiff <- mean(apply(dd > 0, c(1, 2), any))
       }
       rows[[length(rows) + 1L]] <- data.frame(
-        cell = cell, layer = layer, n = n, runs = length(times),
-        median_s = stats::median(times), min_s = min(times), max_s = max(times),
+        cell = cell, layer = layer, n = n, time_cols(times),
         mode = lr$mode %||% NA_character_,
         rows_drawn = lr$n_out %||% NA_integer_,
         kernel_rows = lr$n_kernel %||% lr$n_out %||% NA_integer_,
         max_diff_vs_stock = maxdiff, frac_px_diff_vs_stock = fracdiff,
         load = load_avg())
-      cat(sprintf("  %-12s n=%-6g %-9s median %8.3f s  min %8.3f  max %8.3f  (%d runs)%s%s\n",
-                  cell, n, layer, stats::median(times), min(times), max(times), length(times),
+      cat(sprintf("  %-12s n=%-6g %-9s min %8.3f s  median %8.3f  max %8.3f  (%d runs)%s%s\n",
+                  cell, n, layer, min(times), stats::median(times), max(times), length(times),
                   if (is.null(lr)) "" else sprintf("  mode %s, rows to ggplot2 %d, kernel rows %d",
                                                    lr$mode, lr$n_out, lr$n_kernel %||% lr$n_out),
                   if (is.na(maxdiff)) "" else sprintf("  vs stock: max diff %g, %.5f of pixels differ",
                                                       maxdiff, fracdiff)))
     }
+    rm(tm, ref); invisible(gc())
   }
   rm(d, cs); invisible(gc())
 }
@@ -122,4 +126,5 @@ cat("load average at end:", load_avg(), "\n")
 out <- do.call(rbind, rows)
 f <- file.path(args$out, paste0("path_dense_", stamp, ".csv"))
 utils::write.csv(out, f, row.names = FALSE)
+write_conditions(sub("[.]csv$", "", f), start_uptime)
 cat("wrote", f, "\n")

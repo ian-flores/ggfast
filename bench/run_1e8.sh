@@ -1,14 +1,17 @@
 #!/bin/sh
 # Runs bench/bench_1e8.R under /usr/bin/time -l with a watchdog that kills
 # ONLY that R process if system free memory drops below 5 percent or a cell
-# runs longer than 300 s. Usage (package root): sh bench/run_1e8.sh [n]
+# run (one render) lasts longer than 300 s. Usage (package root):
+#   sh bench/run_1e8.sh [n]
+# Outputs are named bench/results/bench_1e8_<stamp>*.
 N=${1:-1e8}
 OUT=bench/results
-PROG=$OUT/bench_1e8_progress.txt
-WD=$OUT/bench_1e8_watchdog.txt
+STAMP=$(date +%Y%m%d-%H%M%S)
+PROG=$OUT/bench_1e8_${STAMP}_progress.txt
+WD=$OUT/bench_1e8_${STAMP}_watchdog.txt
 : > "$PROG"; : > "$WD"
-{ echo "before: $(uptime)"; sysctl vm.swapusage; memory_pressure | tail -1; } > $OUT/bench_1e8_conditions.txt
-/usr/bin/time -l caffeinate -is Rscript bench/bench_1e8.R "$PROG" "$N" > $OUT/bench_1e8_stdout.txt 2> $OUT/bench_1e8_time.txt &
+{ echo "before: $(uptime)"; sysctl vm.swapusage; memory_pressure | tail -1; } > $OUT/bench_1e8_${STAMP}_memory.txt
+/usr/bin/time -l caffeinate -is Rscript bench/bench_1e8.R "$PROG" "$N" "$STAMP" > $OUT/bench_1e8_${STAMP}_stdout.txt 2> $OUT/bench_1e8_${STAMP}_time.txt &
 TPID=$!
 sleep 2
 RPID=$(pgrep -f "file=bench/bench_1e8.R" | head -1)
@@ -27,5 +30,5 @@ while kill -0 "$TPID" 2>/dev/null; do
   fi
   sleep 2
 done
-{ echo "after: $(uptime)"; sysctl vm.swapusage; memory_pressure | tail -1; } >> $OUT/bench_1e8_conditions.txt
+{ echo "after: $(uptime)"; sysctl vm.swapusage; memory_pressure | tail -1; } >> $OUT/bench_1e8_${STAMP}_memory.txt
 echo finished

@@ -18,10 +18,10 @@
 #
 # Render target: ragg::agg_png 1600x1000 @72dpi. Timed region: build the
 # ggplot object, open the device, print(), dev.off(). Data generation is not
-# timed. Each cell is run 3 times and the median reported, except stock
-# cells whose first run takes over 30 s (geom_point() at 1e7 rows takes
-# 40-60 s per render here): those are run once. Fidelity of each fast
-# render against the stock one is reported from the last pair of renders:
+# timed. The two layers of a cell are timed in turn (see bench/timing.R:
+# one warm-up each, then interleaved runs; the minimum is the headline).
+# Fidelity of each fast render against the stock one is reported from the
+# warm-up renders:
 # the largest and mean per-pixel difference (largest channel, 0-255) over
 # the panel interior, and the share of pixels within 3 levels. For
 # continuous colour the two are different pictures (mean per pixel vs the
@@ -33,6 +33,7 @@ suppressPackageStartupMessages({
   library(ggplot2)
   library(ggfast)
 })
+source(file.path("bench", "timing.R"))
 
 args <- list(sizes = "1e6,1e7", stock_max = "1e6", cells = "", out = file.path("bench", "results"))
 for (a in commandArgs(TRUE)) {
@@ -43,6 +44,7 @@ sizes <- as.numeric(strsplit(args$sizes, ",")[[1]])
 stock_max <- as.numeric(args$stock_max)
 dir.create(args$out, showWarnings = FALSE, recursive = TRUE)
 stamp <- format(Sys.time(), "%Y%m%d-%H%M%S")
+start_uptime <- bench_uptime()
 
 load_avg <- function() {
   u <- tryCatch(system("uptime", intern = TRUE), error = function(e) NA_character_)
@@ -165,18 +167,17 @@ for (n in sizes) {
   la_before <- load_avg()
   cat(sprintf("n = %g, load average before: %s\n", n, la_before))
   for (cell in names(cs)) {
-    imgs <- list()
-    res <- list()
     layers <- if (n <= stock_max) c("fast", "stock") else "fast"
+    arms <- lapply(setNames(layers, layers), function(layer)
+      function(first) render(cs[[cell]][[layer]], keep = first))
+    tm <- interleave(arms)
+    imgs <- lapply(tm$first, `[[`, "img")
+    res <- tm$times
+    rm(tm)
     for (layer in layers) {
-      r <- render(cs[[cell]][[layer]], keep = TRUE)
-      times <- r$t
-      reps <- if (layer == "stock" && r$t > 30) 1L else 3L
-      for (i in seq_len(reps - 1L)) times <- c(times, render(cs[[cell]][[layer]])$t)
-      imgs[[layer]] <- r$img
-      res[[layer]] <- times
-      cat(sprintf("  %-20s n=%-6g %-5s median %8.3f s  min %8.3f  max %8.3f  (%d runs)\n",
-                  cell, n, layer, stats::median(times), min(times), max(times), length(times)))
+      times <- res[[layer]]
+      cat(sprintf("  %-20s n=%-6g %-5s min %8.3f s  median %8.3f  max %8.3f  (%d runs)\n",
+                  cell, n, layer, min(times), stats::median(times), max(times), length(times)))
     }
     no_stock <- is.null(imgs$stock)
     fid <- if (cell %in% picture_differs || no_stock) c(max = NA, mean = NA, within3 = NA) else
@@ -185,7 +186,7 @@ for (n in sizes) {
       identical(get_guide_data(cs[[cell]]$stock(), "colour"),
                 get_guide_data(cs[[cell]]$fast(), "colour"))
     } else NA
-    ratio <- if (no_stock) NA_real_ else stats::median(res$stock) / stats::median(res$fast)
+    ratio <- if (no_stock) NA_real_ else min(res$stock) / min(res$fast)
     if (!no_stock) {
       cat(sprintf("  %-20s n=%-6g speedup %.0fx%s\n", cell, n, ratio,
                   if (cell == "colour_continuous") sprintf("  same colourbar %s", same_guide) else
@@ -196,8 +197,7 @@ for (n in sizes) {
     for (layer in layers) {
       times <- res[[layer]]
       rows[[length(rows) + 1L]] <- data.frame(
-        cell = cell, layer = layer, n = n, runs = length(times),
-        median_s = stats::median(times), min_s = min(times), max_s = max(times),
+        cell = cell, layer = layer, n = n, time_cols(times),
         speedup = if (layer == "fast") ratio else NA_real_,
         px_max_diff = fid[["max"]], px_mean_diff = fid[["mean"]],
         px_within3 = fid[["within3"]], same_colourbar = same_guide,
@@ -214,4 +214,5 @@ for (n in sizes) {
 out <- do.call(rbind, rows)
 f <- file.path(args$out, paste0("scatter_features_", stamp, ".csv"))
 utils::write.csv(out, f, row.names = FALSE)
+write_conditions(sub("[.]csv$", "", f), start_uptime)
 cat("wrote", f, "\n")

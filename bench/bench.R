@@ -8,11 +8,12 @@
 # Render target: ragg::agg_png 1600x1000 @72dpi. Timed region for plot cells:
 # build the ggplot object (including any pre-reduction), open the device,
 # print(), dev.off(). Data generation is not timed.
-# Each cell: one run; if it took < 30 s, two more runs (3 total), report
-# median/min/max. Otherwise the single run is reported and marked.
-# A cell is skipped (and marked) if its projected time exceeds 180 s. The
-# projection is linear in n from one previous size, or an affine fit through
-# the last two measured sizes when available.
+# All cells of a size are timed in turn (see bench/timing.R: one warm-up
+# each, then interleaved runs with gc() between; the minimum is the
+# headline, median and max are kept). A cell is skipped (and marked) if its
+# projected time exceeds 180 s. The projection is linear in n from one
+# previous size, or an affine fit through the last two measured sizes when
+# available. The time split and the kernels are timed the same way.
 
 suppressPackageStartupMessages({
   library(ggplot2)
@@ -20,6 +21,7 @@ suppressPackageStartupMessages({
   library(data.table)
   library(scattermore)
 })
+source(file.path("bench", "timing.R"))
 # "default" cells measure the package defaults, whatever the session sets
 options(ggfast.raster = NULL)
 
@@ -27,7 +29,7 @@ options(ggfast.raster = NULL)
 parse_args <- function(args) {
   out <- list(sizes = "1e5,1e6,1e7", big = "1e8", split = "1e6,1e7",
               kernels = "1e6,1e7", out = file.path("bench", "results"),
-              cells = "", reps = "3", skip_over = "180", single_over = "30")
+              cells = "", skip_over = "180")
   for (a in args) {
     kv <- regmatches(a, regexec("^--([a-z_]+)=(.*)$", a))[[1]]
     if (length(kv) == 3) out[[kv[2]]] <- kv[3]
@@ -36,12 +38,12 @@ parse_args <- function(args) {
   list(sizes = num(out$sizes), big = num(out$big), split = num(out$split),
        kernels = num(out$kernels), out = out$out,
        cells = if (nzchar(out$cells)) strsplit(out$cells, ",")[[1]] else NULL,
-       reps = as.integer(out$reps), skip_over = as.numeric(out$skip_over),
-       single_over = as.numeric(out$single_over))
+       skip_over = as.numeric(out$skip_over))
 }
 opt <- parse_args(commandArgs(TRUE))
 dir.create(opt$out, recursive = TRUE, showWarnings = FALSE)
 stamp <- format(Sys.time(), "%Y%m%d-%H%M%S")
+start_uptime <- bench_uptime()
 log_file <- file.path(opt$out, sprintf("bench_%s.txt", stamp))
 say <- function(...) {
   txt <- paste0(...)
@@ -166,51 +168,61 @@ local({
 
 # ---- plot cells -------------------------------------------------------------
 results <- list()
-prev <- list()  # last measured median per cell, with its size
-run_cell <- function(nm, n, d) {
-  rec <- data.frame(cell = nm, n = n, iters = 0L, median_s = NA_real_,
-                    min_s = NA_real_, max_s = NA_real_, spread = NA_real_,
-                    status = "", stringsAsFactors = FALSE)
-  if (!is.null(prev[[nm]])) {
-    pv <- prev[[nm]]
-    k <- length(pv$t)
-    proj <- if (k >= 2) {
-      # affine fit through the last two measured sizes (handles fixed costs)
-      slope <- max(0, (pv$t[k] - pv$t[k - 1]) / (pv$n[k] - pv$n[k - 1]))
-      pv$t[k] + slope * (n - pv$n[k])
-    } else pv$t[k] * n / pv$n[k]
+prev <- list()  # last measured minimum per cell, with its size
+projected <- function(nm, n) {
+  pv <- prev[[nm]]
+  if (is.null(pv)) return(0)
+  k <- length(pv$t)
+  if (k >= 2) {
+    # affine fit through the last two measured sizes (handles fixed costs)
+    slope <- max(0, (pv$t[k] - pv$t[k - 1]) / (pv$n[k] - pv$n[k - 1]))
+    pv$t[k] + slope * (n - pv$n[k])
+  } else pv$t[k] * n / pv$n[k]
+}
+# Times the given cells at size n, interleaved; returns one row per cell.
+run_cells <- function(nms, n, data_for) {
+  recs <- list()
+  run <- character()
+  for (nm in nms) {
+    proj <- projected(nm, n)
     if (proj > opt$skip_over) {
-      rec$status <- sprintf("SKIPPED (projected %.0f s)", proj)
-      say(sprintf("  %-20s n=%-8g %s", nm, n, rec$status))
-      return(rec)
+      st <- sprintf("SKIPPED (projected %.0f s)", proj)
+      say(sprintf("  %-20s n=%-8g %s", nm, n, st))
+      recs[[nm]] <- data.frame(cell = nm, n = n, runs = 0L, min_s = NA_real_,
+                               median_s = NA_real_, max_s = NA_real_, status = st)
+    } else run <- c(run, nm)
+  }
+  errs <- list()
+  arms <- lapply(setNames(run, run), function(nm) function(first) {
+    tryCatch(render_once(all_cells[[nm]], data_for(nm)), error = function(e) {
+      errs[[nm]] <<- conditionMessage(e); NA_real_
+    })
+  })
+  tm <- interleave(arms)
+  for (nm in run) {
+    if (!is.null(errs[[nm]])) {
+      st <- paste("ERROR:", errs[[nm]])
+      say("  ", nm, " n=", n, " ", st)
+      recs[[nm]] <- data.frame(cell = nm, n = n, runs = 0L, min_s = NA_real_,
+                               median_s = NA_real_, max_s = NA_real_, status = st)
+      next
     }
+    ts <- tm$times[[nm]]
+    rec <- data.frame(cell = nm, n = n, time_cols(ts), status = "ok")
+    prev[[nm]] <<- list(t = c(prev[[nm]]$t, rec$min_s), n = c(prev[[nm]]$n, n))
+    say(sprintf("  %-20s n=%-8g min %8.3f s  median %8.3f  max %8.3f  (%d runs)",
+                nm, n, rec$min_s, rec$median_s, rec$max_s, rec$runs))
+    recs[[nm]] <- rec
   }
-  t1 <- tryCatch(render_once(all_cells[[nm]], d),
-                 error = function(e) { rec$status <<- paste("ERROR:", conditionMessage(e)); NA })
-  if (is.na(t1)) { say("  ", nm, " n=", n, " ", rec$status); return(rec) }
-  ts <- t1
-  if (t1 < opt$single_over && opt$reps > 1) {
-    for (k in seq_len(opt$reps - 1)) ts <- c(ts, render_once(all_cells[[nm]], d))
-    rec$status <- "ok"
-  } else {
-    rec$status <- "SINGLE RUN (>= 30 s)"
-  }
-  rec$iters <- length(ts)
-  rec$median_s <- median(ts); rec$min_s <- min(ts); rec$max_s <- max(ts)
-  rec$spread <- if (length(ts) > 1) (max(ts) - min(ts)) / median(ts) else NA
-  if (!is.na(rec$spread) && rec$spread > 0.25) rec$status <- "ok, HIGH SPREAD"
-  prev[[nm]] <<- list(t = c(prev[[nm]]$t, rec$median_s), n = c(prev[[nm]]$n, n))
-  say(sprintf("  %-20s n=%-8g median %8.3f s  min %8.3f  max %8.3f  (%d it) %s",
-              nm, n, rec$median_s, rec$min_s, rec$max_s, rec$iters, rec$status))
-  rec
+  do.call(rbind, recs[nms])
 }
 
 for (n in opt$sizes) {
-  say(sprintf("\n## Plot cells, n = %g", n))
+  say(sprintf("\n## Plot cells, n = %g (load %s)", n, bench_load()))
   dl <- make_line(n); ds <- make_scatter(n)
-  for (nm in names(all_cells)) {
-    results[[length(results) + 1]] <- run_cell(nm, n, if (is_line(nm)) dl else ds)
-  }
+  results[[length(results) + 1]] <- cbind(
+    run_cells(names(all_cells), n, function(nm) if (is_line(nm)) dl else ds),
+    load = bench_load())
   rm(dl, ds); invisible(gc(FALSE))
 }
 
@@ -218,23 +230,21 @@ for (n in opt$sizes) {
 for (n in opt$big) {
   say(sprintf("\n## Big n = %g (pre-reduced Rust paths only; other cells not run)", n))
   # plain lists (no data.frame) to avoid copies; ~1.6 GB per dataset
-  for (nm in intersect(big_cells, names(all_cells))) {
-    d <- if (is_line(nm)) {
-      set.seed(1); y <- cumsum(rnorm(n)); list(x = seq_len(n) / n, y = y)
-    } else {
-      set.seed(2); k <- sample.int(3L, n, replace = TRUE)
-      x <- rnorm(n, c(0, 3, 1)[k], c(1, 0.6, 0.4)[k])
-      y <- rnorm(n, c(0, 2, -2)[k], c(1, 0.6, 0.4)[k]); rm(k)
-      list(x = x, y = y)
-    }
-    invisible(gc(FALSE))
-    results[[length(results) + 1]] <- run_cell(nm, n, d)
-    rm(d); invisible(gc(FALSE))
-  }
+  bl <- intersect(big_cells, names(all_cells))
+  set.seed(1); y <- cumsum(rnorm(n)); dl <- list(x = seq_len(n) / n, y = y); rm(y)
+  results[[length(results) + 1]] <- cbind(
+    run_cells(bl[is_line(bl)], n, function(nm) dl), load = bench_load())
+  rm(dl); invisible(gc(FALSE))
+  set.seed(2); k <- sample.int(3L, n, replace = TRUE)
+  ds <- list(x = rnorm(n, c(0, 3, 1)[k], c(1, 0.6, 0.4)[k]),
+             y = rnorm(n, c(0, 2, -2)[k], c(1, 0.6, 0.4)[k])); rm(k)
+  results[[length(results) + 1]] <- cbind(
+    run_cells(bl[!is_line(bl)], n, function(nm) ds), load = bench_load())
+  rm(ds); invisible(gc(FALSE))
   for (nm in setdiff(names(all_cells), big_cells)) {
     results[[length(results) + 1]] <- data.frame(
-      cell = nm, n = n, iters = 0L, median_s = NA, min_s = NA, max_s = NA,
-      spread = NA, status = "NOT RUN (1e8 only for pre-reduced Rust paths)")
+      cell = nm, n = n, runs = 0L, min_s = NA, median_s = NA, max_s = NA,
+      status = "NOT RUN (1e8 only for pre-reduced Rust paths)", load = NA)
   }
 }
 
@@ -242,10 +252,10 @@ res <- do.call(rbind, results)
 if (!is.null(res) && nrow(res)) {
   write.csv(res, file.path(opt$out, sprintf("bench_plots_%s.csv", stamp)), row.names = FALSE)
   say("\n## Plot-cell table (seconds, wall clock, includes print() + dev.off())")
-  wide <- reshape(res[c("cell", "n", "median_s")], idvar = "cell", timevar = "n",
+  wide <- reshape(res[c("cell", "n", "min_s")], idvar = "cell", timevar = "n",
                   direction = "wide")
   say_print(res, row.names = FALSE, digits = 4)
-  say("\n## Medians, wide (s; NA = skipped/not run, see status above)")
+  say("\n## Minima, wide (s; NA = skipped/not run, see status above)")
   say_print(wide, row.names = FALSE, digits = 4)
 }
 
@@ -256,27 +266,34 @@ split_cells_new <- c("j_line_fast_layer", "j2_line_fast_m4_rows", "k_point_fast_
 for (n in opt$split) {
   # old cells only at the first split size (a and e take 15-45 s at 1e7)
   split_cells <- if (n == opt$split[1]) c(split_cells_old, split_cells_new) else split_cells_new
-  say(sprintf("\n## Time split at n = %g: ggplot_build / ggplot_gtable / draw+dev.off (median of 3, s)", n))
+  say(sprintf("\n## Time split at n = %g: ggplot_build / ggplot_gtable / draw+dev.off (the run with the smallest total, s)", n))
   dl <- make_line(n); ds <- make_scatter(n)
-  sp <- do.call(rbind, lapply(intersect(split_cells, names(all_cells)), function(nm) {
+  sc <- intersect(split_cells, names(all_cells))
+  parts <- setNames(rep(list(list()), length(sc)), sc)
+  arms <- lapply(setNames(sc, sc), function(nm) function(first) {
     d <- if (is_line(nm)) dl else ds
-    reps <- t(vapply(1:3, function(r) {
-      f <- tempfile(fileext = ".png"); gc(FALSE)
-      ragg::agg_png(f, width = W, height = H, res = 72)  # open first: stat_m4 reads dev width
-      t0 <- proc.time()[["elapsed"]]
-      p <- all_cells[[nm]](d)
-      b <- ggplot_build(p)
-      t1 <- proc.time()[["elapsed"]]
-      g <- ggplot_gtable(b)
-      t2 <- proc.time()[["elapsed"]]
-      grid::grid.newpage(); grid::grid.draw(g); grDevices::dev.off()
-      t3 <- proc.time()[["elapsed"]]
-      unlink(f)
-      c(build = t1 - t0, gtable = t2 - t1, draw = t3 - t2)
-    }, numeric(3)))
-    data.frame(cell = nm, n = n, build_s = median(reps[, 1]), gtable_s = median(reps[, 2]),
-               draw_s = median(reps[, 3]), total_s = median(rowSums(reps)),
-               rows_after_stat = nrow(layer_data(all_cells[[nm]](d))))
+    f <- tempfile(fileext = ".png")
+    ragg::agg_png(f, width = W, height = H, res = 72)  # open first: stat_m4 reads dev width
+    t0 <- proc.time()[["elapsed"]]
+    p <- all_cells[[nm]](d)
+    b <- ggplot_build(p)
+    t1 <- proc.time()[["elapsed"]]
+    g <- ggplot_gtable(b)
+    t2 <- proc.time()[["elapsed"]]
+    grid::grid.newpage(); grid::grid.draw(g); grDevices::dev.off()
+    t3 <- proc.time()[["elapsed"]]
+    unlink(f)
+    if (!first) parts[[nm]][[length(parts[[nm]]) + 1]] <<- c(build = t1 - t0, gtable = t2 - t1, draw = t3 - t2)
+    t3 - t0
+  })
+  tm <- interleave(arms)
+  sp <- do.call(rbind, lapply(sc, function(nm) {
+    reps <- do.call(rbind, parts[[nm]])
+    best <- reps[which.min(rowSums(reps)), ]
+    data.frame(cell = nm, n = n, build_s = best[["build"]], gtable_s = best[["gtable"]],
+               draw_s = best[["draw"]], total_s = sum(best), runs = nrow(reps),
+               median_total_s = stats::median(rowSums(reps)),
+               rows_after_stat = nrow(layer_data(all_cells[[nm]](if (is_line(nm)) dl else ds))))
   }))
   say_print(sp, row.names = FALSE, digits = 4)
   write.csv(sp, file.path(opt$out, sprintf("bench_split_%s.csv", stamp)), row.names = FALSE)
@@ -307,18 +324,11 @@ for (n in opt$split) {
 
 # ---- kernel microbenchmarks -------------------------------------------------
 for (n in opt$kernels) {
-  say(sprintf("\n## Kernel microbenchmark at n = %g (bench::mark, results checked equal first)", n))
+  say(sprintf("\n## Kernel microbenchmark at n = %g (interleaved, results checked equal first)", n))
   dl <- make_line(n); ds <- make_scatter(n)
   x <- dl$x; y <- dl$y
   r1 <- m4_indices(x, y, NB); r2 <- m4_indices_r(x, y, NB); r3 <- m4_indices_dt(x, y, NB)
   stopifnot(identical(r1, as.integer(r2)), identical(r1, as.integer(r3)))
-  m4b <- bench::mark(
-    m4_rust = m4_indices(x, y, NB),
-    m4_baseR = m4_indices_r(x, y, NB),
-    m4_datatable = m4_indices_dt(x, y, NB),
-    check = FALSE, min_iterations = 5, max_iterations = 50, min_time = 1,
-    filter_gc = FALSE
-  )
   sx <- ds$x; sy <- ds$y
   xr <- range(sx); yr <- range(sy)
   args <- list(sx, sy, xr[1], xr[2], yr[1], yr[2], W, H)
@@ -327,26 +337,32 @@ for (n in opt$kernels) {
             identical(k1, do.call(bin2d_r, args)),
             identical(k1, do.call(bin2d_dt, args)))
   fi_mismatch <- sum(k1 != do.call(bin2d_findinterval, args))
-  b2b <- bench::mark(
-    bin2d_rust = bin2d(sx, sy, xr[1], xr[2], yr[1], yr[2], W, H),
-    bin2d_rust_rayon = bin2d(sx, sy, xr[1], xr[2], yr[1], yr[2], W, H, parallel = TRUE),
-    bin2d_baseR_tabulate = bin2d_r(sx, sy, xr[1], xr[2], yr[1], yr[2], W, H),
-    bin2d_baseR_findInterval = bin2d_findinterval(sx, sy, xr[1], xr[2], yr[1], yr[2], W, H),
-    bin2d_datatable = bin2d_dt(sx, sy, xr[1], xr[2], yr[1], yr[2], W, H),
-    check = FALSE, min_iterations = 5, max_iterations = 50, min_time = 1,
-    filter_gc = FALSE
-  )
-  kb <- rbind(m4b, b2b)
-  tab <- data.frame(kernel = as.character(kb$expression), n = n,
-                    min_ms = as.numeric(kb$min) * 1e3,
-                    median_ms = as.numeric(kb$median) * 1e3,
-                    max_ms = vapply(kb$time, function(t) max(as.numeric(t)), 0) * 1e3,
-                    itr = kb$n_itr, gc = kb$n_gc,
-                    mem_alloc_MB = as.numeric(kb$mem_alloc) / 2^20)
+  kfun <- list(
+    m4_rust = function() m4_indices(x, y, NB),
+    m4_baseR = function() m4_indices_r(x, y, NB),
+    m4_datatable = function() m4_indices_dt(x, y, NB),
+    bin2d_rust = function() bin2d(sx, sy, xr[1], xr[2], yr[1], yr[2], W, H),
+    bin2d_rust_rayon = function() bin2d(sx, sy, xr[1], xr[2], yr[1], yr[2], W, H, parallel = TRUE),
+    bin2d_baseR_tabulate = function() bin2d_r(sx, sy, xr[1], xr[2], yr[1], yr[2], W, H),
+    bin2d_baseR_findInterval = function() bin2d_findinterval(sx, sy, xr[1], xr[2], yr[1], yr[2], W, H),
+    bin2d_datatable = function() bin2d_dt(sx, sy, xr[1], xr[2], yr[1], yr[2], W, H))
+  # memory allocated, in a separate untimed call per kernel
+  mem <- vapply(kfun, function(f) as.numeric(bench::bench_memory(f())$mem_alloc), 0)
+  arms <- lapply(kfun, function(f) function(first) {
+    t0 <- bench::hires_time(); f(); as.numeric(bench::hires_time() - t0)
+  })
+  # both groups interleaved together; at least 20 runs each
+  km <- interleave(arms, reps = setNames(rep(20L, length(arms)), names(arms)))
+  tab <- do.call(rbind, lapply(names(kfun), function(k) {
+    t <- km$times[[k]]
+    data.frame(kernel = k, n = n, min_ms = min(t) * 1e3, median_ms = stats::median(t) * 1e3,
+               max_ms = max(t) * 1e3, itr = length(t), mem_alloc_MB = mem[[k]] / 2^20)
+  }))
   say_print(tab, row.names = FALSE, digits = 4)
   say(sprintf("bin2d findInterval-variant cell mismatches vs Rust: %d", fi_mismatch))
   write.csv(tab, file.path(opt$out, sprintf("bench_kernels_%g_%s.csv", n, stamp)), row.names = FALSE)
   rm(dl, ds, x, y, sx, sy); invisible(gc(FALSE))
 }
 say("Load at end: ", paste(system("uptime", intern = TRUE), collapse = ""))
+write_conditions(file.path(opt$out, sprintf("bench_%s", stamp)), start_uptime)
 say("\nDone. Log: ", log_file)
