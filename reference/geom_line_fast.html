@@ -260,10 +260,10 @@ offsets (file <code>line_dense_*.csv</code> in the benchmark results): for a ran
 walk of 1e6 and 1e7 rows, at most 0.002 percent of the pixels differed
 from <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>, by one level; the M4 rows differed in 0.5 to 1.6
 percent of the pixels, by up to 249 levels. The image strokes every row,
-so it is slower than the M4 rows: 0.96 s against 0.26 s at 1e7 rows
-(<code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>: 14.6 s), 0.25 s against 0.15 s at 1e6 (1.4 s). A smooth
+so it is slower than the M4 rows: 0.67 s against 0.19 s at 1e7 rows
+(<code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>: 12.0 s), 0.16 s against 0.13 s at 1e6 (1.21 s). A smooth
 line keeps its M4 rows; checking whether it is noisy costs a pass over
-the rows (0.24 s against 0.22 s at 1e7). Unsorted x costs a sort: 2.6 s
+the rows (0.20 s against 0.16 s at 1e7). Unsorted x costs a sort: 1.9 s
 at 1e7 shuffled rows.</p>
     </div>
     <div class="section level2">

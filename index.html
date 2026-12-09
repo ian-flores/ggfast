@@ -81,9 +81,9 @@ Four plots of 10 million rows each, drawn with the fast layers.
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/ian-flores/ggfast" class="external-link">ggfast</a></span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">walk</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>x <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">1e7</span>, y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/cumsum.html" class="external-link">cumsum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">1e7</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="op">)</span>        <span class="co"># about 15 seconds</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="reference/geom_line_fast.html">geom_line_fast</a></span><span class="op">(</span><span class="op">)</span>   <span class="co"># about 1 second</span></span></code></pre></div>
-<p>A line as noisy as this one is drawn by default as an exact image of all its rows; <code>geom_line_fast(raster = FALSE)</code> draws its reduced rows instead, in about a quarter of a second.</p>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="op">)</span>        <span class="co"># about 12 seconds</span></span>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="reference/geom_line_fast.html">geom_line_fast</a></span><span class="op">(</span><span class="op">)</span>   <span class="co"># under a second</span></span></code></pre></div>
+<p>A line as noisy as this one is drawn by default as an exact image of all its rows; <code>geom_line_fast(raster = FALSE)</code> draws its reduced rows instead, in about a fifth of a second.</p>
 <p>Or leave your code, and the code of packages you use, as it is:</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/ggfast_enable.html">ggfast_enable</a></span><span class="op">(</span><span class="op">)</span>    <span class="co"># large geom_line(), geom_point(), ... now use ggfast</span></span>
@@ -273,7 +273,7 @@ Four plots of 10 million rows each, drawn with the fast layers.
 <div class="section level2">
 <h2 id="how-much-faster">How much faster<a class="anchor" aria-label="anchor" href="#how-much-faster"></a>
 </h2>
-<p>Seconds to draw 10 million rows to a 1600 x 1000 PNG on a laptop, median of three renders (one for <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>). The two line rows are the same random walk drawn as an exact image (<code>raster = NA</code>) and from its reduced rows (<code>raster = FALSE</code>):</p>
+<p>Seconds to draw 10 million rows to a 1600 x 1000 PNG on a laptop. Each time is the fastest of 5 to 20 runs, with the ggplot2 and ggfast runs interleaved so that both saw the same background load. The two line rows are the same random walk drawn as an exact image (<code>raster = NA</code>) and from its reduced rows (<code>raster = FALSE</code>):</p>
 <table class="table">
 <thead><tr>
 <th></th>
@@ -284,52 +284,52 @@ Four plots of 10 million rows each, drawn with the fast layers.
 <tbody>
 <tr>
 <td>line, exact image</td>
-<td align="right">14.6 s</td>
-<td align="right">0.96 s</td>
-<td align="right">15x</td>
+<td align="right">12.0 s</td>
+<td align="right">0.67 s</td>
+<td align="right">18x</td>
 </tr>
 <tr>
 <td>line, reduced rows</td>
-<td align="right">14.6 s</td>
-<td align="right">0.26 s</td>
-<td align="right">57x</td>
+<td align="right">12.0 s</td>
+<td align="right">0.19 s</td>
+<td align="right">62x</td>
 </tr>
 <tr>
 <td>scatter, counts per pixel</td>
-<td align="right">40.3 s</td>
-<td align="right">0.33 s</td>
-<td align="right">123x</td>
+<td align="right">41.5 s</td>
+<td align="right">0.36 s</td>
+<td align="right">116x</td>
 </tr>
 <tr>
 <td>scatter, <code>alpha = 0.1</code>
 </td>
-<td align="right">40.4 s</td>
-<td align="right">0.48 s</td>
-<td align="right">85x</td>
+<td align="right">38.6 s</td>
+<td align="right">0.41 s</td>
+<td align="right">94x</td>
 </tr>
 <tr>
 <td>histogram</td>
-<td align="right">1.83 s</td>
+<td align="right">1.62 s</td>
 <td align="right">0.16 s</td>
-<td align="right">11x</td>
+<td align="right">10x</td>
 </tr>
 <tr>
 <td>density</td>
-<td align="right">2.21 s</td>
-<td align="right">0.25 s</td>
-<td align="right">8.7x</td>
+<td align="right">1.68 s</td>
+<td align="right">0.20 s</td>
+<td align="right">8.2x</td>
 </tr>
 <tr>
 <td>boxplot, 5 groups</td>
-<td align="right">4.78 s</td>
-<td align="right">1.06 s</td>
-<td align="right">4.5x</td>
+<td align="right">3.85 s</td>
+<td align="right">0.92 s</td>
+<td align="right">4.2x</td>
 </tr>
 <tr>
 <td>segments</td>
-<td align="right">35.8 s</td>
-<td align="right">8.09 s</td>
-<td align="right">4.4x</td>
+<td align="right">25.0 s</td>
+<td align="right">5.28 s</td>
+<td align="right">4.7x</td>
 </tr>
 </tbody>
 </table>

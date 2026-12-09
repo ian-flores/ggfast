@@ -26,11 +26,11 @@ n <- 1e6
 walk <- data.frame(x = seq_len(n), y = cumsum(rnorm(n)))
 ```
 
-`ggplot(walk, aes(x, y)) + geom_line()` draws it in about a second and a
-half; at 10 million rows it takes about 15. Most of that time goes into
-work for each row: training the scales, mapping positions and drawing
-segments, although the plot is only about a thousand pixels wide. Add
-`_fast` to the layer:
+`ggplot(walk, aes(x, y)) + geom_line()` draws it in a little over a
+second; at 10 million rows it takes about 12. Most of that time goes
+into work for each row: training the scales, mapping positions and
+drawing segments, although the plot is only about a thousand pixels
+wide. Add `_fast` to the layer:
 
 ``` r
 
@@ -487,8 +487,8 @@ where the line is dense. On a random walk drawn to a 1600 x 1000 PNG
 
 | rows | [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html) | image (`raster = NA`) | reduced rows (`raster = FALSE`) |
 |----|---:|---:|---:|
-| 1 million | 1.4 s | 0.25 s | 0.15 s |
-| 10 million | 14.6 s | 0.96 s | 0.26 s |
+| 1 million | 1.21 s | 0.16 s | 0.13 s |
+| 10 million | 12.0 s | 0.67 s | 0.19 s |
 
 The image differed from
 [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)

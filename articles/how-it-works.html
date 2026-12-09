@@ -458,8 +458,8 @@ level, against 0.5 to 1.7 percent, by up to 255 levels, for the M4 rows.
 Where pieces or groups overlap with <code>alpha</code> below 1 or in
 different colours, the layer composites in floating point rather than 8
 bits per piece, within 3 levels of 255.</p>
-<p>The image strokes every row, so it is slower than the M4 rows (0.96 s
-against 0.26 s for a line of 10 million rows) but still about 15 times
+<p>The image strokes every row, so it is slower than the M4 rows (0.67 s
+against 0.19 s for a line of 10 million rows) but still about 18 times
 faster than <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>. <code>raster</code> chooses:
 <code>NA</code> draws a noisy line or a dense path as an image,
 <code>TRUE</code> always when it can, <code>FALSE</code> never. Its
@@ -796,8 +796,8 @@ else all cores.</p>
 <strong>Not pixel-identical.</strong> Ribbons, areas, reduced paths
 and smooth lines and steps drawn from their M4 rows differ from the
 ggplot2 layers in anti-aliased pixels. Noisy lines and steps, where the
-M4 rows would differ most, are drawn as images, which costs time: 0.96 s
-against 0.26 s for the M4 rows of a 10-million-row random walk. Ribbons
+M4 rows would differ most, are drawn as images, which costs time: 0.67 s
+against 0.19 s for the M4 rows of a 10-million-row random walk. Ribbons
 and areas are never drawn as images. Each layer’s help page gives what
 was measured.</li>
 <li>

@@ -123,7 +123,7 @@ into an Arrow Table (Arrow memory, not R vectors) first.
 library(ggplot2)
 con <- DBI::dbConnect(duckdb::duckdb())
 #> duckdb keeps downloaded extensions and secrets in a temporary directory:
-#> ℹ /tmp/Rtmplv4R6U/duckdb
+#> ℹ /tmp/RtmpwtNzIy/duckdb
 #> This is removed when the R session ends.
 #> • Extensions are re-downloaded each session.
 #> • Secrets are lost.

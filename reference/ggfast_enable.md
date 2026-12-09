@@ -389,11 +389,11 @@ family off with its argument, e.g. `points = FALSE`.
 The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
 at 1e5 rows
 [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-takes 0.22 s against 0.11 s for
+takes 0.21 s against 0.10 s for
 [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md),
 and
 [`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)
-0.51 s against 0.25 s for
+0.49 s against 0.30 s for
 [`geom_point_fast()`](https://ian-flores.github.io/ggfast/reference/geom_point_fast.md);
 below that the time saved is small and the plain layers show the data
 exactly.

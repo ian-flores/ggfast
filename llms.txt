@@ -36,13 +36,13 @@ library(ggplot2)
 library(ggfast)
 
 walk <- data.frame(x = 1:1e7, y = cumsum(rnorm(1e7)))
-ggplot(walk, aes(x, y)) + geom_line()        # about 15 seconds
-ggplot(walk, aes(x, y)) + geom_line_fast()   # about 1 second
+ggplot(walk, aes(x, y)) + geom_line()        # about 12 seconds
+ggplot(walk, aes(x, y)) + geom_line_fast()   # under a second
 ```
 
 A line as noisy as this one is drawn by default as an exact image of all
 its rows; `geom_line_fast(raster = FALSE)` draws its reduced rows
-instead, in about a quarter of a second.
+instead, in about a fifth of a second.
 
 Or leave your code, and the code of packages you use, as it is:
 
@@ -130,22 +130,22 @@ is drawn as one image.
 
 ## How much faster
 
-Seconds to draw 10 million rows to a 1600 x 1000 PNG on a laptop, median
-of three renders (one for
-[`geom_point()`](https://ggplot2.tidyverse.org/reference/geom_point.html)).
-The two line rows are the same random walk drawn as an exact image
-(`raster = NA`) and from its reduced rows (`raster = FALSE`):
+Seconds to draw 10 million rows to a 1600 x 1000 PNG on a laptop. Each
+time is the fastest of 5 to 20 runs, with the ggplot2 and ggfast runs
+interleaved so that both saw the same background load. The two line rows
+are the same random walk drawn as an exact image (`raster = NA`) and
+from its reduced rows (`raster = FALSE`):
 
 |                           | ggplot2 | ggfast | times faster |
 |---------------------------|--------:|-------:|-------------:|
-| line, exact image         |  14.6 s | 0.96 s |          15x |
-| line, reduced rows        |  14.6 s | 0.26 s |          57x |
-| scatter, counts per pixel |  40.3 s | 0.33 s |         123x |
-| scatter, `alpha = 0.1`    |  40.4 s | 0.48 s |          85x |
-| histogram                 |  1.83 s | 0.16 s |          11x |
-| density                   |  2.21 s | 0.25 s |         8.7x |
-| boxplot, 5 groups         |  4.78 s | 1.06 s |         4.5x |
-| segments                  |  35.8 s | 8.09 s |         4.4x |
+| line, exact image         |  12.0 s | 0.67 s |          18x |
+| line, reduced rows        |  12.0 s | 0.19 s |          62x |
+| scatter, counts per pixel |  41.5 s | 0.36 s |         116x |
+| scatter, `alpha = 0.1`    |  38.6 s | 0.41 s |          94x |
+| histogram                 |  1.62 s | 0.16 s |          10x |
+| density                   |  1.68 s | 0.20 s |         8.2x |
+| boxplot, 5 groups         |  3.85 s | 0.92 s |         4.2x |
+| segments                  |  25.0 s | 5.28 s |         4.7x |
 
 The gain is smallest where ggplot2’s own build, not the rows, takes the
 time:

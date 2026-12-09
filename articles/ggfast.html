@@ -88,8 +88,8 @@ go up to 100 million.</p>
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span></span>
 <span><span class="va">n</span> <span class="op">&lt;-</span> <span class="fl">1e6</span></span>
 <span><span class="va">walk</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>x <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span>, y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/cumsum.html" class="external-link">cumsum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<p><code>ggplot(walk, aes(x, y)) + geom_line()</code> draws it in about
-a second and a half; at 10 million rows it takes about 15. Most of that
+<p><code>ggplot(walk, aes(x, y)) + geom_line()</code> draws it in a
+little over a second; at 10 million rows it takes about 12. Most of that
 time goes into work for each row: training the scales, mapping positions
 and drawing segments, although the plot is only about a thousand pixels
 wide. Add <code>_fast</code> to the layer:</p>
@@ -434,15 +434,15 @@ thinner and lighter where the line is dense. On a random walk drawn to a
 <tbody>
 <tr class="odd">
 <td>1 million</td>
-<td align="right">1.4 s</td>
-<td align="right">0.25 s</td>
-<td align="right">0.15 s</td>
+<td align="right">1.21 s</td>
+<td align="right">0.16 s</td>
+<td align="right">0.13 s</td>
 </tr>
 <tr class="even">
 <td>10 million</td>
-<td align="right">14.6 s</td>
-<td align="right">0.96 s</td>
-<td align="right">0.26 s</td>
+<td align="right">12.0 s</td>
+<td align="right">0.67 s</td>
+<td align="right">0.19 s</td>
 </tr>
 </tbody>
 </table>
