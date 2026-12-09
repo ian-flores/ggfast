@@ -58,9 +58,12 @@ jobs:
           http-user-agent: ${{ matrix.config.http-user-agent }}
           use-public-rspm: true
 
+      # duckdb has no binary for R-devel and takes about an hour to compile
+      # there, so that job leaves it out. The tests that need it skip, and
+      # they still run on the other jobs.
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::rcmdcheck
+          extra-packages: any::rcmdcheck${{ matrix.config.r == 'devel' && ', duckdb=?ignore' || '' }}
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2
