@@ -28,6 +28,8 @@ navbar:
       menu:
       - text: How it works
         href: articles/how-it-works.html
+      - text: Internals
+        href: articles/internals.html
 
 home:
   sidebar:
@@ -123,3 +125,4 @@ articles:
   contents:
   - articles/benchmarks
   - articles/how-it-works
+  - articles/internals

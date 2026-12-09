@@ -78,8 +78,8 @@ bins_fallback <- function(fname, stock) {
 #' the counting runs in Rust (in parallel). Before ggplot2 processes the
 #' data, the layer replaces it with a few rows per group and panel that
 #' give the scales the same range and the same levels; the values of all
-#' rows are kept aside and counted when the stat runs. See
-#' `vignette("how-it-works", package = "ggfast")`.
+#' rows are kept aside and counted when the stat runs. See the
+#' [internals article](https://ian-flores.github.io/ggfast/articles/internals.html#histograms-2d-bins-and-hexagons).
 #'
 #' @section Same output as geom_histogram():
 #' The layer data (`layer_data()`) equals that of `geom_histogram()` with the

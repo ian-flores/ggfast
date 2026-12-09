@@ -179,8 +179,8 @@ notches, computed faster on large data. Before ggplot2 processes the data,
 the layer replaces it with a few rows per group and panel that give the
 scales the same ranges and levels; the quantiles, outliers and counts of
 every group are computed from all rows in Rust, in parallel across groups,
-and \code{stat_boxplot()}'s own code builds the rest of each box. See
-\code{vignette("how-it-works", package = "ggfast")}.
+and \code{stat_boxplot()}'s own code builds the rest of each box. See the
+\href{https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries}{internals article}.
 }
 \section{Same output as geom_boxplot()}{
 

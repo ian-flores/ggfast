@@ -96,8 +96,8 @@ bins_stats <- c(bins_stats, list(boxplot = StatBoxplotFast))
 #' the layer replaces it with a few rows per group and panel that give the
 #' scales the same ranges and levels; the quantiles, outliers and counts of
 #' every group are computed from all rows in Rust, in parallel across groups,
-#' and `stat_boxplot()`'s own code builds the rest of each box. See
-#' `vignette("how-it-works", package = "ggfast")`.
+#' and `stat_boxplot()`'s own code builds the rest of each box. See the
+#' [internals article](https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries).
 #'
 #' @section Same output as geom_boxplot():
 #' The layer data (`layer_data()`) equals that of `geom_boxplot()` with the

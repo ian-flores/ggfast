@@ -120,7 +120,8 @@ spends on large data goes into ggplot2 evaluating, transforming, mapping
 and splitting every row before the stat sums them. This layer counts the
 rows per position, group and panel in Rust and hands ggplot2 one row per
 distinct position, group and panel instead; \code{stat_count()} then sums the
-counts those rows carry. See \code{vignette("how-it-works", package = "ggfast")}.
+counts those rows carry. See the
+\href{https://ian-flores.github.io/ggfast/articles/internals.html#bars-and-counts}{internals article}.
 }
 \section{Same output as geom_bar()}{
 

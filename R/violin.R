@@ -228,8 +228,8 @@ bins_stats <- c(bins_stats, list(ydensity = StatYdensityFast))
 #' the same ranges and levels; each group's values are gathered from all rows
 #' in Rust, in one pass, and `stat_ydensity()`'s code estimates the density
 #' with the density layers' code (the linear binning of `stats::density()`
-#' in Rust). See
-#' `vignette("how-it-works", package = "ggfast")`.
+#' in Rust). See the
+#' [internals article](https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries).
 #'
 #' @section Same output as geom_violin():
 #' The layer data equals that of `geom_violin()` with the same arguments:

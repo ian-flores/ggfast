@@ -254,7 +254,7 @@ knitr::kable(pd_tab, align = c("l", "l", "r", "r", "r", "r", "r"), row.names = F
 
 &dagger; From the line-family run above, on the same data. The image's
 differences are pixels covered exactly half by black ink, which differ
-by one level in red (see [How it works](how-it-works.html#noisy-lines-and-dense-paths)).
+by one level in red (see [Internals](internals.html#noisy-lines-and-dense-paths)).
 
 ## Scatter plots
 

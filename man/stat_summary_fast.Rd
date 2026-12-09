@@ -136,8 +136,8 @@ A drop-in for \code{stat_summary()} for the summaries used on large data:
 \code{median}, \code{min}, \code{max}, \code{sum} or \code{length} (the functions themselves or
 their names). These are computed from all rows in Rust, in one parallel
 pass over all groups; before ggplot2 processes the data, the layer
-replaces it with one row per group, x value and panel. See
-\code{vignette("how-it-works", package = "ggfast")}.
+replaces it with one row per group, x value and panel. See the
+\href{https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries}{internals article}.
 }
 \section{Same output as stat_summary()}{
 

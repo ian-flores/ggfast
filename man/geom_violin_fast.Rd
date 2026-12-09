@@ -138,8 +138,8 @@ layer replaces it with a few rows per group and panel that give the scales
 the same ranges and levels; each group's values are gathered from all rows
 in Rust, in one pass, and \code{stat_ydensity()}'s code estimates the density
 with the density layers' code (the linear binning of \code{stats::density()}
-in Rust). See
-\code{vignette("how-it-works", package = "ggfast")}.
+in Rust). See the
+\href{https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries}{internals article}.
 }
 \section{Same output as geom_violin()}{
 

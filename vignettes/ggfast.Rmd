@@ -454,8 +454,8 @@ ggplot(pts[1:5000, ], aes(x, y)) +
 ```
 
 The picture is then right but not faster. Each help page lists its
-cases; [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html#compatibility-and-fallbacks)
-collects them.
+cases; the [internals](https://ian-flores.github.io/ggfast/articles/internals.html#compatibility-and-fallbacks)
+collect them.
 
 Layers switched by `ggfast_enable()` fall back silently. To see whether
 a layer was reduced, count the rows ggplot2 received:
@@ -488,7 +488,9 @@ ggfast_threads(0)   # use all cores
 ## Read more
 
 * [How it works](https://ian-flores.github.io/ggfast/articles/how-it-works.html):
-  each mechanism, what it guarantees, and the limits.
+  the four ideas behind the layers, with a figure each, and the limits.
+* [Internals](https://ian-flores.github.io/ggfast/articles/internals.html):
+  the exact rules of every layer, what each guarantees, and the fallbacks.
 * [Benchmarks](https://ian-flores.github.io/ggfast/articles/benchmarks.html):
   timings for every layer from 100,000 to 100 million rows.
 * The help page of each layer (`?geom_line_fast`, `?geom_point_fast`, ...)

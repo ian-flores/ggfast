@@ -206,8 +206,8 @@ bins_stats <- c(bins_stats, list(count = StatCountFast, sum = StatSumFast))
 #' and splitting every row before the stat sums them. This layer counts the
 #' rows per position, group and panel in Rust and hands ggplot2 one row per
 #' distinct position, group and panel instead; `stat_count()` then sums the
-#' counts those rows carry. See `vignette("how-it-works", package =
-#' "ggfast")`.
+#' counts those rows carry. See the
+#' [internals article](https://ian-flores.github.io/ggfast/articles/internals.html#bars-and-counts).
 #'
 #' @section Same output as geom_bar():
 #' The layer data (`layer_data()`) equals that of `geom_bar()` with the same

@@ -11,7 +11,8 @@
 #' interpolation and reflection at `bounds` with R's and ggplot2's own code.
 #' As the binned layers do, it replaces the data ggplot2 processes with a
 #' few rows per group and panel, so the scales are trained to the same
-#' range. See `vignette("how-it-works", package = "ggfast")`.
+#' range. See the
+#' [internals article](https://ian-flores.github.io/ggfast/articles/internals.html#densities).
 #'
 #' @section Same output as geom_density(), to 1e-9:
 #' The layer data (`layer_data()`) equals that of `geom_density()` with the

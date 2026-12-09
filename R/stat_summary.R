@@ -189,8 +189,8 @@ bins_stats <- c(bins_stats, list(summary = StatSummaryFast))
 #' `median`, `min`, `max`, `sum` or `length` (the functions themselves or
 #' their names). These are computed from all rows in Rust, in one parallel
 #' pass over all groups; before ggplot2 processes the data, the layer
-#' replaces it with one row per group, x value and panel. See
-#' `vignette("how-it-works", package = "ggfast")`.
+#' replaces it with one row per group, x value and panel. See the
+#' [internals article](https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries).
 #'
 #' @section Same output as stat_summary():
 #' The layer data equals that of `stat_summary()` with the same arguments,
