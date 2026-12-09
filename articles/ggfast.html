@@ -39,6 +39,7 @@
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><a class="dropdown-item" href="../articles/how-it-works.html">How it works</a></li>
+    <li><a class="dropdown-item" href="../articles/internals.html">Internals</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -501,8 +502,8 @@ ggplot2 layer would, with a message that says why.
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> See `?geom_point_fast` for what it draws itself.</span></span></code></pre></div>
 <p><img src="ggfast_files/figure-html/fallback-1.png" class="r-plt" alt="Five thousand points drawn as the letter a by geom_point()." width="100%"></p>
 <p>The picture is then right but not faster. Each help page lists its
-cases; <a href="https://ian-flores.github.io/ggfast/articles/how-it-works.html#compatibility-and-fallbacks">How
-it works</a> collects them.</p>
+cases; the <a href="https://ian-flores.github.io/ggfast/articles/internals.html#compatibility-and-fallbacks">internals</a>
+collect them.</p>
 <p>Layers switched by <code><a href="../reference/ggfast_enable.html">ggfast_enable()</a></code> fall back silently.
 To see whether a layer was reduced, count the rows ggplot2 received:</p>
 <div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
@@ -535,7 +536,12 @@ also set the option <code>ggfast.threads</code> in your
 <ul>
 <li>
 <a href="https://ian-flores.github.io/ggfast/articles/how-it-works.html">How
-it works</a>: each mechanism, what it guarantees, and the limits.</li>
+it works</a>: the four ideas behind the layers, with a figure each, and
+the limits.</li>
+<li>
+<a href="https://ian-flores.github.io/ggfast/articles/internals.html">Internals</a>:
+the exact rules of every layer, what each guarantees, and the
+fallbacks.</li>
 <li>
 <a href="https://ian-flores.github.io/ggfast/articles/benchmarks.html">Benchmarks</a>:
 timings for every layer from 100,000 to 100 million rows.</li>

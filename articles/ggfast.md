@@ -563,9 +563,9 @@ ggplot(pts[1:5000, ], aes(x, y)) +
 geom_point().](ggfast_files/figure-html/fallback-1.png)
 
 The picture is then right but not faster. Each help page lists its
-cases; [How it
-works](https://ian-flores.github.io/ggfast/articles/how-it-works.html#compatibility-and-fallbacks)
-collects them.
+cases; the
+[internals](https://ian-flores.github.io/ggfast/articles/internals.html#compatibility-and-fallbacks)
+collect them.
 
 Layers switched by
 [`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
@@ -606,7 +606,10 @@ ggfast_threads(0)   # use all cores
 
 - [How it
   works](https://ian-flores.github.io/ggfast/articles/how-it-works.html):
-  each mechanism, what it guarantees, and the limits.
+  the four ideas behind the layers, with a figure each, and the limits.
+- [Internals](https://ian-flores.github.io/ggfast/articles/internals.html):
+  the exact rules of every layer, what each guarantees, and the
+  fallbacks.
 - [Benchmarks](https://ian-flores.github.io/ggfast/articles/benchmarks.html):
   timings for every layer from 100,000 to 100 million rows.
 - The help page of each layer

@@ -11,8 +11,8 @@ and splitting every row before the stat sums them. This layer counts the
 rows per position, group and panel in Rust and hands ggplot2 one row per
 distinct position, group and panel instead;
 [`stat_count()`](https://ggplot2.tidyverse.org/reference/geom_bar.html)
-then sums the counts those rows carry. See
-`vignette("how-it-works", package = "ggfast")`.
+then sums the counts those rows carry. See the [internals
+article](https://ian-flores.github.io/ggfast/articles/internals.html#bars-and-counts).
 
 ## Usage
 

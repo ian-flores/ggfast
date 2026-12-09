@@ -8,8 +8,8 @@ few rows per group and panel that give the scales the same ranges and
 levels; the quantiles, outliers and counts of every group are computed
 from all rows in Rust, in parallel across groups, and
 [`stat_boxplot()`](https://ggplot2.tidyverse.org/reference/geom_boxplot.html)'s
-own code builds the rest of each box. See
-`vignette("how-it-works", package = "ggfast")`.
+own code builds the rest of each box. See the [internals
+article](https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries).
 
 ## Usage
 

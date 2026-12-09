@@ -174,9 +174,9 @@ with a message. See
 
 What a layer cannot draw its own way, such as a point shape drawn as a
 letter, it hands to the ggplot2 layer, with a message: the picture is
-right, but no faster. Each help page lists its cases, and [How it
-works](https://ian-flores.github.io/ggfast/articles/how-it-works.html)
-collects every limit in one place.
+right, but no faster. Each help page lists its cases, and
+[Internals](https://ian-flores.github.io/ggfast/articles/internals.html#compatibility-and-fallbacks)
+collects them in one place.
 
 ## Learn more
 
@@ -186,7 +186,10 @@ collects every limit in one place.
   tell when a layer falls back
 - [How it
   works](https://ian-flores.github.io/ggfast/articles/how-it-works.html):
-  each mechanism, what it guarantees, and the limits
+  the four ideas behind the layers, with a figure each, and the limits
+- [Internals](https://ian-flores.github.io/ggfast/articles/internals.html):
+  the exact rules of every layer, what each guarantees, and the
+  fallbacks
 - [Benchmarks](https://ian-flores.github.io/ggfast/articles/benchmarks.html):
   timings for every layer, and the conditions they were measured in
 

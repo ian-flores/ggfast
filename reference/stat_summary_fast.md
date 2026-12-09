@@ -8,8 +8,8 @@ default), `mean_sdl`, `mean_cl_normal` and `median_hilow`, and `fun`,
 or `length` (the functions themselves or their names). These are
 computed from all rows in Rust, in one parallel pass over all groups;
 before ggplot2 processes the data, the layer replaces it with one row
-per group, x value and panel. See
-`vignette("how-it-works", package = "ggfast")`.
+per group, x value and panel. See the [internals
+article](https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries).
 
 ## Usage
 

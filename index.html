@@ -41,6 +41,7 @@
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><a class="dropdown-item" href="articles/how-it-works.html">How it works</a></li>
+    <li><a class="dropdown-item" href="articles/internals.html">Internals</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="news/index.html">Changelog</a></li>
@@ -346,7 +347,7 @@ Four plots of 10 million rows each, drawn with the fast layers.
 <div class="section level2">
 <h2 id="when-ggplot2-draws-it-instead">When ggplot2 draws it instead<a class="anchor" aria-label="anchor" href="#when-ggplot2-draws-it-instead"></a>
 </h2>
-<p>What a layer cannot draw its own way, such as a point shape drawn as a letter, it hands to the ggplot2 layer, with a message: the picture is right, but no faster. Each help page lists its cases, and <a href="https://ian-flores.github.io/ggfast/articles/how-it-works.html">How it works</a> collects every limit in one place.</p>
+<p>What a layer cannot draw its own way, such as a point shape drawn as a letter, it hands to the ggplot2 layer, with a message: the picture is right, but no faster. Each help page lists its cases, and <a href="https://ian-flores.github.io/ggfast/articles/internals.html#compatibility-and-fallbacks">Internals</a> collects them in one place.</p>
 </div>
 <div class="section level2">
 <h2 id="learn-more">Learn more<a class="anchor" aria-label="anchor" href="#learn-more"></a>
@@ -355,7 +356,9 @@ Four plots of 10 million rows each, drawn with the fast layers.
 <li>
 <a href="https://ian-flores.github.io/ggfast/articles/ggfast.html">Get started</a>: the families on worked examples, the switch, data sources, and how to tell when a layer falls back</li>
 <li>
-<a href="https://ian-flores.github.io/ggfast/articles/how-it-works.html">How it works</a>: each mechanism, what it guarantees, and the limits</li>
+<a href="https://ian-flores.github.io/ggfast/articles/how-it-works.html">How it works</a>: the four ideas behind the layers, with a figure each, and the limits</li>
+<li>
+<a href="https://ian-flores.github.io/ggfast/articles/internals.html">Internals</a>: the exact rules of every layer, what each guarantees, and the fallbacks</li>
 <li>
 <a href="https://ian-flores.github.io/ggfast/articles/benchmarks.html">Benchmarks</a>: timings for every layer, and the conditions they were measured in</li>
 </ul>

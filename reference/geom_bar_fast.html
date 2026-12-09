@@ -5,13 +5,15 @@ spends on large data goes into ggplot2 evaluating, transforming, mapping
 and splitting every row before the stat sums them. This layer counts the
 rows per position, group and panel in Rust and hands ggplot2 one row per
 distinct position, group and panel instead; stat_count() then sums the
-counts those rows carry. See vignette(&quot;how-it-works&quot;, package = &quot;ggfast&quot;)."><meta property="og:description" content="A drop-in for geom_bar(): the same bars, computed faster on large data.
+counts those rows carry. See the
+internals article."><meta property="og:description" content="A drop-in for geom_bar(): the same bars, computed faster on large data.
 stat_count() is already vectorised; most of the time geom_bar()
 spends on large data goes into ggplot2 evaluating, transforming, mapping
 and splitting every row before the stat sums them. This layer counts the
 rows per position, group and panel in Rust and hands ggplot2 one row per
 distinct position, group and panel instead; stat_count() then sums the
-counts those rows carry. See vignette(&quot;how-it-works&quot;, package = &quot;ggfast&quot;)."></head><body>
+counts those rows carry. See the
+internals article."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -33,6 +35,7 @@ counts those rows carry. See vignette(&quot;how-it-works&quot;, package = &quot;
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/how-it-works.html">How it works</a></li>
+    <li><a class="dropdown-item" href="../articles/internals.html">Internals</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
@@ -58,7 +61,8 @@ spends on large data goes into ggplot2 evaluating, transforming, mapping
 and splitting every row before the stat sums them. This layer counts the
 rows per position, group and panel in Rust and hands ggplot2 one row per
 distinct position, group and panel instead; <code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">stat_count()</a></code> then sums the
-counts those rows carry. See <code>vignette("how-it-works", package = "ggfast")</code>.</p>
+counts those rows carry. See the
+<a href="https://ian-flores.github.io/ggfast/articles/internals.html#bars-and-counts">internals article</a>.</p>
     </div>
 
     <div class="section level2">

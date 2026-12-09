@@ -4,14 +4,14 @@ notches, computed faster on large data. Before ggplot2 processes the data,
 the layer replaces it with a few rows per group and panel that give the
 scales the same ranges and levels; the quantiles, outliers and counts of
 every group are computed from all rows in Rust, in parallel across groups,
-and stat_boxplot()'s own code builds the rest of each box. See
-vignette(&quot;how-it-works&quot;, package = &quot;ggfast&quot;)."><meta property="og:description" content="A drop-in for geom_boxplot(): the same boxes, whiskers, outliers and
+and stat_boxplot()'s own code builds the rest of each box. See the
+internals article."><meta property="og:description" content="A drop-in for geom_boxplot(): the same boxes, whiskers, outliers and
 notches, computed faster on large data. Before ggplot2 processes the data,
 the layer replaces it with a few rows per group and panel that give the
 scales the same ranges and levels; the quantiles, outliers and counts of
 every group are computed from all rows in Rust, in parallel across groups,
-and stat_boxplot()'s own code builds the rest of each box. See
-vignette(&quot;how-it-works&quot;, package = &quot;ggfast&quot;)."></head><body>
+and stat_boxplot()'s own code builds the rest of each box. See the
+internals article."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -33,6 +33,7 @@ vignette(&quot;how-it-works&quot;, package = &quot;ggfast&quot;)."></head><body>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/how-it-works.html">How it works</a></li>
+    <li><a class="dropdown-item" href="../articles/internals.html">Internals</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
@@ -57,8 +58,8 @@ notches, computed faster on large data. Before ggplot2 processes the data,
 the layer replaces it with a few rows per group and panel that give the
 scales the same ranges and levels; the quantiles, outliers and counts of
 every group are computed from all rows in Rust, in parallel across groups,
-and <code><a href="https://ggplot2.tidyverse.org/reference/geom_boxplot.html" class="external-link">stat_boxplot()</a></code>'s own code builds the rest of each box. See
-<code>vignette("how-it-works", package = "ggfast")</code>.</p>
+and <code><a href="https://ggplot2.tidyverse.org/reference/geom_boxplot.html" class="external-link">stat_boxplot()</a></code>'s own code builds the rest of each box. See the
+<a href="https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries">internals article</a>.</p>
     </div>
 
     <div class="section level2">

@@ -9,7 +9,8 @@ each group's values are gathered from all rows in Rust, in one pass, and
 [`stat_ydensity()`](https://ggplot2.tidyverse.org/reference/geom_violin.html)'s
 code estimates the density with the density layers' code (the linear
 binning of [`stats::density()`](https://rdrr.io/r/stats/density.html) in
-Rust). See `vignette("how-it-works", package = "ggfast")`.
+Rust). See the [internals
+article](https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries).
 
 ## Usage
 

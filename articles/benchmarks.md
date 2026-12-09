@@ -127,8 +127,8 @@ ggplot2 PNG. {.table}
 
 † From the line-family run above, on the same data. The image’s
 differences are pixels covered exactly half by black ink, which differ
-by one level in red (see [How it
-works](https://ian-flores.github.io/ggfast/articles/how-it-works.html#noisy-lines-and-dense-paths)).
+by one level in red (see
+[Internals](https://ian-flores.github.io/ggfast/articles/internals.html#noisy-lines-and-dense-paths)).
 
 ## Scatter plots
 
