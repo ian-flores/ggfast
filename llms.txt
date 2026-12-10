@@ -18,9 +18,17 @@ Four plots of 10 million rows each, drawn with the fast layers.
 
 ## Try it
 
-`ggfast` is not on CRAN. It is compiled from source, so you need a Rust
-toolchain (`cargo` and `rustc` \>= 1.80, from <https://rustup.rs>); on
-Windows also Rtools and `rustup target add x86_64-pc-windows-gnu`.
+`ggfast` is not on CRAN. On Windows and macOS, install a built package
+from R-universe, with no Rust needed:
+
+``` r
+
+install.packages("ggfast", repos = c("https://ian-flores.r-universe.dev", "https://cloud.r-project.org"))
+```
+
+To build it from source instead you need a Rust toolchain (`cargo` and
+`rustc` \>= 1.80, from <https://rustup.rs>); on Windows also Rtools and
+`rustup target add x86_64-pc-windows-gnu`.
 
 ``` r
 

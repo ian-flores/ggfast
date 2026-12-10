@@ -72,12 +72,15 @@ Four plots of 10 million rows each, drawn with the fast layers.
 <div class="section level2">
 <h2 id="try-it">Try it<a class="anchor" aria-label="anchor" href="#try-it"></a>
 </h2>
-<p><code>ggfast</code> is not on CRAN. It is compiled from source, so you need a Rust toolchain (<code>cargo</code> and <code>rustc</code> &gt;= 1.80, from <a href="https://rustup.rs" class="external-link uri">https://rustup.rs</a>); on Windows also Rtools and <code>rustup target add x86_64-pc-windows-gnu</code>.</p>
+<p><code>ggfast</code> is not on CRAN. On Windows and macOS, install a built package from R-universe, with no Rust needed:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"ggfast"</span>, repos <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"https://ian-flores.r-universe.dev"</span>, <span class="st">"https://cloud.r-project.org"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<p>To build it from source instead you need a Rust toolchain (<code>cargo</code> and <code>rustc</code> &gt;= 1.80, from <a href="https://rustup.rs" class="external-link uri">https://rustup.rs</a>); on Windows also Rtools and <code>rustup target add x86_64-pc-windows-gnu</code>.</p>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># install.packages("pak")</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"ian-flores/ggfast"</span><span class="op">)</span></span></code></pre></div>
 <p>Add <code>_fast</code> to the layer:</p>
-<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://ggplot2.tidyverse.org" class="external-link">ggplot2</a></span><span class="op">)</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/ian-flores/ggfast" class="external-link">ggfast</a></span><span class="op">)</span></span>
 <span></span>
@@ -86,7 +89,7 @@ Four plots of 10 million rows each, drawn with the fast layers.
 <span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="reference/geom_line_fast.html">geom_line_fast</a></span><span class="op">(</span><span class="op">)</span>   <span class="co"># under a second</span></span></code></pre></div>
 <p>A line as noisy as this one is drawn by default as an exact image of all its rows; <code>geom_line_fast(raster = FALSE)</code> draws its reduced rows instead, in about a fifth of a second.</p>
 <p>Or leave your code, and the code of packages you use, as it is:</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/ggfast_enable.html">ggfast_enable</a></span><span class="op">(</span><span class="op">)</span>    <span class="co"># large geom_line(), geom_point(), ... now use ggfast</span></span>
 <span><span class="fu"><a href="reference/ggfast_enable.html">ggfast_disable</a></span><span class="op">(</span><span class="op">)</span>   <span class="co"># back to plain ggplot2</span></span></code></pre></div>
 </div>
@@ -340,7 +343,7 @@ Four plots of 10 million rows each, drawn with the fast layers.
 <h2 id="data-that-does-not-fit-in-memory">Data that does not fit in memory<a class="anchor" aria-label="anchor" href="#data-that-does-not-fit-in-memory"></a>
 </h2>
 <p>Data can stay in DuckDB, another database or an Arrow dataset:</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="fu"><a href="reference/ggfast_source.html">ggfast_source</a></span><span class="op">(</span><span class="fu">tbl</span><span class="op">(</span><span class="va">con</span>, <span class="st">"trips"</span><span class="op">)</span><span class="op">)</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="reference/geom_point_fast.html">geom_point_fast</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 <p>reads only the columns the plot uses. Count images, bins, counts and reduced lines read the source in batches, so their memory does not grow with the rows; the other layers read the columns they need into memory, with a message. See <code><a href="reference/ggfast_source.html">?ggfast_source</a></code>.</p>
 </div>
