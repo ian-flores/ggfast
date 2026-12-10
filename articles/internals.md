@@ -195,9 +195,9 @@ as above); extremes, order statistics and compensated sums for summaries
 
 The drawing code is a Rust port of parts of Anti-Grain Geometry 2.4 by
 Maxim Shemanarev, the library ragg draws with: stroke outlines with
-joins and caps, and the coverage arithmetic (see `LICENSE.note`). Images
-composite in floating point, where ragg rounds to 8 bits after each
-mark; that is where the differences in the table below come from.
+joins and caps, and the coverage arithmetic (see `inst/COPYRIGHTS`).
+Images composite in floating point, where ragg rounds to 8 bits after
+each mark; that is where the differences in the table below come from.
 
 ### Points
 

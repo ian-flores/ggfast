@@ -4,14 +4,6 @@
 
 - **Ian Flores**. Author, maintainer.
 
-- **Maxim Shemanarev**. Contributor, copyright holder.  
-  Author of Anti-Grain Geometry 2.4, parts of which are ported to Rust
-  in src/rust/src/lib.rs; see LICENSE.note
-
-- **Authors of the dependency Rust crates**. Contributor, copyright
-  holder.  
-  vendored in src/rust/vendor.tar.xz; see LICENSE.note
-
 ## Citation
 
 Source:

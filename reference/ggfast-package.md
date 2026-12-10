@@ -23,5 +23,5 @@ Useful links:
 
 ## Author
 
-Ian Flores (maintainer; contact address in the DESCRIPTION file), and
-the authors of the vendored Rust crates (see LICENSE.note).
+Ian Flores (maintainer; contact address in the DESCRIPTION file).
+Copyright of ported and vendored code is in the COPYRIGHTS file.
