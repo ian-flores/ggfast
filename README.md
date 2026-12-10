@@ -2,6 +2,7 @@
 
 <!-- badges: start -->
 [![R-CMD-check](https://github.com/ian-flores/ggfast/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/ian-flores/ggfast/actions/workflows/R-CMD-check.yaml)
+[![R-universe](https://ian-flores.r-universe.dev/ggfast/badges/version)](https://ian-flores.r-universe.dev/ggfast)
 <!-- badges: end -->
 
 ggplot2 layers for data with millions of rows. Add `_fast` to a geom and
@@ -12,7 +13,9 @@ done in Rust before ggplot2 sees the data.
 
 ## Installation
 
-ggfast isn't on CRAN. Windows and macOS binaries are on R-universe:
+ggfast isn't on CRAN yet. Install it from
+[R-universe](https://ian-flores.r-universe.dev/ggfast), which has
+ready-built packages for Windows and macOS, so you don't need Rust:
 
 ```r
 install.packages("ggfast", repos = c("https://ian-flores.r-universe.dev", "https://cloud.r-project.org"))
