@@ -6,7 +6,7 @@ articles:
   ggfast: ggfast.html
   articles/how-it-works: how-it-works.html
   articles/internals: internals.html
-last_built: 2026-12-10T10:14Z
+last_built: 2026-12-10T14:35Z
 urls:
   reference: https://ian-flores.github.io/ggfast/reference
   article: https://ian-flores.github.io/ggfast/articles

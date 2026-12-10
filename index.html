@@ -68,7 +68,7 @@
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p>ggfast isn’t on CRAN. Windows and macOS binaries are on R-universe:</p>
+<p>ggfast isn’t on CRAN yet. Install it from <a href="https://ian-flores.r-universe.dev/ggfast" class="external-link">R-universe</a>, which has ready-built packages for Windows and macOS, so you don’t need Rust:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"ggfast"</span>, repos <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"https://ian-flores.r-universe.dev"</span>, <span class="st">"https://cloud.r-project.org"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p>Building from source needs Rust (<code>rustc</code> &gt;= 1.80 from <a href="https://rustup.rs" class="external-link uri">https://rustup.rs</a>; on Windows also Rtools and <code>rustup target add x86_64-pc-windows-gnu</code>):</p>
@@ -199,6 +199,7 @@
 <h2 data-toc-skip>Dev status</h2>
 <ul class="list-unstyled">
 <li><a href="https://github.com/ian-flores/ggfast/actions/workflows/R-CMD-check.yaml" class="external-link"><img src="https://github.com/ian-flores/ggfast/actions/workflows/R-CMD-check.yaml/badge.svg" alt="R-CMD-check"></a></li>
+<li><a href="https://ian-flores.r-universe.dev/ggfast" class="external-link"><img src="https://ian-flores.r-universe.dev/ggfast/badges/version" alt="R-universe"></a></li>
 </ul>
 </div>
 

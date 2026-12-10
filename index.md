@@ -10,7 +10,9 @@ stacked area.](reference/figures/README-hero.png)
 
 ## Installation
 
-ggfast isn’t on CRAN. Windows and macOS binaries are on R-universe:
+ggfast isn’t on CRAN yet. Install it from
+[R-universe](https://ian-flores.r-universe.dev/ggfast), which has
+ready-built packages for Windows and macOS, so you don’t need Rust:
 
 ``` r
 

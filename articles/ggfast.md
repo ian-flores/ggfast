@@ -10,6 +10,19 @@ library(ggplot2)
 library(ggfast)
 ```
 
+## Install
+
+Install from R-universe. Windows and macOS get a built package, so no
+Rust is needed:
+
+``` r
+
+install.packages("ggfast", repos = c("https://ian-flores.r-universe.dev", "https://cloud.r-project.org"))
+```
+
+On Linux this builds from source and needs `cargo` and `rustc` \>= 1.80
+(<https://rustup.rs>).
+
 ## Swap a geom
 
 A random walk with a million steps:
