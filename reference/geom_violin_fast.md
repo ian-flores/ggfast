@@ -1,16 +1,12 @@
-# Violins whose densities are computed in Rust
+# Fast violin layer for large data
 
 A drop-in for
-[`geom_violin()`](https://ggplot2.tidyverse.org/reference/geom_violin.html):
-the same violins and quantile lines, computed faster on large data.
-Before ggplot2 processes the data, the layer replaces it with a few rows
-per group and panel that give the scales the same ranges and levels;
-each group's values are gathered from all rows in Rust, in one pass, and
-[`stat_ydensity()`](https://ggplot2.tidyverse.org/reference/geom_violin.html)'s
-code estimates the density with the density layers' code (the linear
-binning of [`stats::density()`](https://rdrr.io/r/stats/density.html) in
-Rust). See the [internals
-article](https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries).
+[`ggplot2::geom_violin()`](https://ggplot2.tidyverse.org/reference/geom_violin.html):
+the same violins and quantile lines, from every row.
+[`layer_data()`](https://ggplot2.tidyverse.org/reference/ggplot_build.html)
+agrees with
+[`geom_violin()`](https://ggplot2.tidyverse.org/reference/geom_violin.html)'s
+to rounding.
 
 ## Usage
 
@@ -191,29 +187,11 @@ geom_violin_fast(
 
 A ggplot2 layer.
 
-## Same output as geom_violin()
+## Details
 
-The layer data equals that of
-[`geom_violin()`](https://ggplot2.tidyverse.org/reference/geom_violin.html)
-with the same arguments: `bw` (a number or any rule, computed by R's own
-functions on each group's values), `adjust`, `kernel`, `trim`, `bounds`,
-`scale` (`"area"`, `"count"`, `"width"`), `quantiles`, `drop`,
-orientation, discrete or continuous positions, dodged fill groups,
-facets, transformed scales and the same warnings. The density is
-[`stats::density()`](https://rdrr.io/r/stats/density.html)'s, computed
-by the same code as
-[`geom_density_fast()`](https://ian-flores.github.io/ggfast/reference/geom_density_fast.md):
-its binning step adds the same terms in Rust in another order, so the
-layer data equals
-[`geom_violin()`](https://ggplot2.tidyverse.org/reference/geom_violin.html)'s
-up to rounding (within 1e-9 of each numeric column's largest value; 0 to
-about 1e-15 measured). Quantile lines, bandwidths and ranges are
-computed by R's own functions on each group's values and are exact.
-
-Weighted violins (`aes(weight = )`) and layers the reduction cannot
-model exactly (position scale limits, a scale `na.value`, a binned
-position scale, a continuous aesthetic other than x, y and group) are
-computed by ggplot2's own code, with one message.
+ggplot2's own code computes weighted violins, and layers with position
+scale limits, a scale `na.value` or a binned position scale, with a
+message.
 
 ## Examples
 

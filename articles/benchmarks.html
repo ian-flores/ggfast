@@ -71,1680 +71,275 @@
 
     
     
-<p>Every time on this page is for drawing a whole plot: building the
-ggplot object, opening a 1600 x 1000 pixel PNG device
-(<code><a href="https://ragg.r-lib.org/reference/agg_png.html" class="external-link">ragg::agg_png()</a></code>), printing the plot and closing the
-device. Generating the data is not included.</p>
-<p>The laptop was shared with other software while these ran (a virtual
-machine and file indexing used several cores), so each time is the
-<strong>minimum of several interleaved runs</strong>. Every layer in a
-comparison is run once untimed to warm up, then ggplot2 and ggfast are
-run in turn (ggplot2, ggfast, ggplot2, ggfast, …) so that both see the
-same load, with garbage collection before each run. Background load can
-only add time to a run, never take it away, so the fastest run is the
-estimate least affected by it. Each layer got 20 runs if one run took
-under a second, 15 under 2 s, 10 under 10 s, 5 under two minutes, and 3
-beyond that. The medians are under <a href="#spread">Spread</a>, and the
-machine, versions and load under <a href="#conditions">Conditions</a>.
-The sections follow the layer families of the <a href="../reference/index.html">reference</a>.</p>
-<p>The line data is a random walk, one row per x value. The scatter data
-is three overlapping normal clusters, with a 3-level factor for the
-coloured version. Other data is described in each section.</p>
-<div class="section level2">
-<h2 id="lines">Lines<a class="anchor" aria-label="anchor" href="#lines"></a>
-</h2>
-<table class="table">
-<caption>A random walk; geom_line_fast() with its defaults, which draw
-this line as an image (the next table has both ways).</caption>
-<thead><tr class="header">
-<th align="left">rows</th>
-<th align="right">geom_line()</th>
-<th align="right">geom_line_fast()</th>
-<th align="right">times faster</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">100,000</td>
-<td align="right">0.21 s</td>
-<td align="right">0.10 s</td>
-<td align="right">2.2x</td>
-</tr>
-<tr class="even">
-<td align="left">1 million</td>
-<td align="right">1.51 s</td>
-<td align="right">0.16 s</td>
-<td align="right">9.4x</td>
-</tr>
-<tr class="odd">
-<td align="left">10 million</td>
-<td align="right">13.0 s</td>
-<td align="right">0.63 s</td>
-<td align="right">21x</td>
-</tr>
-</tbody>
-</table>
-<div class="section level3">
-<h3 id="noisy-lines-image-or-m4-rows">Noisy lines: image or M4 rows<a class="anchor" aria-label="anchor" href="#noisy-lines-image-or-m4-rows"></a>
-</h3>
-<p><code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code> and <code><a href="../reference/geom_step_fast.html">geom_step_fast()</a></code> draw
-a noisy line, such as a random walk with hundreds of rows per pixel
-column, as an image of every row, and a smooth line (a sine wave here)
-from its M4 rows. “M4 rows” is <code>raster = FALSE</code>; “ggfast” is
-<code>raster = NA</code>, with what it drew in brackets. The differences
-are the largest difference from the ggplot2 PNG at 72 dpi (0 to 255,
-over all pixels and channels); 144 dpi and a shifted panel gave the same
-picture in <code>line_dense_*.csv</code>. The shuffled walk has its rows
-in random order, which both layers sort.</p>
+<p>All times are for drawing a whole plot of 10 million rows to a 1600 x
+1000 PNG with <code><a href="https://ragg.r-lib.org/reference/agg_png.html" class="external-link">ragg::agg_png()</a></code>: building the plot, printing
+it and closing the device. Making the data is not included.</p>
 <table style="width:100%;" class="table">
-<caption>Noisy and smooth lines: time, and the largest difference from
-the ggplot2 PNG.</caption>
+<caption>10 million rows: ggplot2 layer against the fast
+layer.</caption>
 <colgroup>
-<col width="21%">
-<col width="10%">
-<col width="7%">
-<col width="7%">
-<col width="14%">
-<col width="12%">
-<col width="10%">
-<col width="14%">
+<col width="29%">
+<col width="36%">
+<col width="9%">
+<col width="8%">
+<col width="15%">
 </colgroup>
 <thead><tr class="header">
+<th align="left">layer</th>
 <th align="left">data</th>
-<th align="left">rows</th>
-<th align="right">ggplot2</th>
-<th align="right">M4 rows</th>
-<th align="right">ggfast</th>
-<th align="right">times faster</th>
-<th align="right">M4 differs</th>
-<th align="right">ggfast differs</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">random walk</td>
-<td align="left">1 million</td>
-<td align="right">1.21 s</td>
-<td align="right">0.13 s</td>
-<td align="right">0.16 s (image)</td>
-<td align="right">7.4x</td>
-<td align="right">235</td>
-<td align="right">1</td>
-</tr>
-<tr class="even">
-<td align="left">random walk</td>
-<td align="left">10 million</td>
-<td align="right">12.0 s</td>
-<td align="right">0.19 s</td>
-<td align="right">0.67 s (image)</td>
-<td align="right">18x</td>
-<td align="right">237</td>
-<td align="right">1</td>
-</tr>
-<tr class="odd">
-<td align="left">sine wave</td>
-<td align="left">1 million</td>
-<td align="right">1.01 s</td>
-<td align="right">0.10 s</td>
-<td align="right">0.10 s (M4)</td>
-<td align="right">9.6x</td>
-<td align="right">2</td>
-<td align="right">2</td>
-</tr>
-<tr class="even">
-<td align="left">sine wave</td>
-<td align="left">10 million</td>
-<td align="right">10.5 s</td>
-<td align="right">0.16 s</td>
-<td align="right">0.20 s (M4)</td>
-<td align="right">52x</td>
-<td align="right">2</td>
-<td align="right">2</td>
-</tr>
-<tr class="odd">
-<td align="left">random walk, shuffled</td>
-<td align="left">1 million</td>
-<td align="right"></td>
-<td align="right">0.17 s</td>
-<td align="right">0.26 s (image)</td>
-<td align="right"></td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="even">
-<td align="left">random walk, shuffled</td>
-<td align="left">10 million</td>
-<td align="right"></td>
-<td align="right">0.73 s</td>
-<td align="right">1.88 s (image)</td>
-<td align="right"></td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="odd">
-<td align="left">random walk, step</td>
-<td align="left">1 million</td>
-<td align="right">3.06 s</td>
-<td align="right">0.16 s</td>
-<td align="right">0.21 s (image)</td>
-<td align="right">14x</td>
-<td align="right">240</td>
-<td align="right">1</td>
-</tr>
-<tr class="even">
-<td align="left">random walk, step</td>
-<td align="left">10 million</td>
-<td align="right">34.7 s</td>
-<td align="right">0.22 s</td>
-<td align="right">1.04 s (image)</td>
-<td align="right">33x</td>
-<td align="right">252</td>
-<td align="right">1</td>
-</tr>
-</tbody>
-</table>
-<p>The image strokes every row, so a noisy line costs more than its M4
-rows but is drawn as <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> draws it; deciding that a
-line is smooth costs one pass over its rows.</p>
-</div>
-</div>
-<div class="section level2">
-<h2 id="steps-ribbons-areas-and-paths">Steps, ribbons, areas and paths<a class="anchor" aria-label="anchor" href="#steps-ribbons-areas-and-paths"></a>
-</h2>
-<p>The step is the random walk, the ribbon a band around it, the area
-its absolute value, the stack four such series sharing their x values,
-and the spiral a smooth path with a little noise on every row. “Rows
-drawn” is how many rows the fast layer passed to ggplot2. With its
-defaults the step of this random walk is drawn as an image, which passes
-ggplot2 three stand-in rows.</p>
-<table class="table">
-<caption>The other line-family layers against their ggplot2
-layers.</caption>
-<colgroup>
-<col width="31%">
-<col width="15%">
-<col width="10%">
-<col width="9%">
-<col width="17%">
-<col width="15%">
-</colgroup>
-<thead><tr class="header">
-<th align="left">layer</th>
-<th align="left">rows</th>
 <th align="right">ggplot2</th>
 <th align="right">ggfast</th>
 <th align="right">times faster</th>
-<th align="right">rows drawn</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">step</td>
-<td align="left">1 million</td>
-<td align="right">2.95 s</td>
-<td align="right">0.20 s</td>
-<td align="right">15x</td>
-<td align="right">3</td>
-</tr>
-<tr class="even">
-<td align="left">step</td>
-<td align="left">10 million</td>
-<td align="right">35.3 s</td>
-<td align="right">1.08 s</td>
-<td align="right">33x</td>
-<td align="right">3</td>
-</tr>
-<tr class="odd">
-<td align="left">ribbon</td>
-<td align="left">1 million</td>
-<td align="right">1.44 s</td>
-<td align="right">0.16 s</td>
-<td align="right">9.1x</td>
-<td align="right">34,161</td>
-</tr>
-<tr class="even">
-<td align="left">ribbon</td>
-<td align="left">10 million</td>
-<td align="right">14.3 s</td>
-<td align="right">0.27 s</td>
-<td align="right">53x</td>
-<td align="right">35,883</td>
-</tr>
-<tr class="odd">
-<td align="left">area</td>
-<td align="left">1 million</td>
-<td align="right">1.52 s</td>
-<td align="right">0.14 s</td>
-<td align="right">11x</td>
-<td align="right">24,394</td>
-</tr>
-<tr class="even">
-<td align="left">area</td>
-<td align="left">10 million</td>
-<td align="right">14.9 s</td>
-<td align="right">0.25 s</td>
-<td align="right">60x</td>
-<td align="right">25,256</td>
-</tr>
-<tr class="odd">
-<td align="left">stacked area, 4 groups</td>
-<td align="left">1 million</td>
-<td align="right">51.6 s</td>
-<td align="right">1.23 s</td>
-<td align="right">42x</td>
-<td align="right">168,460</td>
-</tr>
-<tr class="even">
-<td align="left">stacked area, 4 groups</td>
-<td align="left">10 million</td>
-<td align="right">not run</td>
-<td align="right">1.84 s</td>
-<td align="right"></td>
-<td align="right">210,188</td>
-</tr>
-<tr class="odd">
-<td align="left">path, spiral</td>
-<td align="left">1 million</td>
-<td align="right">1.30 s</td>
-<td align="right">0.13 s</td>
-<td align="right">10x</td>
-<td align="right">38,729</td>
-</tr>
-<tr class="even">
-<td align="left">path, spiral</td>
-<td align="left">10 million</td>
-<td align="right">12.6 s</td>
-<td align="right">0.17 s</td>
-<td align="right">73x</td>
-<td align="right">45,117</td>
-</tr>
-</tbody>
-</table>
-<p>“Not run”: ggplot2 stacks an area one x position at a time, after
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">stat_align()</a></code> has multiplied the positions, which at this
-size would take far longer than the other cells.
-<code><a href="../reference/geom_area_fast.html">geom_area_fast()</a></code> replaces that step with a vectorised
-equivalent after reducing the stack. At 1 million rows the ggplot2 stack
-varied more than any other timing on this page: its fastest run took
-51.6 s, its median 109.3 s.</p>
-<div class="section level3">
-<h3 id="dense-paths">Dense paths<a class="anchor" aria-label="anchor" href="#dense-paths"></a>
-</h3>
-<p>A random walk in two dimensions is where reducing rows gains little:
-to stay within 0.35 px of the full path, the reduction keeps 85 percent
-of the rows at 1 million rows and 45 percent at 10 million.
-<code><a href="../reference/geom_path_fast.html">geom_path_fast()</a></code> draws such a path as an image instead; the
-smooth spiral stays with the reduced rows. “Rows only” is
-<code>raster = FALSE</code>. “Differs by” is the largest difference from
-the <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> PNG over all pixels and channels (0 to
-255), where <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_path()</a></code> was run in this benchmark.</p>
-<table class="table">
-<caption>Dense and smooth paths: time, and the largest difference from
-the ggplot2 PNG.</caption>
-<colgroup>
-<col width="17%">
-<col width="13%">
-<col width="10%">
-<col width="11%">
-<col width="17%">
-<col width="15%">
-<col width="13%">
-</colgroup>
-<thead><tr class="header">
-<th align="left">path</th>
-<th align="left">rows</th>
-<th align="right">ggplot2</th>
-<th align="right">rows only</th>
-<th align="right">ggfast</th>
-<th align="right">times faster</th>
-<th align="right">differs by</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">2D random walk</td>
-<td align="left">1 million</td>
-<td align="right">1.21 s</td>
-<td align="right">1.07 s</td>
-<td align="right">0.16 s (image)</td>
-<td align="right">7.6x</td>
-<td align="right">1</td>
-</tr>
-<tr class="even">
-<td align="left">2D random walk</td>
-<td align="left">10 million</td>
-<td align="right">12.0 s †</td>
-<td align="right">5.42 s</td>
-<td align="right">0.71 s (image)</td>
-<td align="right">17x</td>
-<td align="right"></td>
-</tr>
-<tr class="odd">
-<td align="left">spiral</td>
-<td align="left">1 million</td>
-<td align="right">1.17 s</td>
-<td align="right">0.13 s</td>
-<td align="right">0.13 s (rows)</td>
-<td align="right">9.2x</td>
-<td align="right">252</td>
-</tr>
-<tr class="even">
-<td align="left">spiral</td>
-<td align="left">10 million</td>
-<td align="right">12.6 s †</td>
-<td align="right">0.17 s</td>
-<td align="right">0.17 s (rows)</td>
-<td align="right">73x</td>
-<td align="right"></td>
-</tr>
-</tbody>
-</table>
-<p>† From the line-family run above, on the same data. The image’s
-differences are pixels covered exactly half by black ink, which differ
-by one level in red (see <a href="internals.html#noisy-lines-and-dense-paths">Internals</a>).</p>
-</div>
-</div>
-<div class="section level2">
-<h2 id="scatter-plots">Scatter plots<a class="anchor" aria-label="anchor" href="#scatter-plots"></a>
-</h2>
-<p><code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> against <code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code>
-counting per pixel, alone and with <code>colour</code> mapped to the
-3-level factor. <code>geom_scattermore()</code>, from the <a href="https://CRAN.R-project.org/package=scattermore" class="external-link">scattermore</a>
-package, also rasterizes points, here at the device’s pixel size.</p>
-<table style="width:100%;" class="table">
-<caption>Counts per pixel against drawing every point.</caption>
-<colgroup>
-<col width="15%">
-<col width="17%">
-<col width="26%">
-<col width="24%">
-<col width="16%">
-</colgroup>
-<thead><tr class="header">
-<th align="left">rows</th>
-<th align="right">geom_point()</th>
-<th align="right">geom_scattermore()</th>
-<th align="right">geom_point_fast()</th>
-<th align="right">with colour</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">100,000</td>
-<td align="right">0.49 s</td>
-<td align="right">0.51 s</td>
-<td align="right">0.30 s</td>
-<td align="right">0.40 s</td>
-</tr>
-<tr class="even">
-<td align="left">1 million</td>
-<td align="right">4.24 s</td>
-<td align="right">1.03 s</td>
-<td align="right">0.26 s</td>
-<td align="right">0.40 s</td>
-</tr>
-<tr class="odd">
-<td align="left">10 million</td>
-<td align="right">41.5 s</td>
-<td align="right">4.96 s</td>
-<td align="right">0.36 s</td>
-<td align="right">0.49 s</td>
-</tr>
-</tbody>
-</table>
-<p>The lines and scatter plots above, on log scales:</p>
-<p><img src="benchmarks_files/figure-html/scaling-1.png" class="r-plt" alt="Log-log chart of seconds against rows for five layers. geom_line() and geom_point() grow roughly in proportion to the rows; geom_scattermore() grows more slowly; geom_line_fast() and geom_point_fast() stay nearly flat." width="1152"></p>
-<div class="section level3">
-<h3 id="numeric-colour-alpha-and-size">Numeric colour, alpha and size<a class="anchor" aria-label="anchor" href="#numeric-colour-alpha-and-size"></a>
-</h3>
-<p><code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code> with a numeric colour (the mean per
-pixel), with <code>alpha = 0.1</code>, and with
-<code>size = 3, alpha = 0.2</code>, against the same
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> calls, on normal x and y with colour
-<code>x * y</code> plus noise. The last three columns compare the two
-images over the panel: the largest difference of any colour channel (0
-to 255), the mean, and the share of pixels within 3 levels. With a
-numeric colour the two layers draw different pictures, so only the
-colourbars are compared; they were identical.</p>
-<table class="table">
-<caption>Points drawn by the layer: time, and the difference from the
-ggplot2 PNG.</caption>
-<colgroup>
-<col width="26%">
-<col width="13%">
-<col width="9%">
-<col width="8%">
-<col width="15%">
-<col width="9%">
-<col width="6%">
-<col width="10%">
-</colgroup>
-<thead><tr class="header">
-<th align="left">layer</th>
-<th align="left">rows</th>
-<th align="right">ggplot2</th>
-<th align="right">ggfast</th>
-<th align="right">times faster</th>
-<th align="right">largest</th>
-<th align="right">mean</th>
-<th align="right">within 3</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">numeric colour</td>
-<td align="left">1 million</td>
-<td align="right">4.19 s</td>
-<td align="right">0.21 s</td>
-<td align="right">20x</td>
-<td align="right"></td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="even">
-<td align="left">numeric colour</td>
-<td align="left">10 million</td>
-<td align="right">40.7 s</td>
-<td align="right">0.37 s</td>
-<td align="right">111x</td>
-<td align="right"></td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="odd">
-<td align="left">alpha = 0.1</td>
-<td align="left">1 million</td>
-<td align="right">3.95 s</td>
-<td align="right">0.17 s</td>
-<td align="right">23x</td>
-<td align="right">6</td>
-<td align="right">0.60</td>
-<td align="right">92.1%</td>
-</tr>
-<tr class="even">
-<td align="left">alpha = 0.1</td>
-<td align="left">10 million</td>
-<td align="right">38.6 s</td>
-<td align="right">0.41 s</td>
-<td align="right">94x</td>
-<td align="right">6</td>
-<td align="right">0.99</td>
-<td align="right">81.6%</td>
-</tr>
-<tr class="odd">
-<td align="left">size = 3, alpha = 0.2</td>
-<td align="left">1 million</td>
-<td align="right">6.08 s</td>
-<td align="right">0.17 s</td>
-<td align="right">35x</td>
-<td align="right">4</td>
-<td align="right">0.50</td>
-<td align="right">99.9%</td>
-</tr>
-<tr class="even">
-<td align="left">size = 3, alpha = 0.2</td>
-<td align="left">10 million</td>
-<td align="right">59.9 s</td>
-<td align="right">0.54 s</td>
-<td align="right">112x</td>
-<td align="right">5</td>
-<td align="right">0.68</td>
-<td align="right">99.9%</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="section level3">
-<h3 id="shapes-and-coords">Shapes and coords<a class="anchor" aria-label="anchor" href="#shapes-and-coords"></a>
-</h3>
-<p>Shapes other than the default disc are drawn primitive by primitive,
-and non-linear coords send every point through the coord first. Count
-images on flipped and non-linear coords, and points of shape 4 (a
-cross), 21 (a filled circle with a border), a mapped shape, fill or
-stroke, against the same <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> calls.
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> was run at 1 million rows only. The
-differences compare the two PNGs as above, where both draw points.</p>
-<table class="table">
-<caption>Point shapes and coords: mapped fills and strokes are the
-slowest case.</caption>
-<colgroup>
-<col width="31%">
-<col width="13%">
-<col width="9%">
-<col width="8%">
-<col width="15%">
-<col width="9%">
-<col width="10%">
-</colgroup>
-<thead><tr class="header">
-<th align="left">layer</th>
-<th align="left">rows</th>
-<th align="right">ggplot2</th>
-<th align="right">ggfast</th>
-<th align="right">times faster</th>
-<th align="right">largest</th>
-<th align="right">within 3</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">counts, coord_flip()</td>
-<td align="left">1 million</td>
-<td align="right">3.89 s</td>
-<td align="right">0.31 s</td>
-<td align="right">13x</td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="even">
-<td align="left">counts, coord_flip()</td>
-<td align="left">10 million</td>
-<td align="right"></td>
-<td align="right">0.32 s</td>
-<td align="right"></td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="odd">
-<td align="left">counts, coord_polar()</td>
-<td align="left">1 million</td>
-<td align="right">3.90 s</td>
-<td align="right">0.30 s</td>
-<td align="right">13x</td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="even">
-<td align="left">counts, coord_polar()</td>
-<td align="left">10 million</td>
-<td align="right"></td>
-<td align="right">0.72 s</td>
-<td align="right"></td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="odd">
-<td align="left">counts, coord_transform()</td>
-<td align="left">1 million</td>
-<td align="right">3.95 s</td>
-<td align="right">0.39 s</td>
-<td align="right">10x</td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="even">
-<td align="left">counts, coord_transform()</td>
-<td align="left">10 million</td>
-<td align="right"></td>
-<td align="right">1.06 s</td>
-<td align="right"></td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="odd">
-<td align="left">shape 4</td>
-<td align="left">1 million</td>
-<td align="right">3.27 s</td>
-<td align="right">0.40 s</td>
-<td align="right">8.2x</td>
-<td align="right">7</td>
-<td align="right">93.9%</td>
-</tr>
-<tr class="even">
-<td align="left">shape 4</td>
-<td align="left">10 million</td>
-<td align="right"></td>
-<td align="right">1.91 s</td>
-<td align="right"></td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="odd">
-<td align="left">shape 21</td>
-<td align="left">1 million</td>
-<td align="right">4.01 s</td>
-<td align="right">0.47 s</td>
-<td align="right">8.5x</td>
-<td align="right">5</td>
-<td align="right">99.9%</td>
-</tr>
-<tr class="even">
-<td align="left">shape 21</td>
-<td align="left">10 million</td>
-<td align="right"></td>
-<td align="right">2.80 s</td>
-<td align="right"></td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="odd">
-<td align="left">shape 21, coord_polar()</td>
-<td align="left">1 million</td>
-<td align="right">4.00 s</td>
-<td align="right">0.52 s</td>
-<td align="right">7.7x</td>
-<td align="right">4</td>
-<td align="right">99.9%</td>
-</tr>
-<tr class="even">
-<td align="left">shape 21, coord_polar()</td>
-<td align="left">10 million</td>
-<td align="right"></td>
-<td align="right">3.58 s</td>
-<td align="right"></td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="odd">
-<td align="left">mapped shape</td>
-<td align="left">1 million</td>
-<td align="right">2.30 s</td>
-<td align="right">0.27 s</td>
-<td align="right">8.4x</td>
-<td align="right">4</td>
-<td align="right">100.0%</td>
-</tr>
-<tr class="even">
-<td align="left">mapped shape</td>
-<td align="left">10 million</td>
-<td align="right"></td>
-<td align="right">1.25 s</td>
-<td align="right"></td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="odd">
-<td align="left">mapped fill</td>
-<td align="left">1 million</td>
-<td align="right">4.17 s</td>
-<td align="right">0.62 s</td>
-<td align="right">6.7x</td>
-<td align="right">5</td>
-<td align="right">99.9%</td>
-</tr>
-<tr class="even">
-<td align="left">mapped fill</td>
-<td align="left">10 million</td>
-<td align="right"></td>
-<td align="right">5.22 s</td>
-<td align="right"></td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="odd">
-<td align="left">mapped stroke</td>
-<td align="left">1 million</td>
-<td align="right">3.96 s</td>
-<td align="right">0.67 s</td>
-<td align="right">5.9x</td>
-<td align="right">6</td>
-<td align="right">90.4%</td>
-</tr>
-<tr class="even">
-<td align="left">mapped stroke</td>
-<td align="left">10 million</td>
-<td align="right"></td>
-<td align="right">5.08 s</td>
-<td align="right"></td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="section level3">
-<h3 id="character-or-factor-colour">Character or factor colour<a class="anchor" aria-label="anchor" href="#character-or-factor-colour"></a>
-</h3>
-<p><code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code> with <code>colour</code> mapped to a
-5-level column, 10 million rows, as a character and as a factor column.
-Both are turned into level numbers in one pass in Rust.</p>
-<table class="table">
-<caption>A discrete colour from a character or a factor column, five
-renders.</caption>
-<thead><tr class="header">
-<th align="left">column</th>
-<th align="right">median</th>
-<th align="right">fastest</th>
-<th align="right">slowest</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">character</td>
-<td align="right">0.56 s</td>
-<td align="right">0.55 s</td>
-<td align="right">0.82 s</td>
-</tr>
-<tr class="even">
-<td align="left">factor</td>
-<td align="right">0.54 s</td>
-<td align="right">0.53 s</td>
-<td align="right">0.58 s</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-<div class="section level2">
-<h2 id="bins-and-counts">Bins and counts<a class="anchor" aria-label="anchor" href="#bins-and-counts"></a>
-</h2>
-<p><code>geom_histogram(bins = 100)</code> with one group and with three
-stacked groups, <code>geom_freqpoly(bins = 100)</code> with three
-groups, <code>geom_bin_2d(bins = 100)</code> and
-<code>geom_hex(bins = 60)</code>, on the scatter data. The count layers:
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_bar()</a></code> of a character x with 5 levels, alone and dodged
-by a fill with 3 levels, and of x rounded to 3 decimals (about 8,000
-distinct values), and <code><a href="https://ggplot2.tidyverse.org/reference/geom_count.html" class="external-link">geom_count()</a></code> of x and y rounded to 1
-decimal. The layer data was checked to be identical before each timing.
-“Rows to ggplot2” is how many rows the fast layer passed on; every row
-is counted.</p>
-<table class="table">
-<caption>Binned and count layers: the same layer data, every row counted
-in Rust.</caption>
-<colgroup>
-<col width="38%">
-<col width="12%">
-<col width="8%">
-<col width="7%">
-<col width="14%">
-<col width="17%">
-</colgroup>
-<thead><tr class="header">
-<th align="left">layer</th>
-<th align="left">rows</th>
-<th align="right">ggplot2</th>
-<th align="right">ggfast</th>
-<th align="right">times faster</th>
-<th align="right">rows to ggplot2</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">histogram</td>
-<td align="left">1 million</td>
-<td align="right">0.22 s</td>
-<td align="right">0.09 s</td>
-<td align="right">2.6x</td>
-<td align="right">3</td>
-</tr>
-<tr class="even">
-<td align="left">histogram</td>
-<td align="left">10 million</td>
-<td align="right">1.62 s</td>
-<td align="right">0.16 s</td>
-<td align="right">10x</td>
-<td align="right">3</td>
-</tr>
-<tr class="odd">
-<td align="left">histogram, 3 stacked groups</td>
-<td align="left">1 million</td>
-<td align="right">0.27 s</td>
-<td align="right">0.11 s</td>
-<td align="right">2.3x</td>
-<td align="right">9</td>
-</tr>
-<tr class="even">
-<td align="left">histogram, 3 stacked groups</td>
-<td align="left">10 million</td>
-<td align="right">1.82 s</td>
-<td align="right">0.21 s</td>
-<td align="right">8.6x</td>
-<td align="right">9</td>
-</tr>
-<tr class="odd">
-<td align="left">frequency polygon, 3 groups</td>
-<td align="left">1 million</td>
-<td align="right">0.27 s</td>
-<td align="right">0.11 s</td>
-<td align="right">2.4x</td>
-<td align="right">9</td>
-</tr>
-<tr class="even">
-<td align="left">frequency polygon, 3 groups</td>
-<td align="left">10 million</td>
-<td align="right">1.81 s</td>
-<td align="right">0.20 s</td>
-<td align="right">8.9x</td>
-<td align="right">9</td>
-</tr>
-<tr class="odd">
-<td align="left">2D bins</td>
-<td align="left">1 million</td>
-<td align="right">0.37 s</td>
-<td align="right">0.12 s</td>
-<td align="right">3.2x</td>
-<td align="right">5</td>
-</tr>
-<tr class="even">
-<td align="left">2D bins</td>
-<td align="left">10 million</td>
-<td align="right">2.74 s</td>
-<td align="right">0.21 s</td>
-<td align="right">13x</td>
-<td align="right">5</td>
-</tr>
-<tr class="odd">
-<td align="left">hexagons</td>
-<td align="left">1 million</td>
-<td align="right">0.31 s</td>
-<td align="right">0.12 s</td>
-<td align="right">2.6x</td>
-<td align="right">5</td>
-</tr>
-<tr class="even">
-<td align="left">hexagons</td>
-<td align="left">10 million</td>
-<td align="right">2.28 s</td>
-<td align="right">0.20 s</td>
-<td align="right">11x</td>
-<td align="right">5</td>
-</tr>
-<tr class="odd">
-<td align="left">bars, 5 levels</td>
-<td align="left">1 million</td>
-<td align="right">0.25 s</td>
-<td align="right">0.09 s</td>
-<td align="right">2.9x</td>
-<td align="right">5</td>
-</tr>
-<tr class="even">
-<td align="left">bars, 5 levels</td>
-<td align="left">10 million</td>
-<td align="right">2.04 s</td>
-<td align="right">0.13 s</td>
-<td align="right">16x</td>
-<td align="right">5</td>
-</tr>
-<tr class="odd">
-<td align="left">bars, 5 levels dodged by 3 groups</td>
-<td align="left">1 million</td>
-<td align="right">0.33 s</td>
-<td align="right">0.11 s</td>
-<td align="right">2.9x</td>
-<td align="right">15</td>
-</tr>
-<tr class="even">
-<td align="left">bars, 5 levels dodged by 3 groups</td>
-<td align="left">10 million</td>
-<td align="right">2.68 s</td>
-<td align="right">0.19 s</td>
-<td align="right">14x</td>
-<td align="right">15</td>
-</tr>
-<tr class="odd">
-<td align="left">bars, rounded numeric x</td>
-<td align="left">1 million</td>
-<td align="right">0.25 s</td>
-<td align="right">0.13 s</td>
-<td align="right">1.9x</td>
-<td align="right">7,211</td>
-</tr>
-<tr class="even">
-<td align="left">bars, rounded numeric x</td>
-<td align="left">10 million</td>
-<td align="right">1.60 s</td>
-<td align="right">0.15 s</td>
-<td align="right">11x</td>
-<td align="right">8,408</td>
-</tr>
-<tr class="odd">
-<td align="left">geom_count()</td>
-<td align="left">1 million</td>
-<td align="right">0.34 s</td>
-<td align="right">0.17 s</td>
-<td align="right">2.0x</td>
-<td align="right">5,480</td>
-</tr>
-<tr class="even">
-<td align="left">geom_count()</td>
-<td align="left">10 million</td>
-<td align="right">2.23 s</td>
-<td align="right">0.21 s</td>
-<td align="right">11x</td>
-<td align="right">7,216</td>
-</tr>
-</tbody>
-</table>
-<p>The gain grows with the data: the fast layers’ time is mostly ggplot2
-building and drawing a plot of 100 bars or a few thousand tiles, which
-does not depend on the number of rows, while ggplot2’s own time is
-mostly per-row work before its stat runs. <code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">stat_count()</a></code> and
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_count.html" class="external-link">stat_sum()</a></code> are already vectorised, so for the count layers
-the gain comes almost entirely from handing ggplot2 one row per bar or
-location.</p>
-</div>
-<div class="section level2">
-<h2 id="densities">Densities<a class="anchor" aria-label="anchor" href="#densities"></a>
-</h2>
-<p><code><a href="https://ggplot2.tidyverse.org/reference/geom_density.html" class="external-link">geom_density()</a></code> with one group and with three stacked
-groups, and <code><a href="https://ggplot2.tidyverse.org/reference/geom_density_2d.html" class="external-link">geom_density_2d()</a></code> and
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_density_2d.html" class="external-link">geom_density_2d_filled()</a></code> with their defaults (a 100 x 100
-grid), on the scatter data. “Largest difference” compares the layer data
-of the two, per numeric column, relative to the column’s largest value.
-The stock 2D layers were run at 1 million rows only:
-<code><a href="https://rdrr.io/pkg/MASS/man/kde2d.html" class="external-link">MASS::kde2d()</a></code> holds two matrices of 100 values per row, 16
-GB at 10 million rows.</p>
-<table class="table">
-<caption>Density layers: the same layer data to rounding.</caption>
-<colgroup>
-<col width="30%">
-<col width="13%">
-<col width="9%">
-<col width="8%">
-<col width="15%">
-<col width="22%">
-</colgroup>
-<thead><tr class="header">
-<th align="left">layer</th>
-<th align="left">rows</th>
-<th align="right">ggplot2</th>
-<th align="right">ggfast</th>
-<th align="right">times faster</th>
-<th align="right">largest difference</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">density</td>
-<td align="left">1 million</td>
-<td align="right">0.23 s</td>
-<td align="right">0.09 s</td>
-<td align="right">2.4x</td>
-<td align="right">3e-15</td>
-</tr>
-<tr class="even">
-<td align="left">density</td>
-<td align="left">10 million</td>
-<td align="right">1.68 s</td>
-<td align="right">0.20 s</td>
-<td align="right">8.2x</td>
-<td align="right">9e-15</td>
-</tr>
-<tr class="odd">
-<td align="left">density, 3 stacked groups</td>
-<td align="left">1 million</td>
-<td align="right">0.29 s</td>
-<td align="right">0.15 s</td>
-<td align="right">1.9x</td>
-<td align="right">2e-15</td>
-</tr>
-<tr class="even">
-<td align="left">density, 3 stacked groups</td>
-<td align="left">10 million</td>
-<td align="right">1.87 s</td>
-<td align="right">0.31 s</td>
-<td align="right">6.1x</td>
-<td align="right">9e-15</td>
-</tr>
-<tr class="odd">
-<td align="left">2D density contours</td>
-<td align="left">1 million</td>
-<td align="right">3.81 s</td>
-<td align="right">0.36 s</td>
-<td align="right">11x</td>
-<td align="right">3e-14</td>
-</tr>
-<tr class="even">
-<td align="left">2D density contours</td>
-<td align="left">10 million</td>
-<td align="right"></td>
-<td align="right">1.47 s</td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-<tr class="odd">
-<td align="left">2D density bands</td>
-<td align="left">1 million</td>
-<td align="right">3.81 s</td>
-<td align="right">0.39 s</td>
-<td align="right">9.8x</td>
-<td align="right">1e-14</td>
-</tr>
-<tr class="even">
-<td align="left">2D density bands</td>
-<td align="left">10 million</td>
-<td align="right"></td>
-<td align="right">1.49 s</td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-</tbody>
-</table>
-<p>For one density curve, most of ggplot2’s time is per-row work before
-the stat and the bandwidth’s quartiles; the fast layer’s is the passes
-over the stored values. The 2D layers evaluate the Gaussian kernel of
-every row at the grid points near it, in parallel, without the
-matrices.</p>
-</div>
-<div class="section level2">
-<h2 id="boxplots-violins-and-summaries">Boxplots, violins and summaries<a class="anchor" aria-label="anchor" href="#boxplots-violins-and-summaries"></a>
-</h2>
-<p><code><a href="https://ggplot2.tidyverse.org/reference/geom_boxplot.html" class="external-link">geom_boxplot()</a></code> of a value by a character column with 5
-and with 200 levels, <code><a href="https://ggplot2.tidyverse.org/reference/geom_violin.html" class="external-link">geom_violin()</a></code> with 5 levels, and
-<code><a href="https://ggplot2.tidyverse.org/reference/stat_summary.html" class="external-link">stat_summary()</a></code> (the default <code><a href="https://ggplot2.tidyverse.org/reference/mean_se.html" class="external-link">mean_se()</a></code>) at 50
-integer x values. The values are normal plus exponential, so every box
-has outliers; at 10 million rows about 200,000 of them, which both
-layers draw. “Largest difference” is the largest difference in any
-numeric column of the layer data, relative to that column’s largest
-value (0: identical).</p>
-<table class="table">
-<caption>Summary layers: the same layer data, each group summarised in
-Rust.</caption>
-<colgroup>
-<col width="32%">
-<col width="12%">
-<col width="9%">
-<col width="8%">
-<col width="15%">
-<col width="22%">
-</colgroup>
-<thead><tr class="header">
-<th align="left">layer</th>
-<th align="left">rows</th>
-<th align="right">ggplot2</th>
-<th align="right">ggfast</th>
-<th align="right">times faster</th>
-<th align="right">largest difference</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">boxplot, 5 groups</td>
-<td align="left">1 million</td>
-<td align="right">0.44 s</td>
-<td align="right">0.18 s</td>
-<td align="right">2.4x</td>
-<td align="right">0</td>
-</tr>
-<tr class="even">
-<td align="left">boxplot, 5 groups</td>
-<td align="left">10 million</td>
-<td align="right">3.85 s</td>
-<td align="right">0.92 s</td>
-<td align="right">4.2x</td>
-<td align="right">0</td>
-</tr>
-<tr class="odd">
-<td align="left">boxplot, 200 groups</td>
-<td align="left">1 million</td>
-<td align="right">1.17 s</td>
-<td align="right">0.88 s</td>
-<td align="right">1.3x</td>
-<td align="right">0</td>
-</tr>
-<tr class="even">
-<td align="left">boxplot, 200 groups</td>
-<td align="left">10 million</td>
-<td align="right">4.06 s</td>
-<td align="right">1.19 s</td>
-<td align="right">3.4x</td>
-<td align="right">0</td>
-</tr>
-<tr class="odd">
-<td align="left">violin, 5 groups</td>
-<td align="left">1 million</td>
-<td align="right">0.35 s</td>
-<td align="right">0.17 s</td>
-<td align="right">2.1x</td>
-<td align="right">2.1e-15</td>
-</tr>
-<tr class="even">
-<td align="left">violin, 5 groups</td>
-<td align="left">10 million</td>
-<td align="right">2.85 s</td>
-<td align="right">0.73 s</td>
-<td align="right">3.9x</td>
-<td align="right">7.3e-15</td>
-</tr>
-<tr class="odd">
-<td align="left">stat_summary(), 50 x values</td>
-<td align="left">1 million</td>
-<td align="right">0.38 s</td>
-<td align="right">0.13 s</td>
-<td align="right">3.0x</td>
-<td align="right">2.2e-16</td>
-</tr>
-<tr class="even">
-<td align="left">stat_summary(), 50 x values</td>
-<td align="left">10 million</td>
-<td align="right">3.37 s</td>
-<td align="right">0.51 s</td>
-<td align="right">6.6x</td>
-<td align="right">2.2e-16</td>
-</tr>
-</tbody>
-</table>
-<p>At 1 million rows the gain is small, and smallest with 200 boxes:
-there ggplot2’s drawing of the boxes and outliers, which the fast layers
-do not change, takes most of the time.</p>
-</div>
-<div class="section level2">
-<h2 id="segments-rugs-rects-tiles-and-bars">Segments, rugs, rects, tiles and bars<a class="anchor" aria-label="anchor" href="#segments-rugs-rects-tiles-and-bars"></a>
-</h2>
-<p><code><a href="https://ggplot2.tidyverse.org/reference/geom_segment.html" class="external-link">geom_segment()</a></code> (one colour; three mapped colours with
-<code>alpha = 0.5</code>), <code><a href="https://ggplot2.tidyverse.org/reference/geom_rug.html" class="external-link">geom_rug()</a></code>,
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_tile.html" class="external-link">geom_rect()</a></code> (small random rects, three fills),
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_tile.html" class="external-link">geom_tile()</a></code> (a square grid, continuous fill) and stacked
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_col()</a></code> (four groups). The data are uniform points with
-short random segments; the grid has as many cells as rows. “Largest
-difference” compares the two PNGs: the largest difference of any channel
-(0 to 255), and the share of pixels that differ at all.
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_col()</a></code> was run at 1 million rows only: it stacks with
-one R call per x position, and one render at 10 million rows was stopped
-after 9 minutes.</p>
-<table style="width:100%;" class="table">
-<caption>Small marks: ggplot2’s build, drawn as one image per
-panel.</caption>
-<colgroup>
-<col width="31%">
-<col width="11%">
-<col width="8%">
-<col width="7%">
-<col width="13%">
-<col width="27%">
-</colgroup>
-<thead><tr class="header">
-<th align="left">layer</th>
-<th align="left">rows</th>
-<th align="right">ggplot2</th>
-<th align="right">ggfast</th>
-<th align="right">times faster</th>
-<th align="right">largest difference</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">segments</td>
-<td align="left">1 million</td>
-<td align="right">2.61 s</td>
-<td align="right">0.62 s</td>
-<td align="right">4.2x</td>
-<td align="right">2 levels, 0.60% of pixels</td>
-</tr>
-<tr class="even">
-<td align="left">segments</td>
-<td align="left">10 million</td>
-<td align="right">25.0 s</td>
-<td align="right">5.28 s</td>
-<td align="right">4.7x</td>
-<td align="right">2 levels, 0.26% of pixels</td>
-</tr>
-<tr class="odd">
-<td align="left">segments, 3 colours, alpha 0.5</td>
-<td align="left">1 million</td>
-<td align="right">2.70 s</td>
-<td align="right">0.75 s</td>
-<td align="right">3.6x</td>
-<td align="right">7 levels, 66.75% of pixels</td>
-</tr>
-<tr class="even">
-<td align="left">segments, 3 colours, alpha 0.5</td>
-<td align="left">10 million</td>
-<td align="right">24.8 s</td>
-<td align="right">5.76 s</td>
-<td align="right">4.3x</td>
-<td align="right">8 levels, 67.91% of pixels</td>
-</tr>
-<tr class="odd">
-<td align="left">rug</td>
-<td align="left">1 million</td>
-<td align="right">3.36 s</td>
-<td align="right">0.65 s</td>
-<td align="right">5.2x</td>
-<td align="right">16 levels, 0.09% of pixels</td>
-</tr>
-<tr class="even">
-<td align="left">rug</td>
-<td align="left">10 million</td>
-<td align="right">33.6 s</td>
-<td align="right">5.13 s</td>
-<td align="right">6.5x</td>
-<td align="right">21 levels, 0.09% of pixels</td>
-</tr>
-<tr class="odd">
-<td align="left">rects</td>
-<td align="left">1 million</td>
-<td align="right">1.33 s</td>
-<td align="right">0.48 s</td>
-<td align="right">2.8x</td>
-<td align="right">none</td>
-</tr>
-<tr class="even">
-<td align="left">rects</td>
-<td align="left">10 million</td>
-<td align="right">11.3 s</td>
-<td align="right">2.95 s</td>
-<td align="right">3.8x</td>
-<td align="right">none</td>
-</tr>
-<tr class="odd">
-<td align="left">tiles</td>
-<td align="left">1 million</td>
-<td align="right">2.01 s</td>
-<td align="right">1.24 s</td>
-<td align="right">1.6x</td>
-<td align="right">none</td>
-</tr>
-<tr class="even">
-<td align="left">tiles</td>
-<td align="left">10 million</td>
-<td align="right">16.2 s</td>
-<td align="right">10.7 s</td>
-<td align="right">1.5x</td>
-<td align="right">none</td>
-</tr>
-<tr class="odd">
-<td align="left">stacked bars</td>
-<td align="left">1 million</td>
-<td align="right">16.6 s</td>
-<td align="right">1.05 s</td>
-<td align="right">16x</td>
-<td align="right">none</td>
-</tr>
-<tr class="even">
-<td align="left">stacked bars</td>
-<td align="left">10 million</td>
-<td align="right"></td>
-<td align="right">10.3 s</td>
-<td align="right"></td>
-<td align="right"></td>
-</tr>
-</tbody>
-</table>
-<p>These layers keep ggplot2’s build and replace the drawing: one image
-per panel instead of one call into the device per row. Where the drawing
-was most of the time (segments, rugs) that is the gain; for tiles
-ggplot2’s own build is most of the time, so the gain is small. Stacked
-bars gain mostly from the vectorised stack. Opaque rects, tiles and bars
-give the same PNG; strokes differ where they overlap, as ragg composites
-each one in 8 bits and the image in floating point (see
-<code><a href="../reference/geom_segment_fast.html">?geom_segment_fast</a></code>).</p>
-</div>
-<div class="section level2">
-<h2 id="data-in-duckdb-and-arrow">Data in DuckDB and Arrow<a class="anchor" aria-label="anchor" href="#data-in-duckdb-and-arrow"></a>
-</h2>
-<p>Plots of a Parquet file of 10 and 100 million rows, read three ways:
-<code>collect()</code> of the needed columns and then the ggplot2 layer,
-<code>collect()</code> and then the fast layer, and the fast layer
-reading <code><a href="../reference/ggfast_source.html">ggfast_source()</a></code> in batches of a million rows. Each
-cell ran in a fresh R process; the time is from opening the file to the
-closed PNG (1000 x 600), and the memory is the peak resident memory of
-that process (<code>/usr/bin/time -l</code>, the largest over its runs),
-which includes R, ggplot2 and the reader (DuckDB or arrow) themselves.
-ggplot2’s own layers were run at 10 million rows only;
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> of 100 million rows needs more memory than the
-16 GB laptop has, and <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> of this noisy line of 10
-million rows was stopped after 19 minutes without finishing.</p>
-<table class="table">
-<caption>Seconds and peak memory, reading a Parquet file three
-ways.</caption>
-<colgroup>
-<col width="11%">
-<col width="6%">
-<col width="23%">
-<col width="20%">
-<col width="19%">
-<col width="17%">
-</colgroup>
-<thead><tr class="header">
-<th align="left">rows</th>
-<th align="left">engine</th>
-<th align="left">layer</th>
-<th align="right">
-<code>collect()</code>, ggplot2</th>
-<th align="right">
-<code>collect()</code>, ggfast</th>
-<th align="right"><code><a href="../reference/ggfast_source.html">ggfast_source()</a></code></th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">10 million</td>
-<td align="left">duckdb</td>
-<td align="left">points</td>
-<td align="right">56.6 s, 3.1 GB</td>
-<td align="right">1.23 s, 616 MB</td>
-<td align="right">1.75 s, 495 MB</td>
-</tr>
-<tr class="even">
-<td align="left">10 million</td>
-<td align="left">duckdb</td>
-<td align="left">histogram, 100 bins</td>
-<td align="right">2.69 s, 1.4 GB</td>
-<td align="right">1.10 s, 520 MB</td>
-<td align="right">1.22 s, 383 MB</td>
-</tr>
-<tr class="odd">
-<td align="left">10 million</td>
-<td align="left">duckdb</td>
-<td align="left">bars</td>
-<td align="right">2.70 s, 1.4 GB</td>
-<td align="right">0.99 s, 397 MB</td>
-<td align="right">1.04 s, 338 MB</td>
-</tr>
-<tr class="even">
-<td align="left">10 million</td>
-<td align="left">duckdb</td>
-<td align="left">line (<code>raster = FALSE</code>)</td>
-<td align="right"></td>
-<td align="right">1.05 s, 648 MB</td>
-<td align="right">1.83 s, 578 MB</td>
-</tr>
-<tr class="odd">
-<td align="left">10 million</td>
-<td align="left">arrow</td>
-<td align="left">points</td>
-<td align="right"></td>
-<td align="right">1.20 s, 865 MB</td>
-<td align="right">1.79 s, 823 MB</td>
-</tr>
-<tr class="even">
-<td align="left">10 million</td>
-<td align="left">arrow</td>
-<td align="left">histogram, 100 bins</td>
-<td align="right"></td>
-<td align="right">1.05 s, 631 MB</td>
-<td align="right">1.25 s, 438 MB</td>
-</tr>
-<tr class="odd">
-<td align="left">100 million</td>
-<td align="left">duckdb</td>
-<td align="left">points</td>
-<td align="right"></td>
-<td align="right">1.86 s, 3.2 GB</td>
-<td align="right">6.19 s, 540 MB</td>
-</tr>
-<tr class="even">
-<td align="left">100 million</td>
-<td align="left">duckdb</td>
-<td align="left">histogram, 100 bins</td>
-<td align="right"></td>
-<td align="right">2.06 s, 2.1 GB</td>
-<td align="right">3.30 s, 429 MB</td>
-</tr>
-<tr class="odd">
-<td align="left">100 million</td>
-<td align="left">duckdb</td>
-<td align="left">bars</td>
-<td align="right"></td>
-<td align="right">1.35 s, 1.7 GB</td>
-<td align="right">2.00 s, 366 MB</td>
-</tr>
-<tr class="even">
-<td align="left">100 million</td>
-<td align="left">duckdb</td>
-<td align="left">line (<code>raster = FALSE</code>)</td>
-<td align="right"></td>
-<td align="right">1.94 s, 3.2 GB</td>
-<td align="right">8.84 s, 638 MB</td>
-</tr>
-<tr class="odd">
-<td align="left">100 million</td>
-<td align="left">arrow</td>
-<td align="left">points</td>
-<td align="right"></td>
-<td align="right">2.52 s, 4.2 GB</td>
-<td align="right">7.28 s, 902 MB</td>
-</tr>
-<tr class="even">
-<td align="left">100 million</td>
-<td align="left">arrow</td>
-<td align="left">histogram, 100 bins</td>
-<td align="right"></td>
-<td align="right">2.06 s, 3.3 GB</td>
-<td align="right">4.27 s, 477 MB</td>
-</tr>
-</tbody>
-</table>
-<p>Reading in batches kept the peak memory between 0.3 and 0.9 GB from
-10 to 100 million rows, where <code>collect()</code> and the fast layer
-needed 1.7 to 4.2 GB at 100 million. It costs time: at 100 million rows
-it took 1.5 to 4.6 times as long, because the source is read two to four
-times per plot (ranges and groups first, then the counts; the scatter
-plot again after measuring the panel), where <code>collect()</code>
-reads it once. With the data already in memory, <code>collect()</code>
-and the fast layer is the faster choice.</p>
-</div>
-<div class="section level2">
-<h2 id="million-rows">100 million rows<a class="anchor" aria-label="anchor" href="#million-rows"></a>
-</h2>
-<p>The fast layers at 100 million rows, in one R session: the line with
-its defaults (an image of this random walk) and from its M4 rows
-(<code>raster = FALSE</code>), and the scatter plot alone and coloured.
-The two layers on the same data were run in turn, as everywhere on this
-page.</p>
-<table class="table">
-<caption>100 million rows: the fastest, median and slowest of the
-interleaved runs.</caption>
-<thead><tr class="header">
-<th align="left">layer</th>
-<th align="right">fastest</th>
-<th align="right">median</th>
-<th align="right">slowest</th>
-<th align="right">runs</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
 <td align="left"><code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code></td>
+<td align="left">random walk, as an image</td>
+<td align="right">12.0 s</td>
+<td align="right">0.67 s</td>
+<td align="right">18x</td>
+</tr>
+<tr class="even">
+<td align="left"><code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code></td>
+<td align="left">random walk, <code>raster = FALSE</code>
+</td>
+<td align="right">12.0 s</td>
+<td align="right">0.19 s</td>
+<td align="right">62x</td>
+</tr>
+<tr class="odd">
+<td align="left"><code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code></td>
+<td align="left">sine wave</td>
+<td align="right">10.5 s</td>
+<td align="right">0.20 s</td>
+<td align="right">52x</td>
+</tr>
+<tr class="even">
+<td align="left"><code><a href="../reference/geom_step_fast.html">geom_step_fast()</a></code></td>
+<td align="left">random walk</td>
+<td align="right">35.3 s</td>
+<td align="right">1.08 s</td>
+<td align="right">33x</td>
+</tr>
+<tr class="odd">
+<td align="left"><code><a href="../reference/geom_ribbon_fast.html">geom_ribbon_fast()</a></code></td>
+<td align="left">band around a random walk</td>
+<td align="right">14.3 s</td>
+<td align="right">0.27 s</td>
+<td align="right">53x</td>
+</tr>
+<tr class="even">
+<td align="left"><code><a href="../reference/geom_area_fast.html">geom_area_fast()</a></code></td>
+<td align="left">one area</td>
+<td align="right">14.9 s</td>
+<td align="right">0.25 s</td>
+<td align="right">60x</td>
+</tr>
+<tr class="odd">
+<td align="left"><code><a href="../reference/geom_path_fast.html">geom_path_fast()</a></code></td>
+<td align="left">smooth spiral</td>
+<td align="right">12.6 s</td>
+<td align="right">0.17 s</td>
+<td align="right">73x</td>
+</tr>
+<tr class="even">
+<td align="left"><code><a href="../reference/geom_path_fast.html">geom_path_fast()</a></code></td>
+<td align="left">2D random walk</td>
+<td align="right">12.0 s</td>
+<td align="right">0.71 s</td>
+<td align="right">17x</td>
+</tr>
+<tr class="odd">
+<td align="left"><code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code></td>
+<td align="left">counts per pixel</td>
+<td align="right">41.5 s</td>
+<td align="right">0.36 s</td>
+<td align="right">116x</td>
+</tr>
+<tr class="even">
+<td align="left"><code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code></td>
+<td align="left">numeric colour</td>
+<td align="right">40.7 s</td>
+<td align="right">0.37 s</td>
+<td align="right">111x</td>
+</tr>
+<tr class="odd">
+<td align="left"><code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code></td>
+<td align="left"><code>alpha = 0.1</code></td>
+<td align="right">38.6 s</td>
+<td align="right">0.41 s</td>
+<td align="right">94x</td>
+</tr>
+<tr class="even">
+<td align="left"><code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code></td>
+<td align="left"><code>size = 3, alpha = 0.2</code></td>
+<td align="right">59.9 s</td>
+<td align="right">0.54 s</td>
+<td align="right">112x</td>
+</tr>
+<tr class="odd">
+<td align="left"><code><a href="../reference/geom_histogram_fast.html">geom_histogram_fast()</a></code></td>
+<td align="left">100 bins</td>
+<td align="right">1.62 s</td>
+<td align="right">0.16 s</td>
+<td align="right">10x</td>
+</tr>
+<tr class="even">
+<td align="left"><code><a href="../reference/geom_freqpoly_fast.html">geom_freqpoly_fast()</a></code></td>
+<td align="left">3 groups</td>
+<td align="right">1.81 s</td>
+<td align="right">0.20 s</td>
+<td align="right">8.9x</td>
+</tr>
+<tr class="odd">
+<td align="left"><code><a href="../reference/geom_bin_2d_fast.html">geom_bin_2d_fast()</a></code></td>
+<td align="left">100 x 100 bins</td>
+<td align="right">2.74 s</td>
+<td align="right">0.21 s</td>
+<td align="right">13x</td>
+</tr>
+<tr class="even">
+<td align="left"><code><a href="../reference/geom_hex_fast.html">geom_hex_fast()</a></code></td>
+<td align="left">60 bins</td>
+<td align="right">2.28 s</td>
+<td align="right">0.20 s</td>
+<td align="right">11x</td>
+</tr>
+<tr class="odd">
+<td align="left"><code><a href="../reference/geom_bar_fast.html">geom_bar_fast()</a></code></td>
+<td align="left">5 levels</td>
+<td align="right">2.04 s</td>
+<td align="right">0.13 s</td>
+<td align="right">16x</td>
+</tr>
+<tr class="even">
+<td align="left"><code><a href="../reference/geom_count_fast.html">geom_count_fast()</a></code></td>
+<td align="left"></td>
+<td align="right">2.23 s</td>
+<td align="right">0.21 s</td>
+<td align="right">11x</td>
+</tr>
+<tr class="odd">
+<td align="left"><code><a href="../reference/geom_density_fast.html">geom_density_fast()</a></code></td>
+<td align="left">one curve</td>
+<td align="right">1.68 s</td>
+<td align="right">0.20 s</td>
+<td align="right">8.2x</td>
+</tr>
+<tr class="even">
+<td align="left"><code><a href="../reference/geom_boxplot_fast.html">geom_boxplot_fast()</a></code></td>
+<td align="left">5 groups</td>
+<td align="right">3.85 s</td>
+<td align="right">0.92 s</td>
+<td align="right">4.2x</td>
+</tr>
+<tr class="odd">
+<td align="left"><code><a href="../reference/geom_boxplot_fast.html">geom_boxplot_fast()</a></code></td>
+<td align="left">200 groups</td>
+<td align="right">4.06 s</td>
+<td align="right">1.19 s</td>
+<td align="right">3.4x</td>
+</tr>
+<tr class="even">
+<td align="left"><code><a href="../reference/geom_violin_fast.html">geom_violin_fast()</a></code></td>
+<td align="left">5 groups</td>
+<td align="right">2.85 s</td>
+<td align="right">0.73 s</td>
+<td align="right">3.9x</td>
+</tr>
+<tr class="odd">
+<td align="left"><code><a href="../reference/stat_summary_fast.html">stat_summary_fast()</a></code></td>
+<td align="left">
+<code><a href="https://ggplot2.tidyverse.org/reference/mean_se.html" class="external-link">mean_se()</a></code>, 50 x values</td>
+<td align="right">3.37 s</td>
+<td align="right">0.51 s</td>
+<td align="right">6.6x</td>
+</tr>
+<tr class="even">
+<td align="left"><code><a href="../reference/geom_segment_fast.html">geom_segment_fast()</a></code></td>
+<td align="left">one colour</td>
+<td align="right">25.0 s</td>
+<td align="right">5.28 s</td>
+<td align="right">4.7x</td>
+</tr>
+<tr class="odd">
+<td align="left"><code><a href="../reference/geom_segment_fast.html">geom_rug_fast()</a></code></td>
+<td align="left"></td>
+<td align="right">33.6 s</td>
+<td align="right">5.13 s</td>
+<td align="right">6.5x</td>
+</tr>
+<tr class="even">
+<td align="left"><code><a href="../reference/geom_rect_fast.html">geom_rect_fast()</a></code></td>
+<td align="left">small random rects</td>
+<td align="right">11.3 s</td>
+<td align="right">2.95 s</td>
+<td align="right">3.8x</td>
+</tr>
+<tr class="odd">
+<td align="left"><code><a href="../reference/geom_rect_fast.html">geom_tile_fast()</a></code></td>
+<td align="left">square grid</td>
+<td align="right">16.2 s</td>
+<td align="right">10.7 s</td>
+<td align="right">1.5x</td>
+</tr>
+</tbody>
+</table>
+<p>The fast layers on their own at 100 million rows. ggplot2 was not run
+at this size.</p>
+<table class="table">
+<caption>100 million rows.</caption>
+<thead><tr class="header">
+<th align="left">layer</th>
+<th align="right">seconds</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">
+<code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code>, random walk as an
+image</td>
 <td align="right">5.34 s</td>
-<td align="right">5.80 s</td>
-<td align="right">5.99 s</td>
-<td align="right">10</td>
 </tr>
 <tr class="even">
 <td align="left"><code>geom_line_fast(raster = FALSE)</code></td>
 <td align="right">0.78 s</td>
-<td align="right">0.79 s</td>
-<td align="right">1.18 s</td>
-<td align="right">20</td>
 </tr>
 <tr class="odd">
-<td align="left"><code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code></td>
+<td align="left">
+<code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code>, counts</td>
 <td align="right">0.63 s</td>
-<td align="right">0.65 s</td>
-<td align="right">0.71 s</td>
-<td align="right">20</td>
 </tr>
 <tr class="even">
 <td align="left">
-<code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code>, colour</td>
+<code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code>, 3 colours</td>
 <td align="right">1.09 s</td>
-<td align="right">1.11 s</td>
-<td align="right">1.12 s</td>
-<td align="right">15</td>
 </tr>
 </tbody>
 </table>
-</div>
+<p>Reading a Parquet file of 100 million rows through
+<code><a href="../reference/ggfast_source.html">ggfast_source()</a></code> kept the process under 0.9 GB, against 1.7
+to 4.2 GB for <code>collect()</code> followed by the fast layer. It was
+1.5 to 4.6 times slower, so only use it when the data doesn’t fit.</p>
 <div class="section level2">
-<h2 id="where-the-time-goes">Where the time goes<a class="anchor" aria-label="anchor" href="#where-the-time-goes"></a>
+<h2 id="method">Method<a class="anchor" aria-label="anchor" href="#method"></a>
 </h2>
-<p>At 10 million rows, each render split into
-<code><a href="https://ggplot2.tidyverse.org/reference/ggplot_build.html" class="external-link">ggplot_build()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/ggplot_gtable.html" class="external-link">ggplot_gtable()</a></code> and drawing,
-in seconds. “Rows left” is what ggplot2 processed after the reduction;
-for scatter plots it is the small table the scales train on, and the
-counts are drawn as one image per panel. Each row is the run with the
-smallest total.</p>
-<table class="table">
-<caption>Seconds per stage of a render, 10 million rows.</caption>
-<colgroup>
-<col width="49%">
-<col width="8%">
-<col width="10%">
-<col width="7%">
-<col width="8%">
-<col width="14%">
-</colgroup>
-<thead><tr class="header">
-<th align="left">layer</th>
-<th align="right">build</th>
-<th align="right">gtable</th>
-<th align="right">draw</th>
-<th align="right">total</th>
-<th align="right">rows left</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left"><code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code></td>
-<td align="right">0.19</td>
-<td align="right">0.02</td>
-<td align="right">0.47</td>
-<td align="right">0.68</td>
-<td align="right">3</td>
-</tr>
-<tr class="even">
-<td align="left"><code>geom_line_fast(raster = FALSE)</code></td>
-<td align="right">0.09</td>
-<td align="right">0.03</td>
-<td align="right">0.10</td>
-<td align="right">0.22</td>
-<td align="right">31,511</td>
-</tr>
-<tr class="odd">
-<td align="left"><code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code></td>
-<td align="right">0.16</td>
-<td align="right">0.04</td>
-<td align="right">0.20</td>
-<td align="right">0.40</td>
-<td align="right">226</td>
-</tr>
-<tr class="even">
-<td align="left">
-<code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code>, colour</td>
-<td align="right">0.29</td>
-<td align="right">0.06</td>
-<td align="right">0.19</td>
-<td align="right">0.54</td>
-<td align="right">226</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="section level2">
-<h2 id="lower-level-layers">Lower-level layers<a class="anchor" aria-label="anchor" href="#lower-level-layers"></a>
-</h2>
-<p><code>geom_line(stat = "m4")</code> reduces each line after ggplot2
-has trained its scales on every row, and
-<code><a href="../reference/geom_point_raster.html">geom_point_raster()</a></code> bins the points only when the plot is
-drawn. Both pass all the rows through ggplot2, so they are slower than
-the fast layers.</p>
-<table class="table">
-<caption>The fallbacks against the fast layers.</caption>
-<colgroup>
-<col width="14%">
-<col width="10%">
-<col width="22%">
-<col width="27%">
-<col width="24%">
-</colgroup>
-<thead><tr class="header">
-<th align="left">rows</th>
-<th align="right">stat m4</th>
-<th align="right">geom_line_fast()</th>
-<th align="right">geom_point_raster()</th>
-<th align="right">geom_point_fast()</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">100,000</td>
-<td align="right">0.10 s</td>
-<td align="right">0.10 s</td>
-<td align="right">0.17 s</td>
-<td align="right">0.30 s</td>
-</tr>
-<tr class="even">
-<td align="left">1 million</td>
-<td align="right">0.21 s</td>
-<td align="right">0.16 s</td>
-<td align="right">0.45 s</td>
-<td align="right">0.26 s</td>
-</tr>
-<tr class="odd">
-<td align="left">10 million</td>
-<td align="right">1.36 s</td>
-<td align="right">0.63 s</td>
-<td align="right">2.83 s</td>
-<td align="right">0.36 s</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="section level2">
-<h2 id="the-kernels-alone">The kernels alone<a class="anchor" aria-label="anchor" href="#the-kernels-alone"></a>
-</h2>
-<p>The reduction step without ggplot2: the M4 kernel and the 2D counting
-kernel on a 1600 x 1000 grid, against the same computation written with
-data.table and in base R. All eight were run in turn, 20 times each; the
-times are the minima.</p>
-<table class="table">
-<caption>The reduction kernels without ggplot2.</caption>
-<thead><tr class="header">
-<th align="left">kernel</th>
-<th align="right">1 million</th>
-<th align="right">10 million</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">M4, Rust</td>
-<td align="right">4.2 ms</td>
-<td align="right">32.3 ms</td>
-</tr>
-<tr class="even">
-<td align="left">M4, data.table</td>
-<td align="right">35.6 ms</td>
-<td align="right">320 ms</td>
-</tr>
-<tr class="odd">
-<td align="left">M4, base R</td>
-<td align="right">111 ms</td>
-<td align="right">1036 ms</td>
-</tr>
-<tr class="even">
-<td align="left">counting, Rust, 1 thread</td>
-<td align="right">2.4 ms</td>
-<td align="right">20.8 ms</td>
-</tr>
-<tr class="odd">
-<td align="left">counting, Rust, all threads</td>
-<td align="right">4.5 ms</td>
-<td align="right">10.0 ms</td>
-</tr>
-<tr class="even">
-<td align="left">counting, data.table</td>
-<td align="right">101 ms</td>
-<td align="right">851 ms</td>
-</tr>
-<tr class="odd">
-<td align="left">counting, base R <code><a href="https://rdrr.io/r/base/tabulate.html" class="external-link">tabulate()</a></code>
-</td>
-<td align="right">25.9 ms</td>
-<td align="right">255 ms</td>
-</tr>
-<tr class="even">
-<td align="left">counting, base R <code><a href="https://rdrr.io/r/base/findInterval.html" class="external-link">findInterval()</a></code>
-</td>
-<td align="right">121 ms</td>
-<td align="right">1179 ms</td>
-</tr>
-</tbody>
-</table>
-<p>At 10 million rows the Rust M4 kernel is 9.9x faster than data.table.
-Counting with all threads against one thread: 0.5x at 1 million rows,
-2.1x at 10 million. Where this is below 1x, starting the threads costs
-more than they save.</p>
-</div>
-<div class="section level2">
-<h2 id="spread">Spread<a class="anchor" aria-label="anchor" href="#spread"></a>
-</h2>
-<p>The minimum of each set of runs, next to its median and its slowest
-run, for every timing above. Where the median is close to the minimum,
-the load hardly mattered; where the slowest run is far above it, the
-load did.</p>
-<p>Over all 270 sets of runs, the median of a set was 2 percent above
-its minimum in the typical case, and more than 10 percent above it in
-11. The largest gap was stacked area, 4 groups, ggplot2 at 1 million
-rows: fastest 51.6 s, median 109.3 s, slowest 134.9 s.</p>
+<p>Measured on an Apple M1 Pro laptop (10 cores, 16 GB) with R 4.5.2,
+ggplot2 4.0.5, ragg 1.5.0, in December 2026. The laptop was doing other
+work at the same time, so each layer was run several times, alternating
+ggplot2 and ggfast, and the table shows the fastest run. Background load
+only ever adds time, so the fastest run is the fairest one. Medians and
+slowest runs are below.</p>
 <details><summary>
-Every timed layer
+Every timed layer, 100,000 to 100 million rows
 </summary><table class="table">
-<caption>Every timed layer: runs, fastest (the number used above),
-median and slowest.</caption>
 <colgroup>
-<col width="22%">
-<col width="33%">
-<col width="9%">
-<col width="3%">
-<col width="6%">
-<col width="6%">
-<col width="6%">
-<col width="13%">
+<col width="25%">
+<col width="38%">
+<col width="10%">
+<col width="4%">
+<col width="7%">
+<col width="7%">
+<col width="7%">
 </colgroup>
 <thead><tr class="header">
 <th align="left">section</th>
@@ -1754,7 +349,6 @@ median and slowest.</caption>
 <th align="right">fastest</th>
 <th align="right">median</th>
 <th align="right">slowest</th>
-<th align="right">median / fastest</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
@@ -1765,7 +359,6 @@ median and slowest.</caption>
 <td align="right">0.21 s</td>
 <td align="right">0.26 s</td>
 <td align="right">0.28 s</td>
-<td align="right">1.22</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -1775,7 +368,6 @@ median and slowest.</caption>
 <td align="right">0.10 s</td>
 <td align="right">0.10 s</td>
 <td align="right">0.11 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -1785,7 +377,6 @@ median and slowest.</caption>
 <td align="right">0.09 s</td>
 <td align="right">0.09 s</td>
 <td align="right">0.09 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -1795,7 +386,6 @@ median and slowest.</caption>
 <td align="right">0.10 s</td>
 <td align="right">0.10 s</td>
 <td align="right">0.10 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -1805,7 +395,6 @@ median and slowest.</caption>
 <td align="right">0.09 s</td>
 <td align="right">0.10 s</td>
 <td align="right">0.10 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -1815,7 +404,6 @@ median and slowest.</caption>
 <td align="right">0.10 s</td>
 <td align="right">0.10 s</td>
 <td align="right">0.10 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -1825,7 +413,6 @@ median and slowest.</caption>
 <td align="right">0.11 s</td>
 <td align="right">0.11 s</td>
 <td align="right">0.12 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -1835,7 +422,6 @@ median and slowest.</caption>
 <td align="right">0.49 s</td>
 <td align="right">0.50 s</td>
 <td align="right">0.51 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -1845,7 +431,6 @@ median and slowest.</caption>
 <td align="right">0.51 s</td>
 <td align="right">0.53 s</td>
 <td align="right">0.60 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -1855,7 +440,6 @@ median and slowest.</caption>
 <td align="right">0.40 s</td>
 <td align="right">0.41 s</td>
 <td align="right">0.48 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -1865,7 +449,6 @@ median and slowest.</caption>
 <td align="right">3.25 s</td>
 <td align="right">3.49 s</td>
 <td align="right">3.75 s</td>
-<td align="right">1.07</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -1875,7 +458,6 @@ median and slowest.</caption>
 <td align="right">0.17 s</td>
 <td align="right">0.18 s</td>
 <td align="right">0.24 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -1885,7 +467,6 @@ median and slowest.</caption>
 <td align="right">0.16 s</td>
 <td align="right">0.16 s</td>
 <td align="right">0.17 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -1895,7 +476,6 @@ median and slowest.</caption>
 <td align="right">0.30 s</td>
 <td align="right">0.31 s</td>
 <td align="right">0.36 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -1905,7 +485,6 @@ median and slowest.</caption>
 <td align="right">0.13 s</td>
 <td align="right">0.14 s</td>
 <td align="right">0.15 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -1915,7 +494,6 @@ median and slowest.</caption>
 <td align="right">0.40 s</td>
 <td align="right">0.41 s</td>
 <td align="right">0.47 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -1925,7 +503,6 @@ median and slowest.</caption>
 <td align="right">1.51 s</td>
 <td align="right">1.60 s</td>
 <td align="right">1.70 s</td>
-<td align="right">1.06</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -1935,7 +512,6 @@ median and slowest.</caption>
 <td align="right">0.21 s</td>
 <td align="right">0.22 s</td>
 <td align="right">0.30 s</td>
-<td align="right">1.05</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -1945,7 +521,6 @@ median and slowest.</caption>
 <td align="right">0.10 s</td>
 <td align="right">0.10 s</td>
 <td align="right">0.11 s</td>
-<td align="right">1.05</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -1955,7 +530,6 @@ median and slowest.</caption>
 <td align="right">0.20 s</td>
 <td align="right">0.21 s</td>
 <td align="right">0.22 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -1965,7 +539,6 @@ median and slowest.</caption>
 <td align="right">0.13 s</td>
 <td align="right">0.14 s</td>
 <td align="right">0.15 s</td>
-<td align="right">1.06</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -1975,7 +548,6 @@ median and slowest.</caption>
 <td align="right">0.16 s</td>
 <td align="right">0.17 s</td>
 <td align="right">0.18 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -1985,7 +557,6 @@ median and slowest.</caption>
 <td align="right">0.13 s</td>
 <td align="right">0.13 s</td>
 <td align="right">0.14 s</td>
-<td align="right">1.05</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -1995,7 +566,6 @@ median and slowest.</caption>
 <td align="right">4.24 s</td>
 <td align="right">4.31 s</td>
 <td align="right">4.37 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -2005,7 +575,6 @@ median and slowest.</caption>
 <td align="right">1.03 s</td>
 <td align="right">1.14 s</td>
 <td align="right">1.25 s</td>
-<td align="right">1.10</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -2015,7 +584,6 @@ median and slowest.</caption>
 <td align="right">0.67 s</td>
 <td align="right">0.70 s</td>
 <td align="right">0.78 s</td>
-<td align="right">1.05</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -2025,7 +593,6 @@ median and slowest.</caption>
 <td align="right">4.10 s</td>
 <td align="right">5.03 s</td>
 <td align="right">5.19 s</td>
-<td align="right">1.23</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -2035,7 +602,6 @@ median and slowest.</caption>
 <td align="right">0.45 s</td>
 <td align="right">0.53 s</td>
 <td align="right">0.61 s</td>
-<td align="right">1.18</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -2045,7 +611,6 @@ median and slowest.</caption>
 <td align="right">0.20 s</td>
 <td align="right">0.22 s</td>
 <td align="right">0.26 s</td>
-<td align="right">1.08</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -2055,7 +620,6 @@ median and slowest.</caption>
 <td align="right">0.26 s</td>
 <td align="right">0.28 s</td>
 <td align="right">0.47 s</td>
-<td align="right">1.06</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -2065,7 +629,6 @@ median and slowest.</caption>
 <td align="right">0.17 s</td>
 <td align="right">0.18 s</td>
 <td align="right">0.18 s</td>
-<td align="right">1.06</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -2075,7 +638,6 @@ median and slowest.</caption>
 <td align="right">0.40 s</td>
 <td align="right">0.41 s</td>
 <td align="right">0.47 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -2085,7 +647,6 @@ median and slowest.</caption>
 <td align="right">13.0 s</td>
 <td align="right">13.0 s</td>
 <td align="right">13.3 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -2095,7 +656,6 @@ median and slowest.</caption>
 <td align="right">1.36 s</td>
 <td align="right">1.48 s</td>
 <td align="right">1.70 s</td>
-<td align="right">1.08</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -2105,7 +665,6 @@ median and slowest.</caption>
 <td align="right">0.12 s</td>
 <td align="right">0.13 s</td>
 <td align="right">0.14 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -2115,7 +674,6 @@ median and slowest.</caption>
 <td align="right">1.17 s</td>
 <td align="right">1.23 s</td>
 <td align="right">1.31 s</td>
-<td align="right">1.05</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -2125,7 +683,6 @@ median and slowest.</caption>
 <td align="right">0.42 s</td>
 <td align="right">0.44 s</td>
 <td align="right">0.48 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -2135,7 +692,6 @@ median and slowest.</caption>
 <td align="right">0.63 s</td>
 <td align="right">0.67 s</td>
 <td align="right">0.72 s</td>
-<td align="right">1.06</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -2145,7 +701,6 @@ median and slowest.</caption>
 <td align="right">0.19 s</td>
 <td align="right">0.19 s</td>
 <td align="right">0.20 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -2155,7 +710,6 @@ median and slowest.</caption>
 <td align="right">41.5 s</td>
 <td align="right">41.6 s</td>
 <td align="right">42.2 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -2165,7 +719,6 @@ median and slowest.</caption>
 <td align="right">4.96 s</td>
 <td align="right">5.10 s</td>
 <td align="right">5.22 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -2175,7 +728,6 @@ median and slowest.</caption>
 <td align="right">3.45 s</td>
 <td align="right">3.65 s</td>
 <td align="right">3.77 s</td>
-<td align="right">1.06</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -2185,7 +737,6 @@ median and slowest.</caption>
 <td align="right">8.22 s</td>
 <td align="right">8.45 s</td>
 <td align="right">9.18 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -2195,7 +746,6 @@ median and slowest.</caption>
 <td align="right">2.83 s</td>
 <td align="right">2.91 s</td>
 <td align="right">2.94 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -2205,7 +755,6 @@ median and slowest.</caption>
 <td align="right">0.33 s</td>
 <td align="right">0.34 s</td>
 <td align="right">0.35 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -2215,7 +764,6 @@ median and slowest.</caption>
 <td align="right">0.36 s</td>
 <td align="right">0.37 s</td>
 <td align="right">0.40 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">lines and scatter plots</td>
@@ -2225,7 +773,6 @@ median and slowest.</caption>
 <td align="right">0.25 s</td>
 <td align="right">0.26 s</td>
 <td align="right">0.27 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">lines and scatter plots</td>
@@ -2235,7 +782,6 @@ median and slowest.</caption>
 <td align="right">0.49 s</td>
 <td align="right">0.51 s</td>
 <td align="right">0.54 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">noisy lines</td>
@@ -2245,7 +791,6 @@ median and slowest.</caption>
 <td align="right">1.21 s</td>
 <td align="right">1.23 s</td>
 <td align="right">1.35 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">noisy lines</td>
@@ -2255,7 +800,6 @@ median and slowest.</caption>
 <td align="right">0.13 s</td>
 <td align="right">0.14 s</td>
 <td align="right">0.14 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">noisy lines</td>
@@ -2265,7 +809,6 @@ median and slowest.</caption>
 <td align="right">0.16 s</td>
 <td align="right">0.17 s</td>
 <td align="right">0.17 s</td>
-<td align="right">1.05</td>
 </tr>
 <tr class="even">
 <td align="left">noisy lines</td>
@@ -2275,7 +818,6 @@ median and slowest.</caption>
 <td align="right">0.16 s</td>
 <td align="right">0.17 s</td>
 <td align="right">0.20 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="odd">
 <td align="left">noisy lines</td>
@@ -2285,7 +827,6 @@ median and slowest.</caption>
 <td align="right">1.01 s</td>
 <td align="right">1.03 s</td>
 <td align="right">1.05 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">noisy lines</td>
@@ -2295,7 +836,6 @@ median and slowest.</caption>
 <td align="right">0.10 s</td>
 <td align="right">0.11 s</td>
 <td align="right">0.11 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="odd">
 <td align="left">noisy lines</td>
@@ -2305,7 +845,6 @@ median and slowest.</caption>
 <td align="right">0.12 s</td>
 <td align="right">0.12 s</td>
 <td align="right">0.15 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="even">
 <td align="left">noisy lines</td>
@@ -2315,7 +854,6 @@ median and slowest.</caption>
 <td align="right">0.10 s</td>
 <td align="right">0.11 s</td>
 <td align="right">0.11 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="odd">
 <td align="left">noisy lines</td>
@@ -2325,7 +863,6 @@ median and slowest.</caption>
 <td align="right">0.17 s</td>
 <td align="right">0.18 s</td>
 <td align="right">0.18 s</td>
-<td align="right">1.05</td>
 </tr>
 <tr class="even">
 <td align="left">noisy lines</td>
@@ -2335,7 +872,6 @@ median and slowest.</caption>
 <td align="right">0.23 s</td>
 <td align="right">0.24 s</td>
 <td align="right">0.25 s</td>
-<td align="right">1.05</td>
 </tr>
 <tr class="odd">
 <td align="left">noisy lines</td>
@@ -2345,7 +881,6 @@ median and slowest.</caption>
 <td align="right">0.26 s</td>
 <td align="right">0.27 s</td>
 <td align="right">0.28 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">noisy lines</td>
@@ -2355,7 +890,6 @@ median and slowest.</caption>
 <td align="right">3.06 s</td>
 <td align="right">3.11 s</td>
 <td align="right">3.38 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">noisy lines</td>
@@ -2365,7 +899,6 @@ median and slowest.</caption>
 <td align="right">0.16 s</td>
 <td align="right">0.17 s</td>
 <td align="right">0.18 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">noisy lines</td>
@@ -2375,7 +908,6 @@ median and slowest.</caption>
 <td align="right">0.21 s</td>
 <td align="right">0.21 s</td>
 <td align="right">0.23 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">noisy lines</td>
@@ -2385,7 +917,6 @@ median and slowest.</caption>
 <td align="right">0.21 s</td>
 <td align="right">0.22 s</td>
 <td align="right">0.24 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">noisy lines</td>
@@ -2395,7 +926,6 @@ median and slowest.</caption>
 <td align="right">12.0 s</td>
 <td align="right">12.8 s</td>
 <td align="right">13.0 s</td>
-<td align="right">1.07</td>
 </tr>
 <tr class="odd">
 <td align="left">noisy lines</td>
@@ -2405,7 +935,6 @@ median and slowest.</caption>
 <td align="right">0.19 s</td>
 <td align="right">0.20 s</td>
 <td align="right">0.28 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">noisy lines</td>
@@ -2415,7 +944,6 @@ median and slowest.</caption>
 <td align="right">0.61 s</td>
 <td align="right">0.68 s</td>
 <td align="right">0.78 s</td>
-<td align="right">1.11</td>
 </tr>
 <tr class="odd">
 <td align="left">noisy lines</td>
@@ -2425,7 +953,6 @@ median and slowest.</caption>
 <td align="right">0.67 s</td>
 <td align="right">0.70 s</td>
 <td align="right">0.81 s</td>
-<td align="right">1.06</td>
 </tr>
 <tr class="even">
 <td align="left">noisy lines</td>
@@ -2435,7 +962,6 @@ median and slowest.</caption>
 <td align="right">10.5 s</td>
 <td align="right">10.6 s</td>
 <td align="right">10.8 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">noisy lines</td>
@@ -2445,7 +971,6 @@ median and slowest.</caption>
 <td align="right">0.16 s</td>
 <td align="right">0.17 s</td>
 <td align="right">0.19 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">noisy lines</td>
@@ -2455,7 +980,6 @@ median and slowest.</caption>
 <td align="right">0.39 s</td>
 <td align="right">0.41 s</td>
 <td align="right">0.51 s</td>
-<td align="right">1.05</td>
 </tr>
 <tr class="odd">
 <td align="left">noisy lines</td>
@@ -2465,7 +989,6 @@ median and slowest.</caption>
 <td align="right">0.20 s</td>
 <td align="right">0.20 s</td>
 <td align="right">0.21 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">noisy lines</td>
@@ -2475,7 +998,6 @@ median and slowest.</caption>
 <td align="right">0.73 s</td>
 <td align="right">0.74 s</td>
 <td align="right">0.83 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">noisy lines</td>
@@ -2485,7 +1007,6 @@ median and slowest.</caption>
 <td align="right">1.59 s</td>
 <td align="right">1.64 s</td>
 <td align="right">1.73 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">noisy lines</td>
@@ -2495,7 +1016,6 @@ median and slowest.</caption>
 <td align="right">1.88 s</td>
 <td align="right">1.91 s</td>
 <td align="right">1.99 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">noisy lines</td>
@@ -2505,7 +1025,6 @@ median and slowest.</caption>
 <td align="right">34.7 s</td>
 <td align="right">35.1 s</td>
 <td align="right">35.2 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">noisy lines</td>
@@ -2515,7 +1034,6 @@ median and slowest.</caption>
 <td align="right">0.22 s</td>
 <td align="right">0.22 s</td>
 <td align="right">0.27 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">noisy lines</td>
@@ -2525,7 +1043,6 @@ median and slowest.</caption>
 <td align="right">1.00 s</td>
 <td align="right">1.07 s</td>
 <td align="right">1.17 s</td>
-<td align="right">1.07</td>
 </tr>
 <tr class="even">
 <td align="left">noisy lines</td>
@@ -2535,7 +1052,6 @@ median and slowest.</caption>
 <td align="right">1.04 s</td>
 <td align="right">1.10 s</td>
 <td align="right">1.15 s</td>
-<td align="right">1.06</td>
 </tr>
 <tr class="odd">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2545,7 +1061,6 @@ median and slowest.</caption>
 <td align="right">0.20 s</td>
 <td align="right">0.20 s</td>
 <td align="right">0.21 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2555,7 +1070,6 @@ median and slowest.</caption>
 <td align="right">2.95 s</td>
 <td align="right">3.03 s</td>
 <td align="right">3.09 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2565,7 +1079,6 @@ median and slowest.</caption>
 <td align="right">0.16 s</td>
 <td align="right">0.16 s</td>
 <td align="right">0.16 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2575,7 +1088,6 @@ median and slowest.</caption>
 <td align="right">1.44 s</td>
 <td align="right">1.49 s</td>
 <td align="right">1.54 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="odd">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2585,7 +1097,6 @@ median and slowest.</caption>
 <td align="right">0.14 s</td>
 <td align="right">0.14 s</td>
 <td align="right">0.14 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2595,7 +1106,6 @@ median and slowest.</caption>
 <td align="right">1.52 s</td>
 <td align="right">1.56 s</td>
 <td align="right">1.62 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2605,7 +1115,6 @@ median and slowest.</caption>
 <td align="right">1.23 s</td>
 <td align="right">1.33 s</td>
 <td align="right">1.50 s</td>
-<td align="right">1.08</td>
 </tr>
 <tr class="even">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2615,7 +1124,6 @@ median and slowest.</caption>
 <td align="right">51.6 s</td>
 <td align="right">109.3 s</td>
 <td align="right">134.9 s</td>
-<td align="right">2.12</td>
 </tr>
 <tr class="odd">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2625,7 +1133,6 @@ median and slowest.</caption>
 <td align="right">0.13 s</td>
 <td align="right">0.13 s</td>
 <td align="right">0.13 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2635,7 +1142,6 @@ median and slowest.</caption>
 <td align="right">1.30 s</td>
 <td align="right">1.34 s</td>
 <td align="right">1.44 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2645,7 +1151,6 @@ median and slowest.</caption>
 <td align="right">0.16 s</td>
 <td align="right">0.16 s</td>
 <td align="right">0.17 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2655,7 +1160,6 @@ median and slowest.</caption>
 <td align="right">1.28 s</td>
 <td align="right">1.35 s</td>
 <td align="right">1.42 s</td>
-<td align="right">1.05</td>
 </tr>
 <tr class="odd">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2665,7 +1169,6 @@ median and slowest.</caption>
 <td align="right">1.08 s</td>
 <td align="right">1.11 s</td>
 <td align="right">1.23 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2675,7 +1178,6 @@ median and slowest.</caption>
 <td align="right">35.3 s</td>
 <td align="right">36.0 s</td>
 <td align="right">36.9 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2685,7 +1187,6 @@ median and slowest.</caption>
 <td align="right">0.27 s</td>
 <td align="right">0.27 s</td>
 <td align="right">0.32 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2695,7 +1196,6 @@ median and slowest.</caption>
 <td align="right">14.3 s</td>
 <td align="right">14.6 s</td>
 <td align="right">14.8 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2705,7 +1205,6 @@ median and slowest.</caption>
 <td align="right">0.25 s</td>
 <td align="right">0.25 s</td>
 <td align="right">0.28 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2715,7 +1214,6 @@ median and slowest.</caption>
 <td align="right">14.9 s</td>
 <td align="right">15.1 s</td>
 <td align="right">15.5 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2725,7 +1223,6 @@ median and slowest.</caption>
 <td align="right">1.84 s</td>
 <td align="right">1.85 s</td>
 <td align="right">1.93 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="even">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2735,7 +1232,6 @@ median and slowest.</caption>
 <td align="right">0.17 s</td>
 <td align="right">0.18 s</td>
 <td align="right">0.21 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2745,7 +1241,6 @@ median and slowest.</caption>
 <td align="right">12.6 s</td>
 <td align="right">12.8 s</td>
 <td align="right">12.9 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2755,7 +1250,6 @@ median and slowest.</caption>
 <td align="right">0.71 s</td>
 <td align="right">0.75 s</td>
 <td align="right">0.80 s</td>
-<td align="right">1.06</td>
 </tr>
 <tr class="odd">
 <td align="left">steps, ribbons, areas, paths</td>
@@ -2765,7 +1259,6 @@ median and slowest.</caption>
 <td align="right">12.0 s</td>
 <td align="right">12.4 s</td>
 <td align="right">12.7 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="even">
 <td align="left">dense paths</td>
@@ -2775,7 +1268,6 @@ median and slowest.</caption>
 <td align="right">1.21 s</td>
 <td align="right">1.24 s</td>
 <td align="right">1.29 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">dense paths</td>
@@ -2785,7 +1277,6 @@ median and slowest.</caption>
 <td align="right">0.16 s</td>
 <td align="right">0.16 s</td>
 <td align="right">0.17 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">dense paths</td>
@@ -2795,7 +1286,6 @@ median and slowest.</caption>
 <td align="right">1.07 s</td>
 <td align="right">1.08 s</td>
 <td align="right">1.12 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">dense paths</td>
@@ -2805,7 +1295,6 @@ median and slowest.</caption>
 <td align="right">1.17 s</td>
 <td align="right">1.17 s</td>
 <td align="right">1.25 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="even">
 <td align="left">dense paths</td>
@@ -2815,7 +1304,6 @@ median and slowest.</caption>
 <td align="right">0.13 s</td>
 <td align="right">0.13 s</td>
 <td align="right">0.13 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">dense paths</td>
@@ -2825,7 +1313,6 @@ median and slowest.</caption>
 <td align="right">0.13 s</td>
 <td align="right">0.13 s</td>
 <td align="right">0.13 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">dense paths</td>
@@ -2835,7 +1322,6 @@ median and slowest.</caption>
 <td align="right">0.71 s</td>
 <td align="right">0.74 s</td>
 <td align="right">0.75 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="odd">
 <td align="left">dense paths</td>
@@ -2845,7 +1331,6 @@ median and slowest.</caption>
 <td align="right">5.42 s</td>
 <td align="right">5.46 s</td>
 <td align="right">5.51 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">dense paths</td>
@@ -2855,7 +1340,6 @@ median and slowest.</caption>
 <td align="right">0.17 s</td>
 <td align="right">0.17 s</td>
 <td align="right">0.17 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="odd">
 <td align="left">dense paths</td>
@@ -2865,7 +1349,6 @@ median and slowest.</caption>
 <td align="right">0.17 s</td>
 <td align="right">0.17 s</td>
 <td align="right">0.17 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="even">
 <td align="left">numeric colour, alpha, size</td>
@@ -2875,7 +1358,6 @@ median and slowest.</caption>
 <td align="right">0.21 s</td>
 <td align="right">0.21 s</td>
 <td align="right">0.23 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">numeric colour, alpha, size</td>
@@ -2885,7 +1367,6 @@ median and slowest.</caption>
 <td align="right">4.19 s</td>
 <td align="right">4.21 s</td>
 <td align="right">4.26 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">numeric colour, alpha, size</td>
@@ -2895,7 +1376,6 @@ median and slowest.</caption>
 <td align="right">0.17 s</td>
 <td align="right">0.17 s</td>
 <td align="right">0.18 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">numeric colour, alpha, size</td>
@@ -2905,7 +1385,6 @@ median and slowest.</caption>
 <td align="right">3.95 s</td>
 <td align="right">3.96 s</td>
 <td align="right">4.02 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="even">
 <td align="left">numeric colour, alpha, size</td>
@@ -2915,7 +1394,6 @@ median and slowest.</caption>
 <td align="right">0.17 s</td>
 <td align="right">0.18 s</td>
 <td align="right">0.18 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">numeric colour, alpha, size</td>
@@ -2925,7 +1403,6 @@ median and slowest.</caption>
 <td align="right">6.08 s</td>
 <td align="right">6.11 s</td>
 <td align="right">6.17 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="even">
 <td align="left">numeric colour, alpha, size</td>
@@ -2935,7 +1412,6 @@ median and slowest.</caption>
 <td align="right">0.37 s</td>
 <td align="right">0.37 s</td>
 <td align="right">0.39 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">numeric colour, alpha, size</td>
@@ -2945,7 +1421,6 @@ median and slowest.</caption>
 <td align="right">40.7 s</td>
 <td align="right">40.8 s</td>
 <td align="right">40.9 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="even">
 <td align="left">numeric colour, alpha, size</td>
@@ -2955,7 +1430,6 @@ median and slowest.</caption>
 <td align="right">0.41 s</td>
 <td align="right">0.46 s</td>
 <td align="right">0.49 s</td>
-<td align="right">1.11</td>
 </tr>
 <tr class="odd">
 <td align="left">numeric colour, alpha, size</td>
@@ -2965,7 +1439,6 @@ median and slowest.</caption>
 <td align="right">38.6 s</td>
 <td align="right">38.8 s</td>
 <td align="right">38.9 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="even">
 <td align="left">numeric colour, alpha, size</td>
@@ -2975,7 +1448,6 @@ median and slowest.</caption>
 <td align="right">0.54 s</td>
 <td align="right">0.58 s</td>
 <td align="right">0.60 s</td>
-<td align="right">1.08</td>
 </tr>
 <tr class="odd">
 <td align="left">numeric colour, alpha, size</td>
@@ -2985,7 +1457,6 @@ median and slowest.</caption>
 <td align="right">59.9 s</td>
 <td align="right">60.0 s</td>
 <td align="right">60.2 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="even">
 <td align="left">shapes and coords</td>
@@ -2995,7 +1466,6 @@ median and slowest.</caption>
 <td align="right">0.31 s</td>
 <td align="right">0.31 s</td>
 <td align="right">0.36 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">shapes and coords</td>
@@ -3005,7 +1475,6 @@ median and slowest.</caption>
 <td align="right">3.89 s</td>
 <td align="right">3.91 s</td>
 <td align="right">3.99 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">shapes and coords</td>
@@ -3015,7 +1484,6 @@ median and slowest.</caption>
 <td align="right">0.30 s</td>
 <td align="right">0.30 s</td>
 <td align="right">0.35 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">shapes and coords</td>
@@ -3025,7 +1493,6 @@ median and slowest.</caption>
 <td align="right">3.90 s</td>
 <td align="right">3.91 s</td>
 <td align="right">3.96 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="even">
 <td align="left">shapes and coords</td>
@@ -3035,7 +1502,6 @@ median and slowest.</caption>
 <td align="right">0.39 s</td>
 <td align="right">0.40 s</td>
 <td align="right">0.45 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">shapes and coords</td>
@@ -3045,7 +1511,6 @@ median and slowest.</caption>
 <td align="right">3.95 s</td>
 <td align="right">3.98 s</td>
 <td align="right">4.01 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">shapes and coords</td>
@@ -3055,7 +1520,6 @@ median and slowest.</caption>
 <td align="right">0.40 s</td>
 <td align="right">0.42 s</td>
 <td align="right">0.46 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="odd">
 <td align="left">shapes and coords</td>
@@ -3065,7 +1529,6 @@ median and slowest.</caption>
 <td align="right">3.27 s</td>
 <td align="right">3.32 s</td>
 <td align="right">3.35 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">shapes and coords</td>
@@ -3075,7 +1538,6 @@ median and slowest.</caption>
 <td align="right">0.47 s</td>
 <td align="right">0.53 s</td>
 <td align="right">0.57 s</td>
-<td align="right">1.13</td>
 </tr>
 <tr class="odd">
 <td align="left">shapes and coords</td>
@@ -3085,7 +1547,6 @@ median and slowest.</caption>
 <td align="right">4.01 s</td>
 <td align="right">4.04 s</td>
 <td align="right">4.11 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">shapes and coords</td>
@@ -3095,7 +1556,6 @@ median and slowest.</caption>
 <td align="right">0.52 s</td>
 <td align="right">0.56 s</td>
 <td align="right">0.60 s</td>
-<td align="right">1.08</td>
 </tr>
 <tr class="odd">
 <td align="left">shapes and coords</td>
@@ -3105,7 +1565,6 @@ median and slowest.</caption>
 <td align="right">4.00 s</td>
 <td align="right">4.00 s</td>
 <td align="right">4.06 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="even">
 <td align="left">shapes and coords</td>
@@ -3115,7 +1574,6 @@ median and slowest.</caption>
 <td align="right">0.27 s</td>
 <td align="right">0.28 s</td>
 <td align="right">0.29 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="odd">
 <td align="left">shapes and coords</td>
@@ -3125,7 +1583,6 @@ median and slowest.</caption>
 <td align="right">2.30 s</td>
 <td align="right">2.35 s</td>
 <td align="right">2.37 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">shapes and coords</td>
@@ -3135,7 +1592,6 @@ median and slowest.</caption>
 <td align="right">0.62 s</td>
 <td align="right">0.68 s</td>
 <td align="right">0.71 s</td>
-<td align="right">1.09</td>
 </tr>
 <tr class="odd">
 <td align="left">shapes and coords</td>
@@ -3145,7 +1601,6 @@ median and slowest.</caption>
 <td align="right">4.17 s</td>
 <td align="right">4.20 s</td>
 <td align="right">4.23 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">shapes and coords</td>
@@ -3155,7 +1610,6 @@ median and slowest.</caption>
 <td align="right">0.67 s</td>
 <td align="right">0.71 s</td>
 <td align="right">0.81 s</td>
-<td align="right">1.06</td>
 </tr>
 <tr class="odd">
 <td align="left">shapes and coords</td>
@@ -3165,7 +1619,6 @@ median and slowest.</caption>
 <td align="right">3.96 s</td>
 <td align="right">4.13 s</td>
 <td align="right">4.26 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="even">
 <td align="left">shapes and coords</td>
@@ -3175,7 +1628,6 @@ median and slowest.</caption>
 <td align="right">0.32 s</td>
 <td align="right">0.33 s</td>
 <td align="right">0.33 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">shapes and coords</td>
@@ -3185,7 +1637,6 @@ median and slowest.</caption>
 <td align="right">0.72 s</td>
 <td align="right">0.73 s</td>
 <td align="right">0.80 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">shapes and coords</td>
@@ -3195,7 +1646,6 @@ median and slowest.</caption>
 <td align="right">1.06 s</td>
 <td align="right">1.07 s</td>
 <td align="right">1.13 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">shapes and coords</td>
@@ -3205,7 +1655,6 @@ median and slowest.</caption>
 <td align="right">1.91 s</td>
 <td align="right">2.13 s</td>
 <td align="right">2.26 s</td>
-<td align="right">1.12</td>
 </tr>
 <tr class="even">
 <td align="left">shapes and coords</td>
@@ -3215,7 +1664,6 @@ median and slowest.</caption>
 <td align="right">2.80 s</td>
 <td align="right">3.03 s</td>
 <td align="right">3.53 s</td>
-<td align="right">1.08</td>
 </tr>
 <tr class="odd">
 <td align="left">shapes and coords</td>
@@ -3225,7 +1673,6 @@ median and slowest.</caption>
 <td align="right">3.58 s</td>
 <td align="right">4.03 s</td>
 <td align="right">4.85 s</td>
-<td align="right">1.13</td>
 </tr>
 <tr class="even">
 <td align="left">shapes and coords</td>
@@ -3235,7 +1682,6 @@ median and slowest.</caption>
 <td align="right">1.25 s</td>
 <td align="right">1.36 s</td>
 <td align="right">1.39 s</td>
-<td align="right">1.08</td>
 </tr>
 <tr class="odd">
 <td align="left">shapes and coords</td>
@@ -3245,7 +1691,6 @@ median and slowest.</caption>
 <td align="right">5.22 s</td>
 <td align="right">5.43 s</td>
 <td align="right">5.77 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="even">
 <td align="left">shapes and coords</td>
@@ -3255,7 +1700,6 @@ median and slowest.</caption>
 <td align="right">5.08 s</td>
 <td align="right">5.48 s</td>
 <td align="right">5.78 s</td>
-<td align="right">1.08</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3265,7 +1709,6 @@ median and slowest.</caption>
 <td align="right">0.09 s</td>
 <td align="right">0.09 s</td>
 <td align="right">0.09 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3275,7 +1718,6 @@ median and slowest.</caption>
 <td align="right">0.22 s</td>
 <td align="right">0.23 s</td>
 <td align="right">0.28 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3285,7 +1727,6 @@ median and slowest.</caption>
 <td align="right">0.11 s</td>
 <td align="right">0.12 s</td>
 <td align="right">0.12 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3295,7 +1736,6 @@ median and slowest.</caption>
 <td align="right">0.27 s</td>
 <td align="right">0.27 s</td>
 <td align="right">0.33 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3305,7 +1745,6 @@ median and slowest.</caption>
 <td align="right">0.11 s</td>
 <td align="right">0.12 s</td>
 <td align="right">0.12 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3315,7 +1754,6 @@ median and slowest.</caption>
 <td align="right">0.27 s</td>
 <td align="right">0.27 s</td>
 <td align="right">0.33 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3325,7 +1763,6 @@ median and slowest.</caption>
 <td align="right">0.12 s</td>
 <td align="right">0.12 s</td>
 <td align="right">0.12 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3335,7 +1772,6 @@ median and slowest.</caption>
 <td align="right">0.37 s</td>
 <td align="right">0.37 s</td>
 <td align="right">0.43 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3345,7 +1781,6 @@ median and slowest.</caption>
 <td align="right">0.12 s</td>
 <td align="right">0.12 s</td>
 <td align="right">0.13 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3355,7 +1790,6 @@ median and slowest.</caption>
 <td align="right">0.31 s</td>
 <td align="right">0.32 s</td>
 <td align="right">0.37 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3365,7 +1799,6 @@ median and slowest.</caption>
 <td align="right">0.09 s</td>
 <td align="right">0.09 s</td>
 <td align="right">0.10 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3375,7 +1808,6 @@ median and slowest.</caption>
 <td align="right">0.25 s</td>
 <td align="right">0.25 s</td>
 <td align="right">0.25 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3385,7 +1817,6 @@ median and slowest.</caption>
 <td align="right">0.11 s</td>
 <td align="right">0.12 s</td>
 <td align="right">0.13 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3395,7 +1826,6 @@ median and slowest.</caption>
 <td align="right">0.33 s</td>
 <td align="right">0.34 s</td>
 <td align="right">0.35 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3405,7 +1835,6 @@ median and slowest.</caption>
 <td align="right">0.13 s</td>
 <td align="right">0.13 s</td>
 <td align="right">0.14 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3415,7 +1844,6 @@ median and slowest.</caption>
 <td align="right">0.25 s</td>
 <td align="right">0.25 s</td>
 <td align="right">0.30 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3425,7 +1853,6 @@ median and slowest.</caption>
 <td align="right">0.17 s</td>
 <td align="right">0.18 s</td>
 <td align="right">0.18 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3435,7 +1862,6 @@ median and slowest.</caption>
 <td align="right">0.34 s</td>
 <td align="right">0.35 s</td>
 <td align="right">0.41 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3445,7 +1871,6 @@ median and slowest.</caption>
 <td align="right">0.16 s</td>
 <td align="right">0.16 s</td>
 <td align="right">0.17 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3455,7 +1880,6 @@ median and slowest.</caption>
 <td align="right">1.62 s</td>
 <td align="right">1.65 s</td>
 <td align="right">1.72 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3465,7 +1889,6 @@ median and slowest.</caption>
 <td align="right">0.21 s</td>
 <td align="right">0.22 s</td>
 <td align="right">0.37 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3475,7 +1898,6 @@ median and slowest.</caption>
 <td align="right">1.82 s</td>
 <td align="right">1.88 s</td>
 <td align="right">2.71 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3485,7 +1907,6 @@ median and slowest.</caption>
 <td align="right">0.20 s</td>
 <td align="right">0.21 s</td>
 <td align="right">0.26 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3495,7 +1916,6 @@ median and slowest.</caption>
 <td align="right">1.81 s</td>
 <td align="right">1.83 s</td>
 <td align="right">2.16 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3505,7 +1925,6 @@ median and slowest.</caption>
 <td align="right">0.21 s</td>
 <td align="right">0.21 s</td>
 <td align="right">0.23 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3515,7 +1934,6 @@ median and slowest.</caption>
 <td align="right">2.74 s</td>
 <td align="right">2.82 s</td>
 <td align="right">3.11 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3525,7 +1943,6 @@ median and slowest.</caption>
 <td align="right">0.20 s</td>
 <td align="right">0.21 s</td>
 <td align="right">0.23 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3535,7 +1952,6 @@ median and slowest.</caption>
 <td align="right">2.28 s</td>
 <td align="right">2.30 s</td>
 <td align="right">2.42 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3545,7 +1961,6 @@ median and slowest.</caption>
 <td align="right">0.13 s</td>
 <td align="right">0.14 s</td>
 <td align="right">0.17 s</td>
-<td align="right">1.13</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3555,7 +1970,6 @@ median and slowest.</caption>
 <td align="right">2.04 s</td>
 <td align="right">2.06 s</td>
 <td align="right">2.12 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3565,7 +1979,6 @@ median and slowest.</caption>
 <td align="right">0.19 s</td>
 <td align="right">0.23 s</td>
 <td align="right">0.28 s</td>
-<td align="right">1.20</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3575,7 +1988,6 @@ median and slowest.</caption>
 <td align="right">2.68 s</td>
 <td align="right">2.93 s</td>
 <td align="right">3.25 s</td>
-<td align="right">1.09</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3585,7 +1997,6 @@ median and slowest.</caption>
 <td align="right">0.15 s</td>
 <td align="right">0.15 s</td>
 <td align="right">0.16 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3595,7 +2006,6 @@ median and slowest.</caption>
 <td align="right">1.60 s</td>
 <td align="right">1.63 s</td>
 <td align="right">1.71 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">bins and counts</td>
@@ -3605,7 +2015,6 @@ median and slowest.</caption>
 <td align="right">0.21 s</td>
 <td align="right">0.21 s</td>
 <td align="right">0.22 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">bins and counts</td>
@@ -3615,7 +2024,6 @@ median and slowest.</caption>
 <td align="right">2.23 s</td>
 <td align="right">2.28 s</td>
 <td align="right">2.35 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">densities</td>
@@ -3625,7 +2033,6 @@ median and slowest.</caption>
 <td align="right">0.09 s</td>
 <td align="right">0.10 s</td>
 <td align="right">0.10 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">densities</td>
@@ -3635,7 +2042,6 @@ median and slowest.</caption>
 <td align="right">0.23 s</td>
 <td align="right">0.23 s</td>
 <td align="right">0.28 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">densities</td>
@@ -3645,7 +2051,6 @@ median and slowest.</caption>
 <td align="right">0.15 s</td>
 <td align="right">0.15 s</td>
 <td align="right">0.20 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">densities</td>
@@ -3655,7 +2060,6 @@ median and slowest.</caption>
 <td align="right">0.29 s</td>
 <td align="right">0.30 s</td>
 <td align="right">0.30 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">densities</td>
@@ -3665,7 +2069,6 @@ median and slowest.</caption>
 <td align="right">0.36 s</td>
 <td align="right">0.37 s</td>
 <td align="right">0.38 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="even">
 <td align="left">densities</td>
@@ -3675,7 +2078,6 @@ median and slowest.</caption>
 <td align="right">3.81 s</td>
 <td align="right">3.84 s</td>
 <td align="right">3.87 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">densities</td>
@@ -3685,7 +2087,6 @@ median and slowest.</caption>
 <td align="right">0.39 s</td>
 <td align="right">0.40 s</td>
 <td align="right">0.42 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">densities</td>
@@ -3695,7 +2096,6 @@ median and slowest.</caption>
 <td align="right">3.81 s</td>
 <td align="right">3.85 s</td>
 <td align="right">3.91 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">densities</td>
@@ -3705,7 +2105,6 @@ median and slowest.</caption>
 <td align="right">0.20 s</td>
 <td align="right">0.21 s</td>
 <td align="right">0.21 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">densities</td>
@@ -3715,7 +2114,6 @@ median and slowest.</caption>
 <td align="right">1.68 s</td>
 <td align="right">1.69 s</td>
 <td align="right">1.77 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="odd">
 <td align="left">densities</td>
@@ -3725,7 +2123,6 @@ median and slowest.</caption>
 <td align="right">0.31 s</td>
 <td align="right">0.31 s</td>
 <td align="right">0.31 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">densities</td>
@@ -3735,7 +2132,6 @@ median and slowest.</caption>
 <td align="right">1.87 s</td>
 <td align="right">1.88 s</td>
 <td align="right">1.94 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="odd">
 <td align="left">densities</td>
@@ -3745,7 +2141,6 @@ median and slowest.</caption>
 <td align="right">1.47 s</td>
 <td align="right">1.48 s</td>
 <td align="right">1.72 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">densities</td>
@@ -3755,7 +2150,6 @@ median and slowest.</caption>
 <td align="right">1.49 s</td>
 <td align="right">1.51 s</td>
 <td align="right">1.53 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">summaries</td>
@@ -3765,7 +2159,6 @@ median and slowest.</caption>
 <td align="right">0.18 s</td>
 <td align="right">0.18 s</td>
 <td align="right">0.18 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">summaries</td>
@@ -3775,7 +2168,6 @@ median and slowest.</caption>
 <td align="right">0.44 s</td>
 <td align="right">0.44 s</td>
 <td align="right">0.49 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">summaries</td>
@@ -3785,7 +2177,6 @@ median and slowest.</caption>
 <td align="right">0.88 s</td>
 <td align="right">0.90 s</td>
 <td align="right">0.95 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">summaries</td>
@@ -3795,7 +2186,6 @@ median and slowest.</caption>
 <td align="right">1.17 s</td>
 <td align="right">1.18 s</td>
 <td align="right">1.23 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">summaries</td>
@@ -3805,7 +2195,6 @@ median and slowest.</caption>
 <td align="right">0.17 s</td>
 <td align="right">0.17 s</td>
 <td align="right">0.17 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">summaries</td>
@@ -3815,7 +2204,6 @@ median and slowest.</caption>
 <td align="right">0.35 s</td>
 <td align="right">0.35 s</td>
 <td align="right">0.41 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">summaries</td>
@@ -3825,7 +2213,6 @@ median and slowest.</caption>
 <td align="right">0.13 s</td>
 <td align="right">0.13 s</td>
 <td align="right">0.13 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">summaries</td>
@@ -3835,7 +2222,6 @@ median and slowest.</caption>
 <td align="right">0.38 s</td>
 <td align="right">0.39 s</td>
 <td align="right">0.44 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">summaries</td>
@@ -3845,7 +2231,6 @@ median and slowest.</caption>
 <td align="right">0.92 s</td>
 <td align="right">0.93 s</td>
 <td align="right">0.94 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">summaries</td>
@@ -3855,7 +2240,6 @@ median and slowest.</caption>
 <td align="right">3.85 s</td>
 <td align="right">3.87 s</td>
 <td align="right">3.90 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">summaries</td>
@@ -3865,7 +2249,6 @@ median and slowest.</caption>
 <td align="right">1.19 s</td>
 <td align="right">1.20 s</td>
 <td align="right">1.26 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">summaries</td>
@@ -3875,7 +2258,6 @@ median and slowest.</caption>
 <td align="right">4.06 s</td>
 <td align="right">4.13 s</td>
 <td align="right">4.23 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">summaries</td>
@@ -3885,7 +2267,6 @@ median and slowest.</caption>
 <td align="right">0.73 s</td>
 <td align="right">0.75 s</td>
 <td align="right">0.78 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">summaries</td>
@@ -3895,7 +2276,6 @@ median and slowest.</caption>
 <td align="right">2.85 s</td>
 <td align="right">2.87 s</td>
 <td align="right">2.94 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="odd">
 <td align="left">summaries</td>
@@ -3905,7 +2285,6 @@ median and slowest.</caption>
 <td align="right">0.51 s</td>
 <td align="right">0.52 s</td>
 <td align="right">0.54 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">summaries</td>
@@ -3915,7 +2294,6 @@ median and slowest.</caption>
 <td align="right">3.37 s</td>
 <td align="right">3.44 s</td>
 <td align="right">3.46 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">small marks</td>
@@ -3925,7 +2303,6 @@ median and slowest.</caption>
 <td align="right">0.62 s</td>
 <td align="right">0.67 s</td>
 <td align="right">0.71 s</td>
-<td align="right">1.08</td>
 </tr>
 <tr class="even">
 <td align="left">small marks</td>
@@ -3935,7 +2312,6 @@ median and slowest.</caption>
 <td align="right">2.61 s</td>
 <td align="right">2.65 s</td>
 <td align="right">2.71 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">small marks</td>
@@ -3945,7 +2321,6 @@ median and slowest.</caption>
 <td align="right">0.75 s</td>
 <td align="right">0.81 s</td>
 <td align="right">0.85 s</td>
-<td align="right">1.07</td>
 </tr>
 <tr class="even">
 <td align="left">small marks</td>
@@ -3955,7 +2330,6 @@ median and slowest.</caption>
 <td align="right">2.70 s</td>
 <td align="right">2.74 s</td>
 <td align="right">2.80 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">small marks</td>
@@ -3965,7 +2339,6 @@ median and slowest.</caption>
 <td align="right">0.65 s</td>
 <td align="right">0.69 s</td>
 <td align="right">0.74 s</td>
-<td align="right">1.07</td>
 </tr>
 <tr class="even">
 <td align="left">small marks</td>
@@ -3975,7 +2348,6 @@ median and slowest.</caption>
 <td align="right">3.36 s</td>
 <td align="right">3.43 s</td>
 <td align="right">3.53 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">small marks</td>
@@ -3985,7 +2357,6 @@ median and slowest.</caption>
 <td align="right">0.48 s</td>
 <td align="right">0.51 s</td>
 <td align="right">0.54 s</td>
-<td align="right">1.05</td>
 </tr>
 <tr class="even">
 <td align="left">small marks</td>
@@ -3995,7 +2366,6 @@ median and slowest.</caption>
 <td align="right">1.33 s</td>
 <td align="right">1.35 s</td>
 <td align="right">1.40 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">small marks</td>
@@ -4005,7 +2375,6 @@ median and slowest.</caption>
 <td align="right">1.24 s</td>
 <td align="right">1.29 s</td>
 <td align="right">1.38 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="even">
 <td align="left">small marks</td>
@@ -4015,7 +2384,6 @@ median and slowest.</caption>
 <td align="right">2.01 s</td>
 <td align="right">2.05 s</td>
 <td align="right">2.10 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">small marks</td>
@@ -4025,7 +2393,6 @@ median and slowest.</caption>
 <td align="right">1.05 s</td>
 <td align="right">1.13 s</td>
 <td align="right">1.31 s</td>
-<td align="right">1.07</td>
 </tr>
 <tr class="even">
 <td align="left">small marks</td>
@@ -4035,7 +2402,6 @@ median and slowest.</caption>
 <td align="right">16.6 s</td>
 <td align="right">16.7 s</td>
 <td align="right">17.1 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">small marks</td>
@@ -4045,7 +2411,6 @@ median and slowest.</caption>
 <td align="right">5.28 s</td>
 <td align="right">5.38 s</td>
 <td align="right">5.60 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">small marks</td>
@@ -4055,7 +2420,6 @@ median and slowest.</caption>
 <td align="right">25.0 s</td>
 <td align="right">25.1 s</td>
 <td align="right">25.2 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="odd">
 <td align="left">small marks</td>
@@ -4065,7 +2429,6 @@ median and slowest.</caption>
 <td align="right">5.76 s</td>
 <td align="right">5.87 s</td>
 <td align="right">6.03 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">small marks</td>
@@ -4075,7 +2438,6 @@ median and slowest.</caption>
 <td align="right">24.8 s</td>
 <td align="right">25.0 s</td>
 <td align="right">25.1 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">small marks</td>
@@ -4085,7 +2447,6 @@ median and slowest.</caption>
 <td align="right">5.13 s</td>
 <td align="right">5.16 s</td>
 <td align="right">5.21 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">small marks</td>
@@ -4095,7 +2456,6 @@ median and slowest.</caption>
 <td align="right">33.6 s</td>
 <td align="right">33.8 s</td>
 <td align="right">34.0 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">small marks</td>
@@ -4105,7 +2465,6 @@ median and slowest.</caption>
 <td align="right">2.95 s</td>
 <td align="right">3.04 s</td>
 <td align="right">3.16 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="even">
 <td align="left">small marks</td>
@@ -4115,7 +2474,6 @@ median and slowest.</caption>
 <td align="right">11.3 s</td>
 <td align="right">11.4 s</td>
 <td align="right">11.5 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="odd">
 <td align="left">small marks</td>
@@ -4125,7 +2483,6 @@ median and slowest.</caption>
 <td align="right">10.7 s</td>
 <td align="right">10.7 s</td>
 <td align="right">11.1 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="even">
 <td align="left">small marks</td>
@@ -4135,7 +2492,6 @@ median and slowest.</caption>
 <td align="right">16.2 s</td>
 <td align="right">16.3 s</td>
 <td align="right">16.4 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">small marks</td>
@@ -4145,17 +2501,15 @@ median and slowest.</caption>
 <td align="right">10.3 s</td>
 <td align="right">10.7 s</td>
 <td align="right">10.8 s</td>
-<td align="right">1.04</td>
 </tr>
 <tr class="even">
 <td align="left">100 million rows</td>
-<td align="left">geom_line_fast()</td>
+<td align="left">geom_line_fast(), random walk as an image</td>
 <td align="left">100 million</td>
 <td align="right">10</td>
 <td align="right">5.34 s</td>
 <td align="right">5.80 s</td>
 <td align="right">5.99 s</td>
-<td align="right">1.09</td>
 </tr>
 <tr class="odd">
 <td align="left">100 million rows</td>
@@ -4165,409 +2519,277 @@ median and slowest.</caption>
 <td align="right">0.78 s</td>
 <td align="right">0.79 s</td>
 <td align="right">1.18 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">100 million rows</td>
-<td align="left">geom_point_fast()</td>
+<td align="left">geom_point_fast(), counts</td>
 <td align="left">100 million</td>
 <td align="right">20</td>
 <td align="right">0.63 s</td>
 <td align="right">0.65 s</td>
 <td align="right">0.71 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">100 million rows</td>
-<td align="left">geom_point_fast(), colour</td>
+<td align="left">geom_point_fast(), 3 colours</td>
 <td align="left">100 million</td>
 <td align="right">15</td>
 <td align="right">1.09 s</td>
 <td align="right">1.11 s</td>
 <td align="right">1.12 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">points, duckdb, stock</td>
+<td align="left">points, duckdb, collect(), ggplot2</td>
 <td align="left">10 million</td>
 <td align="right">5</td>
 <td align="right">56.6 s</td>
 <td align="right">56.8 s</td>
 <td align="right">57.1 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="odd">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">histogram, duckdb, stock</td>
+<td align="left">histogram, duckdb, collect(), ggplot2</td>
 <td align="left">10 million</td>
 <td align="right">10</td>
 <td align="right">2.69 s</td>
 <td align="right">2.74 s</td>
 <td align="right">2.77 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">bars, duckdb, stock</td>
+<td align="left">bars, duckdb, collect(), ggplot2</td>
 <td align="left">10 million</td>
 <td align="right">10</td>
 <td align="right">2.70 s</td>
 <td align="right">2.72 s</td>
 <td align="right">2.77 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">points, duckdb, collect</td>
+<td align="left">points, duckdb, collect(), ggfast</td>
 <td align="left">10 million</td>
 <td align="right">15</td>
 <td align="right">1.23 s</td>
 <td align="right">1.25 s</td>
 <td align="right">1.31 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">points, arrow, collect</td>
+<td align="left">points, arrow, collect(), ggfast</td>
 <td align="left">10 million</td>
 <td align="right">15</td>
 <td align="right">1.20 s</td>
 <td align="right">1.23 s</td>
 <td align="right">1.29 s</td>
-<td align="right">1.03</td>
 </tr>
 <tr class="odd">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">histogram, duckdb, collect</td>
+<td align="left">histogram, duckdb, collect(), ggfast</td>
 <td align="left">10 million</td>
 <td align="right">15</td>
 <td align="right">1.10 s</td>
 <td align="right">1.11 s</td>
 <td align="right">1.18 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="even">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">histogram, arrow, collect</td>
+<td align="left">histogram, arrow, collect(), ggfast</td>
 <td align="left">10 million</td>
 <td align="right">15</td>
 <td align="right">1.05 s</td>
 <td align="right">1.06 s</td>
 <td align="right">1.10 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">bars, duckdb, collect</td>
+<td align="left">bars, duckdb, collect(), ggfast</td>
 <td align="left">10 million</td>
 <td align="right">20</td>
 <td align="right">0.99 s</td>
 <td align="right">1.00 s</td>
 <td align="right">1.06 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">line, duckdb, collect</td>
+<td align="left">line, duckdb, collect(), ggfast</td>
 <td align="left">10 million</td>
 <td align="right">15</td>
 <td align="right">1.05 s</td>
 <td align="right">1.05 s</td>
 <td align="right">1.09 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">points, duckdb, stream</td>
+<td align="left">points, duckdb, ggfast_source()</td>
 <td align="left">10 million</td>
 <td align="right">15</td>
 <td align="right">1.75 s</td>
 <td align="right">1.76 s</td>
 <td align="right">1.83 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="even">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">points, arrow, stream</td>
+<td align="left">points, arrow, ggfast_source()</td>
 <td align="left">10 million</td>
 <td align="right">15</td>
 <td align="right">1.79 s</td>
 <td align="right">1.81 s</td>
 <td align="right">1.88 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">histogram, duckdb, stream</td>
+<td align="left">histogram, duckdb, ggfast_source()</td>
 <td align="left">10 million</td>
 <td align="right">15</td>
 <td align="right">1.22 s</td>
 <td align="right">1.23 s</td>
 <td align="right">1.28 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">histogram, arrow, stream</td>
+<td align="left">histogram, arrow, ggfast_source()</td>
 <td align="left">10 million</td>
 <td align="right">15</td>
 <td align="right">1.25 s</td>
 <td align="right">1.26 s</td>
 <td align="right">1.33 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="odd">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">bars, duckdb, stream</td>
+<td align="left">bars, duckdb, ggfast_source()</td>
 <td align="left">10 million</td>
 <td align="right">15</td>
 <td align="right">1.04 s</td>
 <td align="right">1.05 s</td>
 <td align="right">1.11 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">line, duckdb, stream</td>
+<td align="left">line, duckdb, ggfast_source()</td>
 <td align="left">10 million</td>
 <td align="right">15</td>
 <td align="right">1.83 s</td>
 <td align="right">1.83 s</td>
 <td align="right">1.92 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="odd">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">points, duckdb, collect</td>
+<td align="left">points, duckdb, collect(), ggfast</td>
 <td align="left">100 million</td>
 <td align="right">10</td>
 <td align="right">1.86 s</td>
 <td align="right">1.88 s</td>
 <td align="right">2.08 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">points, arrow, collect</td>
+<td align="left">points, arrow, collect(), ggfast</td>
 <td align="left">100 million</td>
 <td align="right">10</td>
 <td align="right">2.52 s</td>
 <td align="right">2.67 s</td>
 <td align="right">2.94 s</td>
-<td align="right">1.06</td>
 </tr>
 <tr class="odd">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">histogram, duckdb, collect</td>
+<td align="left">histogram, duckdb, collect(), ggfast</td>
 <td align="left">100 million</td>
 <td align="right">10</td>
 <td align="right">2.06 s</td>
 <td align="right">2.10 s</td>
 <td align="right">2.13 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="even">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">histogram, arrow, collect</td>
+<td align="left">histogram, arrow, collect(), ggfast</td>
 <td align="left">100 million</td>
 <td align="right">10</td>
 <td align="right">2.06 s</td>
 <td align="right">2.08 s</td>
 <td align="right">2.17 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">bars, duckdb, collect</td>
+<td align="left">bars, duckdb, collect(), ggfast</td>
 <td align="left">100 million</td>
 <td align="right">15</td>
 <td align="right">1.35 s</td>
 <td align="right">1.37 s</td>
 <td align="right">1.45 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">line, duckdb, collect</td>
+<td align="left">line, duckdb, collect(), ggfast</td>
 <td align="left">100 million</td>
 <td align="right">15</td>
 <td align="right">1.94 s</td>
 <td align="right">1.97 s</td>
 <td align="right">2.06 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="odd">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">points, duckdb, stream</td>
+<td align="left">points, duckdb, ggfast_source()</td>
 <td align="left">100 million</td>
 <td align="right">10</td>
 <td align="right">6.19 s</td>
 <td align="right">6.22 s</td>
 <td align="right">6.27 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">points, arrow, stream</td>
+<td align="left">points, arrow, ggfast_source()</td>
 <td align="left">100 million</td>
 <td align="right">10</td>
 <td align="right">7.28 s</td>
 <td align="right">7.42 s</td>
 <td align="right">7.63 s</td>
-<td align="right">1.02</td>
 </tr>
 <tr class="odd">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">histogram, duckdb, stream</td>
+<td align="left">histogram, duckdb, ggfast_source()</td>
 <td align="left">100 million</td>
 <td align="right">10</td>
 <td align="right">3.30 s</td>
 <td align="right">3.31 s</td>
 <td align="right">3.37 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="even">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">histogram, arrow, stream</td>
+<td align="left">histogram, arrow, ggfast_source()</td>
 <td align="left">100 million</td>
 <td align="right">10</td>
 <td align="right">4.27 s</td>
 <td align="right">4.29 s</td>
 <td align="right">4.35 s</td>
-<td align="right">1.00</td>
 </tr>
 <tr class="odd">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">bars, duckdb, stream</td>
+<td align="left">bars, duckdb, ggfast_source()</td>
 <td align="left">100 million</td>
 <td align="right">10</td>
 <td align="right">2.00 s</td>
 <td align="right">2.02 s</td>
 <td align="right">2.09 s</td>
-<td align="right">1.01</td>
 </tr>
 <tr class="even">
 <td align="left">DuckDB and Arrow</td>
-<td align="left">line, duckdb, stream</td>
+<td align="left">line, duckdb, ggfast_source()</td>
 <td align="left">100 million</td>
 <td align="right">10</td>
 <td align="right">8.84 s</td>
 <td align="right">8.87 s</td>
 <td align="right">8.95 s</td>
-<td align="right">1.00</td>
 </tr>
 </tbody>
 </table></details>
 </div>
 <div class="section level2">
-<h2 id="conditions">Conditions<a class="anchor" aria-label="anchor" href="#conditions"></a>
+<h2 id="running-them-yourself">Running them yourself<a class="anchor" aria-label="anchor" href="#running-them-yourself"></a>
 </h2>
-<p>Measured on an Apple M1 Pro laptop (10 cores, 16 GB) with R 4.5.2,
-ggplot2 4.0.5, ragg 1.5.0, drawing to a 1600 x 1000 PNG at 72 dpi unless
-a section says otherwise. The laptop was not idle: a virtual machine,
-file indexing and other work ran alongside, and the one-minute load
-average recorded at the start and end of each script ranged from 1.8 to
-11.0 (10 would be every core busy). Taking the minimum of interleaved
-runs removes most of that noise, as the <a href="#spread">spread</a>
-shows, but absolute times on an idle machine may be somewhat lower. The
-character and factor colour timings are from an earlier run (2026-12-07,
-load 7.7 to 9.1) and are five renders in a row, not interleaved.</p>
-<table class="table">
-<caption>When each set of results was measured, and the one-minute load
-average at its start and end.</caption>
-<colgroup>
-<col width="65%">
-<col width="10%">
-<col width="12%">
-<col width="11%">
-</colgroup>
-<thead><tr class="header">
-<th align="left">results</th>
-<th align="left">date</th>
-<th align="right">load at start</th>
-<th align="right">load at end</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td align="left">lines, scatter plots, where the time goes, lower-level
-layers, kernels</td>
-<td align="left">2026-12-08</td>
-<td align="right">3.0</td>
-<td align="right">9.9</td>
-</tr>
-<tr class="even">
-<td align="left">noisy lines</td>
-<td align="left">2026-12-08</td>
-<td align="right">9.9</td>
-<td align="right">2.9</td>
-</tr>
-<tr class="odd">
-<td align="left">steps, ribbons, areas and paths</td>
-<td align="left">2026-12-08</td>
-<td align="right">2.8</td>
-<td align="right">4.2</td>
-</tr>
-<tr class="even">
-<td align="left">dense paths</td>
-<td align="left">2026-12-08</td>
-<td align="right">4.2</td>
-<td align="right">2.8</td>
-</tr>
-<tr class="odd">
-<td align="left">numeric colour, alpha and size</td>
-<td align="left">2026-12-08</td>
-<td align="right">2.8</td>
-<td align="right">3.2</td>
-</tr>
-<tr class="even">
-<td align="left">shapes and coords</td>
-<td align="left">2026-12-08</td>
-<td align="right">3.2</td>
-<td align="right">11.0</td>
-</tr>
-<tr class="odd">
-<td align="left">bins and counts</td>
-<td align="left">2026-12-08</td>
-<td align="right">3.9</td>
-<td align="right">6.3</td>
-</tr>
-<tr class="even">
-<td align="left">densities</td>
-<td align="left">2026-12-08</td>
-<td align="right">11.0</td>
-<td align="right">8.6</td>
-</tr>
-<tr class="odd">
-<td align="left">boxplots, violins and summaries</td>
-<td align="left">2026-12-08</td>
-<td align="right">8.6</td>
-<td align="right">3.2</td>
-</tr>
-<tr class="even">
-<td align="left">segments, rugs, rects, tiles and bars</td>
-<td align="left">2026-12-08</td>
-<td align="right">3.3</td>
-<td align="right">2.6</td>
-</tr>
-<tr class="odd">
-<td align="left">DuckDB and Arrow</td>
-<td align="left">2026-12-08</td>
-<td align="right">1.8 to 2.2</td>
-<td align="right">1.8 to 1.9</td>
-</tr>
-<tr class="even">
-<td align="left">100 million rows</td>
-<td align="left">2026-12-08</td>
-<td align="right">1.9</td>
-<td align="right">4.1</td>
-</tr>
-</tbody>
-</table>
 <p>The scripts and raw results are in <a href="https://github.com/ian-flores/ggfast/tree/main/bench" class="external-link"><code>bench/</code></a>.
-To run them yourself, from the package source after installing it (one
-at a time; the shared timing code is in
-<code>bench/timing.R</code>):</p>
+Install the package, then run these from the source directory, one at a
+time:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="ex">Rscript</span> bench/bench.R <span class="at">--sizes</span><span class="op">=</span>1e5,1e6,1e7 <span class="at">--big</span><span class="op">=</span> <span class="at">--split</span><span class="op">=</span>1e6,1e7 <span class="dt">\</span></span>
 <span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>  <span class="at">--kernels</span><span class="op">=</span>1e6,1e7</span>
 <span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="fu">sh</span> bench/run_1e8.sh 1e8   <span class="co"># needs about 10 GB of free memory</span></span>

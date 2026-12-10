@@ -1,18 +1,11 @@
-# Area layer that keeps each pixel column's extremes
+# Fast area layer for large data
 
 A drop-in for
-[`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
-with its defaults
-[`stat_align()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
-and
-[`position_stack()`](https://ggplot2.tidyverse.org/reference/position_stack.html),
-that draws areas and stacks from a few rows per pixel. A stack is
-reduced only when that gives the same stack: when its groups share their
-x values. Other stacks are drawn in full, with a message. The picture
-differs from
-[`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
-only in anti-aliased edge pixels (see "Not pixel-identical to
-geom_area()").
+[`ggplot2::geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html).
+A single area is reduced like
+[`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md)
+with `ymin = 0`. Edge pixels can differ slightly from
+[`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html).
 
 ## Usage
 
@@ -65,8 +58,8 @@ geom_area_fast(
 
 - position:
 
-  Position adjustment: `"stack"` (default) or `"identity"`; others draw
-  unreduced.
+  Position adjustment: `"stack"` (the default) or `"identity"`. Other
+  positions draw every row.
 
 - ...:
 
@@ -134,11 +127,14 @@ geom_area_fast(
 
 - n_bins:
 
-  Number of buckets along the area's axis (overrides `multiplier`).
+  Number of buckets along the area's axis. Overrides `multiplier`.
 
 - multiplier:
 
-  Buckets per device pixel when `n_bins` is `NULL`.
+  Buckets per device pixel when `n_bins` is `NULL`. More buckets bring
+  the reduced rows closer to
+  [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+  and cost time.
 
 - na.rm:
 
@@ -164,63 +160,14 @@ geom_area_fast(
 
 ## Details
 
-A single area per panel (one group) is reduced like
-[`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md)
-with `ymin = 0`: per x bucket the first, last, lowest and highest row,
-which keeps every bucket's fill span and the outline exact.
-
-Stacked areas (several groups in a panel) are reduced only where that
-gives the same stack. Stacking adds the groups' values at each x, so the
-boundaries between the bands are running sums over the groups, from the
-bottom group up. When every group in the panel has the same x values,
-each once, all y values are finite and they are either all non-negative
-or all negative, the layer keeps the same x positions for every group:
-per bucket the first and last x and the x positions where any of those
-running sums (in the stacking order of
-[`position_stack()`](https://ggplot2.tidyverse.org/reference/position_stack.html),
-including `reverse = TRUE`) is lowest or highest. Every band boundary
-then has the guarantee of
-[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md),
-[`stat_align()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
-has nothing to interpolate, and the rows are stacked by a vectorised
-equivalent of
-[`position_stack()`](https://ggplot2.tidyverse.org/reference/position_stack.html)
-(ggplot2's own stacks one x position at a time, which takes seconds for
-tens of thousands of positions; the equivalent is checked against it
-once per session and not used if they disagree).
-
-Otherwise the layer is drawn unreduced, exactly as
+A stack is reduced only when every group in the panel has the same x
+values, each once, with finite y values of one sign, as in a long table
+of several series over one time axis. Otherwise the layer draws every
+row, as
 [`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
-draws it, with a message that says why: groups with different x values
-(which
-[`stat_align()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
-would interpolate before stacking), a repeated x in a group, missing
-values or both signs in a stacked panel,
-[`position_fill()`](https://ggplot2.tidyverse.org/reference/position_stack.html)
-or another position. Reducing groups separately and stacking afterwards
-would draw a different picture, so it is never done.
-
-`position = "identity"` reduces every group on its own (no stacking).
-Groups, facets (including free scales), NA breaks (single areas),
-transformed scales, coord and scale limits,
-[`coord_flip()`](https://ggplot2.tidyverse.org/reference/coord_flip.html),
-`orientation = "y"`, non-linear coords (the full data is drawn, with a
-message), `n_bins`, `multiplier` and small data (at most `4 * n_bins`
-rows, drawn as it is) work as in
-[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md).
-
-## Not pixel-identical to geom_area()
-
-Measured on 1600 x 1000 ragg PNGs with the default `multiplier = 4`. One
-area from a 1e6-row random walk: 0.93 of pixel columns had their top and
-bottom dark rows within 1 px of
-[`geom_area()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html),
-and no pixel differed by more than 64 of 255 grey levels. Four stacked
-groups of 50,000 rows each (opaque fills, no outline): per pixel column
-and band, 0.94 had the band's top and bottom rows within 1 px, again
-with no pixel off by more than 64 levels. The differences are
-anti-aliased edge pixels, as for
-[`geom_ribbon_fast()`](https://ian-flores.github.io/ggfast/reference/geom_ribbon_fast.md).
+does, with a message that says why. That covers groups with different x
+values, missing values, mixed signs and
+[`position_fill()`](https://ggplot2.tidyverse.org/reference/position_stack.html).
 
 ## Examples
 

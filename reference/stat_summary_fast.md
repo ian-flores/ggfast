@@ -1,15 +1,12 @@
-# Summaries of y at each x, computed in Rust
+# Fast summary layer for large data
 
 A drop-in for
-[`stat_summary()`](https://ggplot2.tidyverse.org/reference/stat_summary.html)
-for the summaries used on large data: `fun.data = mean_se` (the
-default), `mean_sdl`, `mean_cl_normal` and `median_hilow`, and `fun`,
-`fun.min` and `fun.max` given as `mean`, `median`, `min`, `max`, `sum`
-or `length` (the functions themselves or their names). These are
-computed from all rows in Rust, in one parallel pass over all groups;
-before ggplot2 processes the data, the layer replaces it with one row
-per group, x value and panel. See the [internals
-article](https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries).
+[`ggplot2::stat_summary()`](https://ggplot2.tidyverse.org/reference/stat_summary.html)
+for the common summaries: `fun.data = mean_se` (the default),
+`mean_sdl`, `mean_cl_normal` and `median_hilow`, and `fun`, `fun.min`
+and `fun.max` set to `mean`, `median`, `min`, `max`, `sum` or `length`.
+They are computed from every row in Rust. Medians, minima, maxima and
+counts are identical to ggplot2's, and means agree to about 1e-12.
 
 ## Usage
 
@@ -186,38 +183,15 @@ stat_summary_fast(
 
 A ggplot2 layer.
 
-## Same output as stat_summary()
+## Details
 
-The layer data equals that of
+Any other summary, such as your own function, is computed by
 [`stat_summary()`](https://ggplot2.tidyverse.org/reference/stat_summary.html)
-with the same arguments, with discrete or continuous x, orientation,
-groups, facets with fixed or free scales, transformed scales, `fun.args`
-(`mult` and `conf.int`, as the summary functions take them) and the same
-"Removed n rows" warnings. Minima, maxima, medians, quantiles
-(`median_hilow`) and counts are identical: they are selected values, and
-the median of an even number of values is
-[`mean()`](https://rdrr.io/r/base/mean.html) of the same two values.
-Means, sums, variances and what is computed from them are sums of
-doubles: the layer adds them with compensated (Neumaier) summation,
-accurate to a few units in the last place whatever the number of rows,
-and computes the mean as [`mean()`](https://rdrr.io/r/base/mean.html)
-does (the sum divided by n, then the mean of the residuals added). R
-adds in extended precision on x86 and in double precision elsewhere, so
-its own error grows with the number of rows; the two agree to about
-1e-12 relative on the data in the tests and the benchmarks (see
-`vignette("benchmarks", package = "ggfast")`), not to the last bit.
-
-Any other summary (your own function, a formula, other `fun.args`) is
-computed by
-[`stat_summary()`](https://ggplot2.tidyverse.org/reference/stat_summary.html)
-itself on the full data, without a message: the layer then gains
-nothing. `mean_sdl`, `mean_cl_normal` and `median_hilow` call the Hmisc
-package in ggplot2; without Hmisc installed they are left to
-[`stat_summary()`](https://ggplot2.tidyverse.org/reference/stat_summary.html)
-too. A weight, a continuous aesthetic other than x and y, or position
-scale limits also leave the layer to
+on every row, without a message. `mean_sdl`, `mean_cl_normal` and
+`median_hilow` need the Hmisc package, as in ggplot2. A weight or
+position scale limits also leave the layer to
 [`stat_summary()`](https://ggplot2.tidyverse.org/reference/stat_summary.html),
-with one message.
+with a message.
 
 ## Examples
 

@@ -1,19 +1,14 @@
-# Rects, tiles and bars drawn as one image per panel
+# Fast rect, tile and bar layers for large data
 
 Drop-ins for
-[`geom_rect()`](https://ggplot2.tidyverse.org/reference/geom_tile.html),
-[`geom_tile()`](https://ggplot2.tidyverse.org/reference/geom_tile.html)
+[`ggplot2::geom_rect()`](https://ggplot2.tidyverse.org/reference/geom_tile.html),
+[`ggplot2::geom_tile()`](https://ggplot2.tidyverse.org/reference/geom_tile.html)
 and
-[`geom_col()`](https://ggplot2.tidyverse.org/reference/geom_bar.html)
-that draw the same rects faster on large data: on ragg the same pixels
-for opaque fills. ggplot2 builds the layer as usual; only the drawing
-changes: each panel is one image in which every rect is filled the way
-ragg fills a rect without a border, in data order. `geom_col_fast()`
-also stacks the bars
-([`position_stack()`](https://ggplot2.tidyverse.org/reference/position_stack.html),
-[`position_fill()`](https://ggplot2.tidyverse.org/reference/position_stack.html))
-with a vectorised version of ggplot2's stack, which otherwise makes one
-R call per x position.
+[`ggplot2::geom_col()`](https://ggplot2.tidyverse.org/reference/geom_bar.html).
+ggplot2 builds the layer as usual and each panel is drawn as one image,
+with the same pixels as ragg for opaque fills. `geom_col_fast()` also
+stacks bars without one R call per x position. The gain is smallest for
+tiles, where ggplot2's own build takes most of the time.
 
 ## Usage
 
@@ -207,44 +202,11 @@ geom_col_fast(
 
 A ggplot2 layer.
 
-## Same pixels as geom_rect()
+## Details
 
-ragg rounds the corners of a rect without a border to whole device
-pixels (its `snap_rect` option, on by default), so such a rect covers
-whole pixels, except where the panel edge cuts it. The image applies the
-same rounding and the same clipping, so on ragg it has the stock layer's
-pixels: every opaque fill exactly, and translucent fills exactly where
-they do not overlap. Where translucent rects overlap, or cut by the
-panel edge, ragg composites in 8 bits and the image in floating point:
-measured 2026-12-08 at most 3 levels of 255 (300 random rects with
-`alpha = 0.4`), and 1 level for translucent tiles on the panel edge.
-Measured the same day at 500 x 350 px and three panel offsets: identical
-PNGs for
-[`geom_tile()`](https://ggplot2.tidyverse.org/reference/geom_tile.html)
-and stacked
-[`geom_col()`](https://ggplot2.tidyverse.org/reference/geom_bar.html)
-with opaque fills. A rect narrower than half a pixel can vanish in both.
-Other devices do not round, so there the image is close to, not the same
-as, the stock layer's; on vector devices (pdf, svg) the layer is an
-image.
-
-The stack of `geom_col_fast()` gives the stock stack's numbers (checked
-once per session against
-[`position_stack()`](https://ggplot2.tidyverse.org/reference/position_stack.html)
-and
-[`position_fill()`](https://ggplot2.tidyverse.org/reference/position_stack.html)
-on a probe; if they differ the stock position is used). It adds the
-heights in the same order; on x86, R's own
-[`cumsum()`](https://rdrr.io/r/base/cumsum.html) adds in extended
-precision, so there the heights can differ in the last bits. Dodged bars
-use the stock position.
-
-## When the ggplot2 layer draws it instead
-
-A panel is drawn by the stock geom, with one message, when a rect has a
-visible border (`colour` set or mapped, with a line width above 0), the
-fill is a pattern or gradient, or the coord is not linear or does not
-clip to the panel.
+The ggplot2 layer draws the panel instead, with a message, when a rect
+has a visible border, the fill is a pattern or gradient, or the coord is
+non-linear or `clip = "off"`.
 
 ## See also
 

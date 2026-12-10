@@ -63,309 +63,105 @@
 </h1></div>
 <!-- badges: start -->
 
-<p><strong>ggplot2 layers for large data: do the per-row work in Rust, then plot.</strong></p>
-<p>A plot 1,600 pixels wide cannot show 10 million rows, yet ggplot2 trains scales, maps positions and draws a shape for every one of them. <code>ggfast</code> does that per-row work first, in compiled Rust code: it counts, summarises or reduces the rows, or draws them straight into an image, and hands ggplot2 only what is left. Each layer states what you get back compared with the ggplot2 layer it replaces, and what was measured.</p>
+<p>ggplot2 layers for data with millions of rows. Add <code>_fast</code> to a geom and the work ggplot2 does for every row (counting, summarising, drawing) is done in Rust before ggplot2 sees the data.</p>
 <p><img src="reference/figures/README-hero.png" alt="Four plots of 10 million rows each, drawn with ggfast: a line, a scatter plot coloured by a third variable, a hexagon heatmap and a stacked area." width="100%"></p>
-<p class="caption">
-Four plots of 10 million rows each, drawn with the fast layers.
-</p>
 <div class="section level2">
-<h2 id="try-it">Try it<a class="anchor" aria-label="anchor" href="#try-it"></a>
+<h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p><code>ggfast</code> is not on CRAN. On Windows and macOS, install a built package from R-universe, with no Rust needed:</p>
+<p>ggfast isn’t on CRAN. Windows and macOS binaries are on R-universe:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"ggfast"</span>, repos <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"https://ian-flores.r-universe.dev"</span>, <span class="st">"https://cloud.r-project.org"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<p>To build it from source instead you need a Rust toolchain (<code>cargo</code> and <code>rustc</code> &gt;= 1.80, from <a href="https://rustup.rs" class="external-link uri">https://rustup.rs</a>); on Windows also Rtools and <code>rustup target add x86_64-pc-windows-gnu</code>.</p>
+<p>Building from source needs Rust (<code>rustc</code> &gt;= 1.80 from <a href="https://rustup.rs" class="external-link uri">https://rustup.rs</a>; on Windows also Rtools and <code>rustup target add x86_64-pc-windows-gnu</code>):</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># install.packages("pak")</span></span>
-<span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"ian-flores/ggfast"</span><span class="op">)</span></span></code></pre></div>
-<p>Add <code>_fast</code> to the layer:</p>
+<code class="sourceCode R"><span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"ian-flores/ggfast"</span><span class="op">)</span></span></code></pre></div>
+</div>
+<div class="section level2">
+<h2 id="usage">Usage<a class="anchor" aria-label="anchor" href="#usage"></a>
+</h2>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://ggplot2.tidyverse.org" class="external-link">ggplot2</a></span><span class="op">)</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/ian-flores/ggfast" class="external-link">ggfast</a></span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">walk</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>x <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">1e7</span>, y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/cumsum.html" class="external-link">cumsum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">1e7</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="op">)</span>        <span class="co"># about 12 seconds</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="reference/geom_line_fast.html">geom_line_fast</a></span><span class="op">(</span><span class="op">)</span>   <span class="co"># under a second</span></span></code></pre></div>
-<p>A line as noisy as this one is drawn by default as an exact image of all its rows; <code>geom_line_fast(raster = FALSE)</code> draws its reduced rows instead, in about a fifth of a second.</p>
-<p>Or leave your code, and the code of packages you use, as it is:</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="reference/ggfast_enable.html">ggfast_enable</a></span><span class="op">(</span><span class="op">)</span>    <span class="co"># large geom_line(), geom_point(), ... now use ggfast</span></span>
-<span><span class="fu"><a href="reference/ggfast_enable.html">ggfast_disable</a></span><span class="op">(</span><span class="op">)</span>   <span class="co"># back to plain ggplot2</span></span></code></pre></div>
-</div>
-<div class="section level2">
-<h2 id="what-you-get-back">What you get back<a class="anchor" aria-label="anchor" href="#what-you-get-back"></a>
-</h2>
-<p>Every fast layer takes the arguments of the ggplot2 layer of the same name without <code>_fast</code>. What it hands back is one of three kinds:</p>
-<ul>
-<li>
-<strong>The same layer data.</strong> Bins, counts, densities, boxplots, violins and summaries. ggplot2 receives a few stand-in rows, Rust counts or summarises every row, and ggplot2’s own stat builds the result. Counts and quantiles are identical; densities and means agree to rounding.</li>
-<li>
-<strong>The same pixels, drawn as an image.</strong> Noisy lines, dense paths, points with a size or alpha, segments, rects, tiles and bars. ggplot2 builds the plot; each panel is then drawn as one image, every mark as ragg draws it. On ragg the pixels are identical, or differ by a few levels of 255 where translucent marks pile up.</li>
-<li>
-<strong>A different picture, stated.</strong> Smooth lines, ribbons and areas are drawn from the rows that keep every pixel column’s extremes, so edges differ in anti-aliased pixels. A plain scatter plot shows the number of points per pixel, with a <code>count</code> legend, instead of overlapping discs, and a numeric colour alone shows its mean per pixel.</li>
-</ul>
-</div>
-<div class="section level2">
-<h2 id="the-layers">The layers<a class="anchor" aria-label="anchor" href="#the-layers"></a>
-</h2>
-<p><strong>Lines and paths.</strong> Noisy lines and dense paths as exact images; the rest from the rows that keep each pixel column’s extremes.</p>
-<table class="table">
-<colgroup>
-<col width="50%">
-<col width="50%">
-</colgroup>
-<thead><tr>
-<th>layer</th>
-<th>draws</th>
-</tr></thead>
-<tbody>
-<tr>
-<td>
-<code><a href="reference/geom_line_fast.html">geom_line_fast()</a></code>, <code><a href="reference/geom_step_fast.html">geom_step_fast()</a></code>
-</td>
-<td>a noisy line as an image; a smooth one from up to 4 rows per quarter pixel</td>
-</tr>
-<tr>
-<td><code><a href="reference/geom_path_fast.html">geom_path_fast()</a></code></td>
-<td>a dense path as an image; others from a row per quarter pixel moved</td>
-</tr>
-<tr>
-<td>
-<code><a href="reference/geom_ribbon_fast.html">geom_ribbon_fast()</a></code>, <code><a href="reference/geom_area_fast.html">geom_area_fast()</a></code>
-</td>
-<td>both edges’ extremes per quarter pixel; stacks if groups share x</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Points.</strong> <code><a href="reference/geom_point_fast.html">geom_point_fast()</a></code> draws one image per panel, one cell per device pixel.</p>
-<table class="table">
-<colgroup>
-<col width="50%">
-<col width="50%">
-</colgroup>
-<thead><tr>
-<th>you map or set</th>
-<th>each pixel shows</th>
-</tr></thead>
-<tbody>
-<tr>
-<td>x and y only</td>
-<td>the number of points</td>
-</tr>
-<tr>
-<td>a discrete <code>colour</code>
-</td>
-<td>the mix of its points’ colours</td>
-</tr>
-<tr>
-<td>a numeric <code>colour</code>
-</td>
-<td>the mean of that variable (<code>colour_fun</code> for others)</td>
-</tr>
-<tr>
-<td>
-<code>size</code>, <code>alpha</code>, <code>shape</code>, <code>stroke</code> or <code>fill</code>
-</td>
-<td>the points themselves, as ragg draws them</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Bins and counts.</strong> The same layer data; every row is counted in Rust.</p>
-<table class="table">
-<colgroup>
-<col width="50%">
-<col width="50%">
-</colgroup>
-<thead><tr>
-<th>layer</th>
-<th>gives</th>
-</tr></thead>
-<tbody>
-<tr>
-<td>
-<code><a href="reference/geom_histogram_fast.html">geom_histogram_fast()</a></code>, <code><a href="reference/geom_freqpoly_fast.html">geom_freqpoly_fast()</a></code>
-</td>
-<td>the same bars and lines</td>
-</tr>
-<tr>
-<td>
-<code><a href="reference/geom_bin_2d_fast.html">geom_bin_2d_fast()</a></code>, <code><a href="reference/geom_hex_fast.html">geom_hex_fast()</a></code>
-</td>
-<td>the same tiles and hexagons, without hexbin</td>
-</tr>
-<tr>
-<td>
-<code><a href="reference/geom_bar_fast.html">geom_bar_fast()</a></code>, <code><a href="reference/geom_count_fast.html">geom_count_fast()</a></code>
-</td>
-<td>the same bars and sized points</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Densities.</strong> The same layer data to rounding; the passes over every row run in Rust.</p>
-<table class="table">
-<thead><tr>
-<th>layer</th>
-<th>gives</th>
-</tr></thead>
-<tbody>
-<tr>
-<td><code><a href="reference/geom_density_fast.html">geom_density_fast()</a></code></td>
-<td>the same curves</td>
-</tr>
-<tr>
-<td><code><a href="reference/geom_density_2d_fast.html">geom_density_2d_fast()</a></code></td>
-<td>the same contour lines</td>
-</tr>
-<tr>
-<td><code><a href="reference/geom_density_2d_fast.html">geom_density_2d_filled_fast()</a></code></td>
-<td>the same contour bands</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Summaries.</strong> The same layer data; each group is summarised from every row in Rust.</p>
-<table class="table">
-<colgroup>
-<col width="50%">
-<col width="50%">
-</colgroup>
-<thead><tr>
-<th>layer</th>
-<th>gives</th>
-</tr></thead>
-<tbody>
-<tr>
-<td><code><a href="reference/geom_boxplot_fast.html">geom_boxplot_fast()</a></code></td>
-<td>the same boxes, whiskers and outliers</td>
-</tr>
-<tr>
-<td><code><a href="reference/geom_violin_fast.html">geom_violin_fast()</a></code></td>
-<td>the same violins, to rounding</td>
-</tr>
-<tr>
-<td><code><a href="reference/stat_summary_fast.html">stat_summary_fast()</a></code></td>
-<td>the same <code><a href="https://ggplot2.tidyverse.org/reference/mean_se.html" class="external-link">mean_se()</a></code>, <code>median</code>, <code>min</code>, <code>max</code> and the like</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Small marks and bars.</strong> ggplot2 builds the layer as usual; each panel is drawn as one image.</p>
-<table class="table">
-<colgroup>
-<col width="50%">
-<col width="50%">
-</colgroup>
-<thead><tr>
-<th>layer</th>
-<th>gives</th>
-</tr></thead>
-<tbody>
-<tr>
-<td>
-<code><a href="reference/geom_rect_fast.html">geom_rect_fast()</a></code>, <code><a href="reference/geom_rect_fast.html">geom_tile_fast()</a></code>, <code><a href="reference/geom_rect_fast.html">geom_col_fast()</a></code>
-</td>
-<td>the same pixels for opaque fills</td>
-</tr>
-<tr>
-<td>
-<code><a href="reference/geom_segment_fast.html">geom_segment_fast()</a></code>, <code><a href="reference/geom_segment_fast.html">geom_spoke_fast()</a></code>, <code><a href="reference/geom_segment_fast.html">geom_rug_fast()</a></code>
-</td>
-<td>the same strokes, within a few levels where they overlap</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="section level2">
-<h2 id="how-much-faster">How much faster<a class="anchor" aria-label="anchor" href="#how-much-faster"></a>
-</h2>
-<p>Seconds to draw 10 million rows to a 1600 x 1000 PNG on a laptop. Each time is the fastest of 5 to 20 runs, with the ggplot2 and ggfast runs interleaved so that both saw the same background load. The two line rows are the same random walk drawn as an exact image (<code>raster = NA</code>) and from its reduced rows (<code>raster = FALSE</code>):</p>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="op">)</span>        <span class="co"># 12 seconds</span></span>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="reference/geom_line_fast.html">geom_line_fast</a></span><span class="op">(</span><span class="op">)</span>   <span class="co"># 0.7 seconds</span></span></code></pre></div>
+<p>The fast layers take the same arguments as the ggplot2 ones. To speed up code you can’t or don’t want to edit, including code inside other packages, call <code><a href="reference/ggfast_enable.html">ggfast_enable()</a></code> and large ggplot2 layers switch to ggfast for the rest of the session.</p>
+<p>Seconds to draw 10 million rows to a 1600 x 1000 PNG on an M1 Pro laptop:</p>
 <table class="table">
 <thead><tr>
 <th></th>
 <th align="right">ggplot2</th>
 <th align="right">ggfast</th>
-<th align="right">times faster</th>
 </tr></thead>
 <tbody>
 <tr>
-<td>line, exact image</td>
-<td align="right">12.0 s</td>
-<td align="right">0.67 s</td>
-<td align="right">18x</td>
+<td><code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code></td>
+<td align="right">12.0</td>
+<td align="right">0.67</td>
 </tr>
 <tr>
-<td>line, reduced rows</td>
-<td align="right">12.0 s</td>
-<td align="right">0.19 s</td>
-<td align="right">62x</td>
+<td><code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code></td>
+<td align="right">41.5</td>
+<td align="right">0.36</td>
 </tr>
 <tr>
-<td>scatter, counts per pixel</td>
-<td align="right">41.5 s</td>
-<td align="right">0.36 s</td>
-<td align="right">116x</td>
+<td><code>geom_point(alpha = 0.1)</code></td>
+<td align="right">38.6</td>
+<td align="right">0.41</td>
 </tr>
 <tr>
-<td>scatter, <code>alpha = 0.1</code>
-</td>
-<td align="right">38.6 s</td>
-<td align="right">0.41 s</td>
-<td align="right">94x</td>
+<td><code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram()</a></code></td>
+<td align="right">1.62</td>
+<td align="right">0.16</td>
 </tr>
 <tr>
-<td>histogram</td>
-<td align="right">1.62 s</td>
-<td align="right">0.16 s</td>
-<td align="right">10x</td>
+<td>
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_boxplot.html" class="external-link">geom_boxplot()</a></code>, 5 groups</td>
+<td align="right">3.85</td>
+<td align="right">0.92</td>
 </tr>
 <tr>
-<td>density</td>
-<td align="right">1.68 s</td>
-<td align="right">0.20 s</td>
-<td align="right">8.2x</td>
-</tr>
-<tr>
-<td>boxplot, 5 groups</td>
-<td align="right">3.85 s</td>
-<td align="right">0.92 s</td>
-<td align="right">4.2x</td>
-</tr>
-<tr>
-<td>segments</td>
-<td align="right">25.0 s</td>
-<td align="right">5.28 s</td>
-<td align="right">4.7x</td>
+<td><code><a href="https://ggplot2.tidyverse.org/reference/geom_segment.html" class="external-link">geom_segment()</a></code></td>
+<td align="right">25.0</td>
+<td align="right">5.28</td>
 </tr>
 </tbody>
 </table>
-<p>The gain is smallest where ggplot2’s own build, not the rows, takes the time: <code><a href="reference/geom_rect_fast.html">geom_tile_fast()</a></code> gains about 1.5x. The <a href="https://ian-flores.github.io/ggfast/articles/benchmarks.html">benchmarks</a> cover every layer, from 100,000 to 100 million rows, and say how they were measured.</p>
+<p>A plain <code><a href="reference/geom_point_fast.html">geom_point_fast()</a></code> colours each pixel by how many points land in it, which is a different picture from overlapping dots. Set <code>size</code> or <code>alpha</code> and you get the dots.</p>
 </div>
 <div class="section level2">
-<h2 id="data-that-does-not-fit-in-memory">Data that does not fit in memory<a class="anchor" aria-label="anchor" href="#data-that-does-not-fit-in-memory"></a>
-</h2>
-<p>Data can stay in DuckDB, another database or an Arrow dataset:</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="fu"><a href="reference/ggfast_source.html">ggfast_source</a></span><span class="op">(</span><span class="fu">tbl</span><span class="op">(</span><span class="va">con</span>, <span class="st">"trips"</span><span class="op">)</span><span class="op">)</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="reference/geom_point_fast.html">geom_point_fast</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
-<p>reads only the columns the plot uses. Count images, bins, counts and reduced lines read the source in batches, so their memory does not grow with the rows; the other layers read the columns they need into memory, with a message. See <code><a href="reference/ggfast_source.html">?ggfast_source</a></code>.</p>
-</div>
-<div class="section level2">
-<h2 id="when-ggplot2-draws-it-instead">When ggplot2 draws it instead<a class="anchor" aria-label="anchor" href="#when-ggplot2-draws-it-instead"></a>
-</h2>
-<p>What a layer cannot draw its own way, such as a point shape drawn as a letter, it hands to the ggplot2 layer, with a message: the picture is right, but no faster. Each help page lists its cases, and <a href="https://ian-flores.github.io/ggfast/articles/internals.html#compatibility-and-fallbacks">Internals</a> collects them in one place.</p>
-</div>
-<div class="section level2">
-<h2 id="learn-more">Learn more<a class="anchor" aria-label="anchor" href="#learn-more"></a>
+<h2 id="layers">Layers<a class="anchor" aria-label="anchor" href="#layers"></a>
 </h2>
 <ul>
 <li>
-<a href="https://ian-flores.github.io/ggfast/articles/ggfast.html">Get started</a>: the families on worked examples, the switch, data sources, and how to tell when a layer falls back</li>
+<code><a href="reference/geom_line_fast.html">geom_line_fast()</a></code>, <code><a href="reference/geom_step_fast.html">geom_step_fast()</a></code>, <code><a href="reference/geom_path_fast.html">geom_path_fast()</a></code>, <code><a href="reference/geom_ribbon_fast.html">geom_ribbon_fast()</a></code>, <code><a href="reference/geom_area_fast.html">geom_area_fast()</a></code>
+</li>
+<li><code><a href="reference/geom_point_fast.html">geom_point_fast()</a></code></li>
 <li>
-<a href="https://ian-flores.github.io/ggfast/articles/how-it-works.html">How it works</a>: the four ideas behind the layers, with a figure each, and the limits</li>
+<code><a href="reference/geom_histogram_fast.html">geom_histogram_fast()</a></code>, <code><a href="reference/geom_freqpoly_fast.html">geom_freqpoly_fast()</a></code>, <code><a href="reference/geom_bin_2d_fast.html">geom_bin_2d_fast()</a></code>, <code><a href="reference/geom_hex_fast.html">geom_hex_fast()</a></code>, <code><a href="reference/geom_bar_fast.html">geom_bar_fast()</a></code>, <code><a href="reference/geom_count_fast.html">geom_count_fast()</a></code>
+</li>
 <li>
-<a href="https://ian-flores.github.io/ggfast/articles/internals.html">Internals</a>: the exact rules of every layer, what each guarantees, and the fallbacks</li>
+<code><a href="reference/geom_density_fast.html">geom_density_fast()</a></code>, <code><a href="reference/geom_density_2d_fast.html">geom_density_2d_fast()</a></code>, <code><a href="reference/geom_density_2d_fast.html">geom_density_2d_filled_fast()</a></code>
+</li>
 <li>
-<a href="https://ian-flores.github.io/ggfast/articles/benchmarks.html">Benchmarks</a>: timings for every layer, and the conditions they were measured in</li>
+<code><a href="reference/geom_boxplot_fast.html">geom_boxplot_fast()</a></code>, <code><a href="reference/geom_violin_fast.html">geom_violin_fast()</a></code>, <code><a href="reference/stat_summary_fast.html">stat_summary_fast()</a></code>
+</li>
+<li>
+<code><a href="reference/geom_segment_fast.html">geom_segment_fast()</a></code>, <code><a href="reference/geom_segment_fast.html">geom_spoke_fast()</a></code>, <code><a href="reference/geom_segment_fast.html">geom_rug_fast()</a></code>, <code><a href="reference/geom_rect_fast.html">geom_rect_fast()</a></code>, <code><a href="reference/geom_rect_fast.html">geom_tile_fast()</a></code>, <code><a href="reference/geom_rect_fast.html">geom_col_fast()</a></code>
+</li>
 </ul>
-<p>License: MIT. The code that draws lines, paths, points and marks as images is ported from Anti-Grain Geometry; see <code>LICENSE.note</code>.</p>
+<p><code><a href="reference/ggfast_source.html">ggfast_source()</a></code> lets them read DuckDB, Arrow or Parquet data in batches without loading it into R. If a layer gets something it can’t handle, it hands the plot to the ggplot2 layer and tells you.</p>
+</div>
+<div class="section level2">
+<h2 id="more">More<a class="anchor" aria-label="anchor" href="#more"></a>
+</h2>
+<ul>
+<li><a href="https://ian-flores.github.io/ggfast/articles/ggfast.html">Get started</a></li>
+<li><a href="https://ian-flores.github.io/ggfast/articles/how-it-works.html">How it works</a></li>
+<li><a href="https://ian-flores.github.io/ggfast/articles/benchmarks.html">Benchmarks</a></li>
+<li><a href="https://ian-flores.github.io/ggfast/articles/internals.html">Internals</a></li>
+</ul>
+<p>MIT licensed. The rasterizer is ported from Anti-Grain Geometry; see <code>LICENSE.note</code>.</p>
 </div>
 </div>
   </main><aside class="col-md-3"><div class="links">

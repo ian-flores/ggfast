@@ -1,16 +1,12 @@
-# Histogram layer that bins in Rust
+# Fast histogram layer for large data
 
 A drop-in for
-[`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html):
-the same bars, computed faster on large data. The bins are computed
-exactly as
-[`stat_bin()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html)
-computes them; only the counting runs in Rust (in parallel). Before
-ggplot2 processes the data, the layer replaces it with a few rows per
-group and panel that give the scales the same range and the same levels;
-the values of all rows are kept aside and counted when the stat runs.
-See the [internals
-article](https://ian-flores.github.io/ggfast/articles/internals.html#histograms-2d-bins-and-hexagons).
+[`ggplot2::geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html):
+the same bars, with every row counted in Rust.
+[`layer_data()`](https://ggplot2.tidyverse.org/reference/ggplot_build.html)
+is identical to
+[`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html)'s,
+except that sums of non-integer weights can differ in the last digits.
 
 ## Usage
 
@@ -174,44 +170,13 @@ geom_histogram_fast(
 
 A ggplot2 layer.
 
-## Same output as geom_histogram()
+## Details
 
-The layer data
-([`layer_data()`](https://ggplot2.tidyverse.org/reference/ggplot_build.html))
-equals that of
-[`geom_histogram()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html)
-with the same arguments: every column (`count`, `density`, `ncount`,
-`ndensity`, `width`, `x`, `xmin`, `xmax`, ...), with the same `bins`,
-`binwidth`, `breaks`, `center`, `boundary`, `closed`, `pad`, `drop` and
-orientation, with weights, groups and
-[`position_stack()`](https://ggplot2.tidyverse.org/reference/position_stack.html)
-/
-[`position_dodge()`](https://ggplot2.tidyverse.org/reference/position_dodge.html)
-/
-[`position_fill()`](https://ggplot2.tidyverse.org/reference/position_stack.html),
-facets with fixed or free scales, transformed scales (e.g.
-[`scale_x_log10()`](https://ggplot2.tidyverse.org/reference/scale_continuous.html)),
-Date and date-time x, and the same "Removed n rows" warnings for missing
-and infinite values. Weighted counts are sums of doubles: they can
-differ from ggplot2's in the last bits, because the order of the
-additions differs (R also adds in extended precision on x86). Unweighted
-counts and integer weights are exact.
-
-What changes the method, not the result:
-
-- With function-valued `bins`, `binwidth` or `breaks`, scale limits
-  ([`xlim()`](https://ggplot2.tidyverse.org/reference/lims.html),
-  `limits =`), a scale `na.value`, a binned position scale, an aesthetic
-  computed with
-  [`stage()`](https://ggplot2.tidyverse.org/reference/aes_eval.html), a
-  continuous aesthetic other than x / y / weight / group (e.g.
-  `fill = z`), non-finite weights, or an x that is not a number, Date or
-  date-time, the data is not reduced: ggplot2 processes every row and
-  only the counting runs in Rust.
-
-- A group whose bins do not match ggplot2's (checked at every build) or
-  whose weights include infinite values is binned by ggplot2's own code,
-  with a message.
+A few cases are not sped up as much: with function-valued `bins`,
+`binwidth` or `breaks`, scale limits, or a continuous `fill`, ggplot2
+processes every row and only the counting runs in Rust. A group whose
+bins don't match ggplot2's, or with infinite weights, is binned by
+ggplot2's own code, with a message.
 
 ## Examples
 

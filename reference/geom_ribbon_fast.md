@@ -1,15 +1,13 @@
-# Ribbon layer that keeps each pixel column's extremes
+# Fast ribbon layer for large data
 
 A drop-in for
-[`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
-that draws a band from a few rows per pixel: per group and x bucket it
-keeps the first and last row and the rows holding the lowest and highest
-`ymin` and the lowest and highest `ymax` (up to six rows per bucket),
-and draws them with
+[`ggplot2::geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html).
+For each x bucket (four per pixel by default) it keeps the first and
+last row and the rows with the lowest and highest `ymin` and `ymax`, so
+the band covers the same range in every pixel column. Edge pixels can
+differ slightly from
 [`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html).
-Every bucket has the same fill span as the full data; the picture
-differs only in anti-aliased edge pixels (see "Not pixel-identical to
-geom_ribbon()").
+Ribbons are never drawn as an image.
 
 ## Usage
 
@@ -147,11 +145,14 @@ geom_ribbon_fast(
 
 - n_bins:
 
-  Number of buckets along the ribbon's axis (overrides `multiplier`).
+  Number of buckets along the ribbon's axis. Overrides `multiplier`.
 
 - multiplier:
 
-  Buckets per device pixel when `n_bins` is `NULL`.
+  Buckets per device pixel when `n_bins` is `NULL`. More buckets bring
+  the reduced rows closer to
+  [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+  and cost time.
 
 - na.rm:
 
@@ -177,48 +178,11 @@ geom_ribbon_fast(
 
 ## Details
 
-Why these rows: the filled region of a ribbon in a pixel column is one
-unbroken span, from the lowest `ymin` to the highest `ymax` it reaches
-in that column, and the first and last rows join each bucket to the next
-with the same segment as the full data. Keeping the extremes of both
-bounds gives every bucket exactly the same fill span and both outlines
-(see `outline.type`) the same guarantee as
-[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
-gives a line. A bound that is set to a constant (e.g. `ymin = 0`) needs
-no extremes.
-
-Groups follow ggplot2: the `group` aesthetic if mapped, otherwise every
-discrete mapped aesthetic, within each facet panel. Rows with a missing
-`ymin` or `ymax` break the ribbon as in
-[`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html):
-each run of them keeps its first and last row, so ggplot2's "Removed n
-rows" warning counts only those. Infinite bounds are kept like any other
-value (drawn at the panel edge). `orientation = "y"` (or mapping `xmin`
-/ `xmax` instead of `ymin` / `ymax`) buckets along y. Facets with free
-scales, transformed scales, coord and scale limits,
-[`coord_flip()`](https://ggplot2.tidyverse.org/reference/coord_flip.html),
-non-linear coords (the full data is drawn, with a message), `n_bins`,
-`multiplier` and small data (at most `4 * n_bins` rows, drawn as it is)
+Groups, facets, missing values, `orientation` and
+[`coord_flip()`](https://ggplot2.tidyverse.org/reference/coord_flip.html)
 work as in
-[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md).
-
-## Not pixel-identical to geom_ribbon()
-
-Measured on a 1e6-row band around a random walk drawn to a 1600 x 1000
-ragg PNG with the default `multiplier = 4`: no pixel of the fill
-differed from
-[`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)
-by more than 64 of 255 grey levels (with
-[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md),
-0.5 percent of pixels do), and the mean difference over dark pixels was
-1.2. The differences are in anti-aliased edge pixels, whose shade
-depends on the shape of a bound inside the pixel column, which the
-reduction keeps only at its extremes; on a thin spike that can move the
-row where the edge turns dark by up to 5 px (0.74 of pixel columns had
-their top and bottom dark rows within 1 px). Drawn as outlines only, the
-bounds behave like
-[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
-(0.57 of columns within 1 px).
+[`geom_ribbon()`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html).
+On a non-linear coord every row is drawn, with a message.
 
 ## Examples
 

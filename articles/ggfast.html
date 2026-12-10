@@ -71,484 +71,149 @@
 
     
     
-<p>This guide starts from a plot that is slow in ggplot2 and makes it
-fast. It then walks through the layers family by family, one example
-each, and ends with the switch that makes existing code fast, the choice
-for noisy lines, data that stays in a database, and how to tell when a
-layer could not do its work. The examples use a million rows so that the
-guide builds quickly; the <a href="https://ian-flores.github.io/ggfast/articles/benchmarks.html">benchmarks</a>
-go up to 100 million.</p>
+<p>Add <code>_fast</code> to the name of a ggplot2 layer and it stays
+quick with millions of rows. This page shows the few choices you’ll
+actually make. The examples use a million rows so the page builds
+fast.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://ggplot2.tidyverse.org" class="external-link">ggplot2</a></span><span class="op">)</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/ian-flores/ggfast" class="external-link">ggfast</a></span><span class="op">)</span></span></code></pre></div>
 <div class="section level2">
-<h2 id="from-slow-to-fast">From slow to fast<a class="anchor" aria-label="anchor" href="#from-slow-to-fast"></a>
+<h2 id="swap-a-geom">Swap a geom<a class="anchor" aria-label="anchor" href="#swap-a-geom"></a>
 </h2>
 <p>A random walk with a million steps:</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span></span>
 <span><span class="va">n</span> <span class="op">&lt;-</span> <span class="fl">1e6</span></span>
 <span><span class="va">walk</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>x <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span>, y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/cumsum.html" class="external-link">cumsum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<p><code>ggplot(walk, aes(x, y)) + geom_line()</code> draws it in a
-little over a second; at 10 million rows it takes about 12. Most of that
-time goes into work for each row: training the scales, mapping positions
-and drawing segments, although the plot is only about a thousand pixels
-wide. Add <code>_fast</code> to the layer:</p>
+<p><code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> takes a bit over a second to draw this, and
+about 12 seconds at 10 million rows. <code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code> takes
+the same arguments:</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="../reference/geom_line_fast.html">geom_line_fast</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 <p><img src="ggfast_files/figure-html/line-1.png" class="r-plt" alt="A random walk of a million steps drawn with geom_line_fast()." width="100%"></p>
-<p>On ragg the picture is the one <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> draws.
-ggplot2 did not process the million rows: the layer kept them aside,
-gave ggplot2 a few rows to train the scales, and drew the line in Rust
-when the panel was drawn.</p>
-</div>
-<div class="section level2">
-<h2 id="three-kinds-of-layer">Three kinds of layer<a class="anchor" aria-label="anchor" href="#three-kinds-of-layer"></a>
-</h2>
-<p>Every fast layer takes the arguments of the ggplot2 layer of the same
-name without <code>_fast</code>. What it gives back is one of three
-kinds:</p>
-<ul>
-<li>
-<strong>The same layer data.</strong> Binned, count, density and
-summary layers hand ggplot2 a few stand-in rows, count or summarise
-every row in Rust, and let ggplot2’s own stat build the result.
-<code><a href="https://ggplot2.tidyverse.org/reference/ggplot_build.html" class="external-link">layer_data()</a></code> is the same as for the ggplot2 layer
-(densities and means to rounding).</li>
-<li>
-<strong>The same pixels, drawn as an image.</strong> Noisy lines,
-dense paths, points with a size or alpha, and small marks such as
-segments and rects are drawn as one image per panel, every row the way
-ragg draws it.</li>
-<li>
-<strong>A different picture, stated.</strong> Smooth lines, ribbons
-and areas are drawn from the rows that keep each pixel column’s
-extremes. A scatter plot with nothing set shows counts per pixel.</li>
-</ul>
-</div>
-<div class="section level2">
-<h2 id="lines-steps-ribbons-and-areas">Lines, steps, ribbons and areas<a class="anchor" aria-label="anchor" href="#lines-steps-ribbons-and-areas"></a>
-</h2>
-<p>The walk above is noisy: within one pixel column it goes up and down
-hundreds of times. A smooth line is drawn from far fewer rows. The layer
-splits the x axis into buckets, four per pixel, and keeps four rows of
-the line in each: the first, the last, the lowest and the highest (M4).
-That keeps every peak and the line’s full range:</p>
+<p>The same goes for the other layers. Histograms, densities, boxplots
+and the rest give the same layer data as ggplot2, so the plot is the one
+you’d have got anyway:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">smooth</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>x <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span>, y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Trig.html" class="external-link">sin</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span> <span class="op">/</span> <span class="fl">4e4</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">smooth</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/geom_line_fast.html">geom_line_fast</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot_build.html" class="external-link">layer_data</a></span><span class="op">(</span><span class="va">p</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 16136</span></span></code></pre></div>
-<p>Lines are grouped as ggplot2 groups them, so a discrete
-<code>colour</code> gives one line per level, each reduced or drawn on
-its own:</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">walks</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  x <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span>, <span class="fl">3</span><span class="op">)</span>,</span>
-<span>  y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cumsum.html" class="external-link">cumsum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/cumsum.html" class="external-link">cumsum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/cumsum.html" class="external-link">cumsum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>  series <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"a"</span>, <span class="st">"b"</span>, <span class="st">"c"</span><span class="op">)</span>, each <span class="op">=</span> <span class="va">n</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walks</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, colour <span class="op">=</span> <span class="va">series</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="../reference/geom_line_fast.html">geom_line_fast</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
-<p><img src="ggfast_files/figure-html/lines-1.png" class="r-plt" alt="Three random walks of a million steps each, one colour per series." width="100%"></p>
-<p><code><a href="../reference/geom_step_fast.html">geom_step_fast()</a></code> works as <code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code>
-does; the M4 rows are exactly the rows a step needs to cover the same
-values in every bucket. <code><a href="../reference/geom_ribbon_fast.html">geom_ribbon_fast()</a></code> keeps the
-extremes of both edges, so the band spans the same range in every
-bucket:</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">walk</span><span class="op">$</span><span class="va">lo</span> <span class="op">&lt;-</span> <span class="va">walk</span><span class="op">$</span><span class="va">y</span> <span class="op">-</span> <span class="fl">20</span> <span class="op">-</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cumsum.html" class="external-link">cumsum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span>, sd <span class="op">=</span> <span class="fl">0.3</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">walk</span><span class="op">$</span><span class="va">hi</span> <span class="op">&lt;-</span> <span class="va">walk</span><span class="op">$</span><span class="va">y</span> <span class="op">+</span> <span class="fl">20</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, ymin <span class="op">=</span> <span class="va">lo</span>, ymax <span class="op">=</span> <span class="va">hi</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="../reference/geom_ribbon_fast.html">geom_ribbon_fast</a></span><span class="op">(</span>alpha <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="../reference/geom_line_fast.html">geom_line_fast</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>y <span class="op">=</span> <span class="va">y</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<p><img src="ggfast_files/figure-html/ribbon-1.png" class="r-plt" alt="A translucent band around the random walk, with the walk drawn as a line inside it." width="100%"></p>
-<p><code><a href="../reference/geom_area_fast.html">geom_area_fast()</a></code> reduces one area as a ribbon from 0,
-and a stacked area when every group has the same x values, as in a table
-of several series over one time axis. When the groups have different x
-values, ggplot2 interpolates them before stacking, so reducing each
-group first would change the stack; the layer then draws the full data,
-as <code><a href="https://ggplot2.tidyverse.org/reference/geom_ribbon.html" class="external-link">geom_area()</a></code> does, and says so in a message.</p>
+<code class="sourceCode R"><span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram</a></span><span class="op">(</span>bins <span class="op">=</span> <span class="fl">50</span><span class="op">)</span></span>
+<span><span class="va">q</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/geom_histogram_fast.html">geom_histogram_fast</a></span><span class="op">(</span>bins <span class="op">=</span> <span class="fl">50</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot_build.html" class="external-link">layer_data</a></span><span class="op">(</span><span class="va">p</span><span class="op">)</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot_build.html" class="external-link">layer_data</a></span><span class="op">(</span><span class="va">q</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] TRUE</span></span></code></pre></div>
+<p>The reference index lists every layer.</p>
 </div>
 <div class="section level2">
-<h2 id="paths">Paths<a class="anchor" aria-label="anchor" href="#paths"></a>
+<h2 id="switch-everything-on">Switch everything on<a class="anchor" aria-label="anchor" href="#switch-everything-on"></a>
 </h2>
-<p><code><a href="../reference/geom_path_fast.html">geom_path_fast()</a></code> connects rows in data order, so x
-buckets do not apply. It keeps a row each time the path has moved a
-quarter of a pixel from the last row it kept, which keeps the drawn path
-within 0.35 pixels of the full one. A finely sampled path shrinks a
-lot:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">6</span> <span class="op">*</span> <span class="va">pi</span>, length.out <span class="op">=</span> <span class="va">n</span><span class="op">)</span></span>
-<span><span class="va">spiral</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>x <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Trig.html" class="external-link">sin</a></span><span class="op">(</span><span class="va">s</span><span class="op">)</span> <span class="op">*</span> <span class="op">(</span><span class="fl">1</span> <span class="op">+</span> <span class="va">s</span> <span class="op">/</span> <span class="fl">20</span><span class="op">)</span>,</span>
-<span>                     y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Trig.html" class="external-link">cos</a></span><span class="op">(</span><span class="fl">1.5</span> <span class="op">*</span> <span class="va">s</span><span class="op">)</span> <span class="op">*</span> <span class="op">(</span><span class="fl">1</span> <span class="op">+</span> <span class="va">s</span> <span class="op">/</span> <span class="fl">30</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">spiral</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="../reference/geom_path_fast.html">geom_path_fast</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="va">p</span></span></code></pre></div>
-<p><img src="ggfast_files/figure-html/path-1.png" class="r-plt" alt="A smooth spiral of a million rows drawn with geom_path_fast()." width="100%"></p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot_build.html" class="external-link">layer_data</a></span><span class="op">(</span><span class="va">p</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 45569</span></span></code></pre></div>
-<p>A path whose rows are a pixel or more apart, like a random walk in
-two dimensions, would keep nearly every row. The layer draws such a path
-as one image per panel instead, stroked the way ragg strokes a line.</p>
+<p>If the plots come from code you don’t want to touch, or from another
+package, turn on <code><a href="../reference/ggfast_enable.html">ggfast_enable()</a></code>. Plain ggplot2 layers with
+more than 100,000 rows then use the fast layers for the rest of the
+session:</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/ggfast_enable.html">ggfast_enable</a></span><span class="op">(</span><span class="op">)</span></span>
+<span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot_build.html" class="external-link">layer_data</a></span><span class="op">(</span><span class="va">p</span><span class="op">)</span><span class="op">)</span>   <span class="co"># a few rows reached ggplot2, not a million</span></span>
+<span><span class="co">#&gt; [1] 3</span></span>
+<span><span class="fu"><a href="../reference/ggfast_enable.html">ggfast_disable</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<p>You can leave families out, as in
+<code>ggfast_enable(points = FALSE)</code>, or change the row
+thresholds; see <code><a href="../reference/ggfast_enable.html">?ggfast_enable</a></code>. To have it on in every
+session, put <code>ggfast::ggfast_enable(quiet = TRUE)</code> in your
+<code>.Rprofile</code>.</p>
 </div>
 <div class="section level2">
-<h2 id="scatter-plots">Scatter plots<a class="anchor" aria-label="anchor" href="#scatter-plots"></a>
+<h2 id="noisy-lines-raster">Noisy lines: <code>raster</code><a class="anchor" aria-label="anchor" href="#noisy-lines-raster"></a>
+</h2>
+<p>A line like this walk goes up and down hundreds of times inside each
+pixel column. By default <code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code> draws such a line
+as an image of every row, which looks the same as
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>. With <code>raster = FALSE</code> it draws only
+the few rows that hold each pixel column’s first, last, lowest and
+highest values. That is quicker (0.19 seconds instead of 0.67 at 10
+million rows) but the line comes out a little thinner and lighter where
+it’s dense. Smooth lines are always drawn the quick way, and nobody can
+tell.</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/geom_line_fast.html">geom_line_fast</a></span><span class="op">(</span>raster <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span>   <span class="co"># one layer</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">options</a></span><span class="op">(</span>ggfast.raster <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span>   <span class="co"># every layer from now on</span></span>
+<span><span class="fu"><a href="../reference/ggfast_enable.html">ggfast_enable</a></span><span class="op">(</span>raster <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span>    <span class="co"># layers switched by ggfast_enable()</span></span></code></pre></div>
+<p><code><a href="../reference/geom_step_fast.html">geom_step_fast()</a></code> and <code><a href="../reference/geom_path_fast.html">geom_path_fast()</a></code> take
+the same argument.</p>
+</div>
+<div class="section level2">
+<h2 id="scatter-plots-counts-or-points">Scatter plots: counts or points<a class="anchor" aria-label="anchor" href="#scatter-plots-counts-or-points"></a>
 </h2>
 <p>A million points in three overlapping clusters:</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">k</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample</a></span><span class="op">(</span><span class="fl">3</span>, <span class="va">n</span>, replace <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="va">pts</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  x <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">3</span>, <span class="fl">1</span><span class="op">)</span><span class="op">[</span><span class="va">k</span><span class="op">]</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">0.6</span>, <span class="fl">0.4</span><span class="op">)</span><span class="op">[</span><span class="va">k</span><span class="op">]</span><span class="op">)</span>,</span>
 <span>  y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">2</span>, <span class="op">-</span><span class="fl">2</span><span class="op">)</span><span class="op">[</span><span class="va">k</span><span class="op">]</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">0.6</span>, <span class="fl">0.4</span><span class="op">)</span><span class="op">[</span><span class="va">k</span><span class="op">]</span><span class="op">)</span>,</span>
 <span>  cluster <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"a"</span>, <span class="st">"b"</span>, <span class="st">"c"</span><span class="op">)</span><span class="op">[</span><span class="va">k</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<p>With <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> the points pile on top of each other:
-you see where the data is, but not where most of it is.
-<code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code> draws one image per panel with one cell
-per device pixel. What a cell shows depends on what you map and set.</p>
-<div class="section level3">
-<h3 id="counts-per-pixel">Counts per pixel<a class="anchor" aria-label="anchor" href="#counts-per-pixel"></a>
-</h3>
-<p>With only x and y, each pixel is coloured by the number of points in
-it. The counts are an ordinary <code>fill</code> scale, with a
-<code>count</code> legend; a log scale helps when a few pixels hold most
-of the points:</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<p>Here <code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code> does something
+<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> doesn’t. With just x and y it colours each
+pixel by the number of points in it, with a <code>count</code> legend.
+That shows where most of the data is, which a blob of overlapping dots
+can’t. The counts go through an ordinary fill scale, so a log scale
+works:</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="../reference/geom_point_fast.html">geom_point_fast</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_gradient.html" class="external-link">scale_fill_gradientn</a></span><span class="op">(</span></span>
 <span>    colours <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"#eadbbd"</span>, <span class="st">"#d4a03c"</span>, <span class="st">"#bf5a36"</span>, <span class="st">"#5a2a1c"</span><span class="op">)</span>,</span>
 <span>    transform <span class="op">=</span> <span class="st">"log10"</span></span>
 <span>  <span class="op">)</span></span></code></pre></div>
-<p><img src="ggfast_files/figure-html/fast-1.png" class="r-plt" alt="The million points with geom_point_fast(). Each pixel is coloured by how many points fall in it on a log scale, so the three clusters, their dense centres and their sparse outskirts are visible." width="100%"></p>
-<p>Map <code>colour</code> to a discrete variable and each pixel takes
-the mix of its groups’ colours, weighted by how many points of each it
-holds. The colour legend works as usual, and a second legend,
-<code>count</code>, shows how the pixel’s opacity follows its number of
-points:</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, colour <span class="op">=</span> <span class="va">cluster</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="../reference/geom_point_fast.html">geom_point_fast</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
-<p><img src="ggfast_files/figure-html/colour-1.png" class="r-plt" alt="The three clusters in three colours, mixed where they overlap, with a colour legend and a count legend." width="100%"></p>
-</div>
-<div class="section level3">
-<h3 id="a-numeric-colour">A numeric colour<a class="anchor" aria-label="anchor" href="#a-numeric-colour"></a>
-</h3>
-<p>Map <code>colour</code> to a numeric variable and each pixel shows
-the mean of that variable over its points, through your colour scale,
-with the colourbar <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> would draw. That is not
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>’s picture: there the point drawn last covers
-the others in its pixel, so the colour depends on the order of the rows.
-<code>colour_fun</code> chooses another summary: <code>"min"</code>,
-<code>"max"</code>, or <code>"last"</code>, which is the overplotting
-picture.</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">pts</span><span class="op">$</span><span class="va">xy</span> <span class="op">&lt;-</span> <span class="op">(</span><span class="va">pts</span><span class="op">$</span><span class="va">x</span> <span class="op">-</span> <span class="fl">1</span><span class="op">)</span> <span class="op">*</span> <span class="va">pts</span><span class="op">$</span><span class="va">y</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, colour <span class="op">=</span> <span class="va">xy</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="../reference/geom_point_fast.html">geom_point_fast</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
-<p><img src="ggfast_files/figure-html/colour-continuous-1.png" class="r-plt" alt="The million points coloured by the product of x and y. Each pixel shows the mean of that product over its points, with a colourbar." width="100%"></p>
-</div>
-<div class="section level3">
-<h3 id="the-points-themselves">The points themselves<a class="anchor" aria-label="anchor" href="#the-points-themselves"></a>
-</h3>
-<p>Set or map <code>size</code>, <code>alpha</code>, <code>shape</code>,
-<code>stroke</code> or <code>fill</code>, and the layer draws the points
-themselves, as ragg would draw them, in one pass in Rust, with
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>’s legends. Points are composited in the order
-of the rows, so groups overlap as they do with
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>:</p>
-<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<p><img src="ggfast_files/figure-html/counts-1.png" class="r-plt" alt="The million points with geom_point_fast(). Each pixel is coloured by how many points fall in it on a log scale, so the three clusters, their dense centres and their sparse outskirts are visible." width="100%"></p>
+<p>Map a discrete <code>colour</code> and each pixel mixes the colours
+of its points. Map a numeric <code>colour</code> and each pixel shows
+the mean of that variable (<code>colour_fun</code> picks
+<code>"min"</code>, <code>"max"</code> or <code>"last"</code>
+instead).</p>
+<p>If you want the dots, set <code>size</code> or <code>alpha</code> (or
+<code>shape</code>, <code>stroke</code>, <code>fill</code>). The layer
+then draws every point the way <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> would:</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="../reference/geom_point_fast.html">geom_point_fast</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">0.5</span>, alpha <span class="op">=</span> <span class="fl">0.05</span><span class="op">)</span></span></code></pre></div>
-<p><img src="ggfast_files/figure-html/size-alpha-1.png" class="r-plt" alt="The million points drawn as small translucent dots. Dense centres become dark, single points stay faint, as with geom_point(alpha = 0.05)." width="100%"></p>
-<p>Every shape from 0 to 25 works, and so do mapped shapes, fills and
-strokes; mapped fills and strokes are the slowest of the point
-modes.</p>
-</div>
-<div class="section level3">
-<h3 id="facets-and-the-pixel-grid">Facets and the pixel grid<a class="anchor" aria-label="anchor" href="#facets-and-the-pixel-grid"></a>
-</h3>
-<p>Every mode works per panel, with fixed or free scales, and on flipped
-and non-linear coords such as <code><a href="https://ggplot2.tidyverse.org/reference/coord_radial.html" class="external-link">coord_polar()</a></code>. To give each
-panel one cell per pixel, the layer measures the panel at the size it
-will be drawn, legends and strips included. You can set the grid
-yourself with <code>bins = c(w, h)</code>; a coarse grid shows the
-cells:</p>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="../reference/geom_point_fast.html">geom_point_fast</a></span><span class="op">(</span>bins <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">40</span>, <span class="fl">30</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/facet_wrap.html" class="external-link">facet_wrap</a></span><span class="op">(</span><span class="op">~</span><span class="va">cluster</span><span class="op">)</span></span></code></pre></div>
-<p><img src="ggfast_files/figure-html/bins-1.png" class="r-plt" alt="The count image split into three panels, one per cluster, on a coarse grid of 40 by 30 cells." width="100%"></p>
-</div>
+<p><img src="ggfast_files/figure-html/alpha-1.png" class="r-plt" alt="The million points drawn as small translucent dots. Dense centres become dark, single points stay faint, as with geom_point(alpha = 0.05)." width="100%"></p>
 </div>
 <div class="section level2">
-<h2 id="bins-and-counts">Bins and counts<a class="anchor" aria-label="anchor" href="#bins-and-counts"></a>
+<h2 id="data-that-doesnt-fit-in-memory">Data that doesn’t fit in memory<a class="anchor" aria-label="anchor" href="#data-that-doesnt-fit-in-memory"></a>
 </h2>
-<p><code><a href="../reference/geom_histogram_fast.html">geom_histogram_fast()</a></code>,
-<code><a href="../reference/geom_freqpoly_fast.html">geom_freqpoly_fast()</a></code>, <code><a href="../reference/geom_bin_2d_fast.html">geom_bin_2d_fast()</a></code>,
-<code><a href="../reference/geom_hex_fast.html">geom_hex_fast()</a></code>, <code><a href="../reference/geom_bar_fast.html">geom_bar_fast()</a></code> and
-<code><a href="../reference/geom_count_fast.html">geom_count_fast()</a></code> do not change the picture at all. They
-compute the bins with ggplot2’s own arithmetic, count every row in Rust,
-and give the same layer data as the ggplot2 layers:</p>
-<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, fill <span class="op">=</span> <span class="va">cluster</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="../reference/geom_histogram_fast.html">geom_histogram_fast</a></span><span class="op">(</span>binwidth <span class="op">=</span> <span class="fl">0.1</span>, boundary <span class="op">=</span> <span class="fl">0</span><span class="op">)</span></span></code></pre></div>
-<p><img src="ggfast_files/figure-html/hist-1.png" class="r-plt" alt="A histogram of the x values of the million points, stacked by cluster in three colours." width="100%"></p>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, fill <span class="op">=</span> <span class="va">cluster</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">geom_histogram</a></span><span class="op">(</span>binwidth <span class="op">=</span> <span class="fl">0.1</span>, boundary <span class="op">=</span> <span class="fl">0</span><span class="op">)</span></span>
-<span><span class="va">q</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, fill <span class="op">=</span> <span class="va">cluster</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="../reference/geom_histogram_fast.html">geom_histogram_fast</a></span><span class="op">(</span>binwidth <span class="op">=</span> <span class="fl">0.1</span>, boundary <span class="op">=</span> <span class="fl">0</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot_build.html" class="external-link">layer_data</a></span><span class="op">(</span><span class="va">p</span><span class="op">)</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot_build.html" class="external-link">layer_data</a></span><span class="op">(</span><span class="va">q</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] TRUE</span></span></code></pre></div>
-<p><code><a href="../reference/geom_hex_fast.html">geom_hex_fast()</a></code> gives the hexagons the hexbin package
-would compute for <code><a href="https://ggplot2.tidyverse.org/reference/geom_hex.html" class="external-link">geom_hex()</a></code>, without needing hexbin:</p>
-<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="../reference/geom_hex_fast.html">geom_hex_fast</a></span><span class="op">(</span>bins <span class="op">=</span> <span class="fl">60</span><span class="op">)</span></span></code></pre></div>
-<p><img src="ggfast_files/figure-html/hex-1.png" class="r-plt" alt="The million points binned into hexagons, coloured by count: three dense centres on a light background." width="100%"></p>
-<p>Weights, groups, positions, facets, transformed scales and date axes
-work as in ggplot2. Sums of non-integer weights can differ in the last
-digits, because they are added in a different order.</p>
-</div>
-<div class="section level2">
-<h2 id="densities">Densities<a class="anchor" aria-label="anchor" href="#densities"></a>
-</h2>
-<p><code><a href="../reference/geom_density_fast.html">geom_density_fast()</a></code>, <code><a href="../reference/geom_density_2d_fast.html">geom_density_2d_fast()</a></code>
-and <code><a href="../reference/geom_density_2d_fast.html">geom_density_2d_filled_fast()</a></code> draw the same curves and
-contours as the ggplot2 layers. They run the steps of
-<code><a href="https://rdrr.io/r/stats/density.html" class="external-link">stats::density()</a></code> and <code><a href="https://rdrr.io/pkg/MASS/man/kde2d.html" class="external-link">MASS::kde2d()</a></code> with the
-passes over every row in Rust, so the layer data agrees to rounding
-(within 1e-9 of each column’s largest value; the differences measured
-are about 1e-14):</p>
-<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, colour <span class="op">=</span> <span class="va">cluster</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="../reference/geom_density_fast.html">geom_density_fast</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
-<p><img src="ggfast_files/figure-html/density-1.png" class="r-plt" alt="Density curves of the x values of the million points, one per cluster." width="100%"></p>
-<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, colour <span class="op">=</span> <span class="va">cluster</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_density.html" class="external-link">geom_density</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="va">q</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, colour <span class="op">=</span> <span class="va">cluster</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/geom_density_fast.html">geom_density_fast</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/all.equal.html" class="external-link">all.equal</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot_build.html" class="external-link">layer_data</a></span><span class="op">(</span><span class="va">p</span><span class="op">)</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot_build.html" class="external-link">layer_data</a></span><span class="op">(</span><span class="va">q</span><span class="op">)</span>, tolerance <span class="op">=</span> <span class="fl">1e-9</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] TRUE</span></span></code></pre></div>
-</div>
-<div class="section level2">
-<h2 id="boxplots-violins-and-summaries">Boxplots, violins and summaries<a class="anchor" aria-label="anchor" href="#boxplots-violins-and-summaries"></a>
-</h2>
-<p><code><a href="../reference/geom_boxplot_fast.html">geom_boxplot_fast()</a></code>, <code><a href="../reference/geom_violin_fast.html">geom_violin_fast()</a></code> and
-<code><a href="../reference/stat_summary_fast.html">stat_summary_fast()</a></code> also leave the picture as it is. They
-compute each group’s quantiles, outliers, density or summary from every
-row in Rust, and ggplot2’s own stat code builds the rest:</p>
-<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">cluster</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="../reference/geom_boxplot_fast.html">geom_boxplot_fast</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
-<p><img src="ggfast_files/figure-html/box-1.png" class="r-plt" alt="Boxplots of the y values of the million points for the three clusters, with their outliers." width="100%"></p>
-<p>The boxes are identical to <code><a href="https://ggplot2.tidyverse.org/reference/geom_boxplot.html" class="external-link">geom_boxplot()</a></code>’s.
-<code><a href="../reference/stat_summary_fast.html">stat_summary_fast()</a></code> computes <code><a href="https://ggplot2.tidyverse.org/reference/mean_se.html" class="external-link">mean_se()</a></code> (the
-default), <code><a href="https://ggplot2.tidyverse.org/reference/hmisc.html" class="external-link">mean_sdl()</a></code>, <code><a href="https://ggplot2.tidyverse.org/reference/hmisc.html" class="external-link">mean_cl_normal()</a></code>,
-<code><a href="https://ggplot2.tidyverse.org/reference/hmisc.html" class="external-link">median_hilow()</a></code> and <code>fun = mean</code>,
-<code>median</code>, <code>min</code>, <code>max</code>,
-<code>sum</code> or <code>length</code>; means agree with ggplot2’s to
-about 1e-12, the rest exactly. Weighted boxplots and violins, and
-summaries with your own functions, are computed by ggplot2’s own
-code.</p>
-</div>
-<div class="section level2">
-<h2 id="segments-rugs-rects-tiles-and-bars">Segments, rugs, rects, tiles and bars<a class="anchor" aria-label="anchor" href="#segments-rugs-rects-tiles-and-bars"></a>
-</h2>
-<p><code><a href="../reference/geom_segment_fast.html">geom_segment_fast()</a></code>, <code><a href="../reference/geom_segment_fast.html">geom_spoke_fast()</a></code>,
-<code><a href="../reference/geom_segment_fast.html">geom_rug_fast()</a></code>, <code><a href="../reference/geom_rect_fast.html">geom_rect_fast()</a></code>,
-<code><a href="../reference/geom_rect_fast.html">geom_tile_fast()</a></code> and <code><a href="../reference/geom_rect_fast.html">geom_col_fast()</a></code> leave the
-build to ggplot2 and change only the drawing: each panel is one image,
-with every mark drawn as ragg draws it, instead of one call into the
-device per row. On ragg, opaque rects, tiles and bars give the same PNG
-as the ggplot2 layers; where strokes overlap they differ by a few
-levels. <code><a href="../reference/geom_rect_fast.html">geom_col_fast()</a></code> also stacks the bars without one R
-call per x position.</p>
-<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">field</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>x <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">10</span>, length.out <span class="op">=</span> <span class="fl">100</span><span class="op">)</span>,</span>
-<span>                     y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">6</span>, length.out <span class="op">=</span> <span class="fl">60</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">field</span><span class="op">$</span><span class="va">angle</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Trig.html" class="external-link">sin</a></span><span class="op">(</span><span class="va">field</span><span class="op">$</span><span class="va">x</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/Trig.html" class="external-link">cos</a></span><span class="op">(</span><span class="fl">1.5</span> <span class="op">*</span> <span class="va">field</span><span class="op">$</span><span class="va">y</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">field</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, angle <span class="op">=</span> <span class="va">angle</span>, colour <span class="op">=</span> <span class="va">angle</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="../reference/geom_segment_fast.html">geom_spoke_fast</a></span><span class="op">(</span>radius <span class="op">=</span> <span class="fl">0.08</span><span class="op">)</span></span></code></pre></div>
-<p><img src="ggfast_files/figure-html/marks-1.png" class="r-plt" alt="A field of short strokes on a grid, each turned and coloured by an angle that varies smoothly across the panel, forming swirls." width="100%"></p>
-<p>The gain is largest where the drawing is most of the time, as for
-segments and rugs. <code><a href="../reference/geom_rect_fast.html">geom_tile_fast()</a></code> gains least, since
-ggplot2’s own build of the tiles takes most of their time;
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_tile.html" class="external-link">geom_raster()</a></code> is already one image and has no fast
-layer.</p>
-</div>
-<div class="section level2">
-<h2 id="everywhere-at-once-ggfast_enable">Everywhere at once: <code>ggfast_enable()</code><a class="anchor" aria-label="anchor" href="#everywhere-at-once-ggfast_enable"></a>
-</h2>
-<p><code><a href="../reference/ggfast_enable.html">ggfast_enable()</a></code> switches plain ggplot2 layers on more
-than 100,000 rows to the fast layers, for the rest of the session. Code
-that calls them, yours or a package’s, needs no changes:</p>
-<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/ggfast_enable.html">ggfast_enable</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, colour <span class="op">=</span> <span class="va">cluster</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span><span class="op">)</span>   <span class="co"># geom_point_fast()</span></span></code></pre></div>
-<p><img src="ggfast_files/figure-html/enable-1.png" class="r-plt" alt="The three clusters drawn with geom_point() while ggfast_enable() is on: the count image of geom_point_fast()." width="100%"></p>
-<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/ggfast_enable.html">ggfast_disable</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
-<p>Every family above is switched: lines, steps, areas and ribbons,
-paths, points, binned and count layers, densities, boxplots, violins and
-summaries, and small marks. <code><a href="../reference/ggfast_enable.html">ggfast_enable()</a></code> prints which
-layers it switches. Only plain layers are switched: the geom with its
-usual stat and position, and for lines continuous positions on a linear
-coord. Everything else is drawn by ggplot2 as usual.</p>
-<p>Each family can be left out with its argument (<code>lines</code>,
-<code>steps</code>, <code>areas</code>, <code>paths</code>,
-<code>points</code>, <code>bins</code>, <code>density</code>,
-<code>summaries</code>, <code>marks</code>), as in
-<code>ggfast_enable(points = FALSE)</code>, and the thresholds changed
-with <code>line_rows</code>, <code>point_rows</code>,
-<code>bin_rows</code>, <code>density_rows</code>,
-<code>summary_rows</code> and <code>mark_rows</code>. To have the switch
-on in every session, add
-<code>ggfast::ggfast_enable(quiet = TRUE)</code> to your
-<code>.Rprofile</code>. <code><a href="../reference/ggfast_enable.html">?ggfast_enable</a></code> gives the full
-rules.</p>
-</div>
-<div class="section level2">
-<h2 id="noisy-lines-exact-image-or-reduced-rows">Noisy lines: exact image or reduced rows<a class="anchor" aria-label="anchor" href="#noisy-lines-exact-image-or-reduced-rows"></a>
-</h2>
-<p>For a noisy line, step or path, <code>raster</code> chooses between
-two pictures. The image strokes every row as ragg would and is the line
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> draws; the reduced rows are faster but come out
-thinner and lighter where the line is dense. On a random walk drawn to a
-1600 x 1000 PNG (numbers from the <a href="https://ian-flores.github.io/ggfast/articles/benchmarks.html#noisy-lines-image-or-m4-rows">benchmarks</a>):</p>
-<table class="table">
-<colgroup>
-<col width="20%">
-<col width="26%">
-<col width="26%">
-<col width="26%">
-</colgroup>
-<thead><tr class="header">
-<th>rows</th>
-<th align="right"><code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code></th>
-<th align="right">image (<code>raster = NA</code>)</th>
-<th align="right">reduced rows (<code>raster = FALSE</code>)</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td>1 million</td>
-<td align="right">1.21 s</td>
-<td align="right">0.16 s</td>
-<td align="right">0.13 s</td>
-</tr>
-<tr class="even">
-<td>10 million</td>
-<td align="right">12.0 s</td>
-<td align="right">0.67 s</td>
-<td align="right">0.19 s</td>
-</tr>
-</tbody>
-</table>
-<p>The image differed from <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> in at most 0.002
-percent of the pixels, by one level of 255; the reduced rows in 0.5 to
-1.6 percent, by up to 249 levels. A smooth line is drawn from its
-reduced rows either way, which differ from <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> in
-0.16 percent of the pixels, by at most 2 levels.</p>
-<p>The default, <code>raster = NA</code>, draws a noisy line as an
-image. To choose per layer, set the argument; for a session, set the
-option, which the layers and <code><a href="../reference/ggfast_enable.html">ggfast_enable()</a></code> read:</p>
-<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/geom_line_fast.html">geom_line_fast</a></span><span class="op">(</span>raster <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span>       <span class="co"># this layer: always the reduced rows</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">options</a></span><span class="op">(</span>ggfast.raster <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span>       <span class="co"># every layer from now on</span></span>
-<span><span class="fu"><a href="../reference/ggfast_enable.html">ggfast_enable</a></span><span class="op">(</span>raster <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span>        <span class="co"># layers switched by ggfast_enable()</span></span></code></pre></div>
-<p><code>raster = TRUE</code> always draws the image when it can.
-Ribbons and areas are always drawn from reduced rows.</p>
-</div>
-<div class="section level2">
-<h2 id="data-in-duckdb-a-database-or-arrow">Data in DuckDB, a database or Arrow<a class="anchor" aria-label="anchor" href="#data-in-duckdb-a-database-or-arrow"></a>
-</h2>
-<p>Data too large to hold comfortably in R can stay where it is.
-<code><a href="../reference/ggfast_source.html">ggfast_source()</a></code> wraps a lazy table from dbplyr (DuckDB or
-another DBI backend), an Arrow Table, Dataset or query, or the path of a
-Parquet or CSV file, and the fast layers read it in batches:</p>
-<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
+<p>Wrap a DuckDB or other dbplyr table, an Arrow dataset, or a Parquet
+or CSV path in <code><a href="../reference/ggfast_source.html">ggfast_source()</a></code> and the layers read only the
+columns they need, a batch at a time:</p>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbConnect.html" class="external-link">dbConnect</a></span><span class="op">(</span><span class="fu">duckdb</span><span class="fu">::</span><span class="fu"><a href="https://r.duckdb.org/reference/duckdb.html" class="external-link">duckdb</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">trips</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ggfast_source.html">ggfast_source</a></span><span class="op">(</span><span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/tbl.html" class="external-link">tbl</a></span><span class="op">(</span><span class="va">con</span>, <span class="st">"trips"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">trips</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">distance</span>, <span class="va">fare</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/geom_point_fast.html">geom_point_fast</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">trips</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">fare</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="../reference/geom_histogram_fast.html">geom_histogram_fast</a></span><span class="op">(</span>binwidth <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></code></pre></div>
-<p>Only the columns the aesthetics and facets use are read. Count
-images, the binned and count layers and
-<code>geom_line_fast(raster = FALSE)</code> keep only per-batch results,
-so their memory use does not grow with the number of rows, and the plot
-is the one you would get from the collected data. Every other layer
-reads the columns it needs into memory and says so. Reading in batches
-saves memory, not time: the source is read two or more times per plot,
-where <code>collect()</code> reads it once. A plain
-<code>ggplot(tbl(con, "trips"))</code>, without
-<code><a href="../reference/ggfast_source.html">ggfast_source()</a></code>, is ggplot2’s own behaviour and collects
-the whole table first.</p>
+<p>Point counts, histograms and other binned layers, bars, and
+<code>geom_line_fast(raster = FALSE)</code> keep memory flat this way.
+Other layers read the columns into memory and say so. Reading in batches
+is slower than <code>collect()</code>, so only bother when the data is
+too big for R.</p>
 </div>
 <div class="section level2">
-<h2 id="when-it-falls-back-and-how-you-know">When it falls back, and how you know<a class="anchor" aria-label="anchor" href="#when-it-falls-back-and-how-you-know"></a>
+<h2 id="when-a-layer-cant-do-it">When a layer can’t do it<a class="anchor" aria-label="anchor" href="#when-a-layer-cant-do-it"></a>
 </h2>
-<p>A fast layer that cannot draw a plot its own way draws it as the
-ggplot2 layer would, with a message that says why.
-<code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code>, for example, draws shapes 0 to 25 and
-<code>"."</code> itself, and leaves shapes that R draws as text to
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>:</p>
-<div class="sourceCode" id="cb26"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">pts</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">5000</span>, <span class="op">]</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="../reference/geom_point_fast.html">geom_point_fast</a></span><span class="op">(</span>shape <span class="op">=</span> <span class="st">"a"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; `geom_point_fast()` drew this layer with `geom_point()`.</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> It does not draw this shape (shapes 0 to 25 and "." only).</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> See `?geom_point_fast` for what it draws itself.</span></span></code></pre></div>
-<p><img src="ggfast_files/figure-html/fallback-1.png" class="r-plt" alt="Five thousand points drawn as the letter a by geom_point()." width="100%"></p>
-<p>The picture is then right but not faster. Each help page lists its
-cases; the <a href="https://ian-flores.github.io/ggfast/articles/internals.html#compatibility-and-fallbacks">internals</a>
-collect them.</p>
-<p>Layers switched by <code><a href="../reference/ggfast_enable.html">ggfast_enable()</a></code> fall back silently.
-To see whether a layer was reduced, count the rows ggplot2 received:</p>
-<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/ggfast_enable.html">ggfast_enable</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">walk</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot_build.html" class="external-link">layer_data</a></span><span class="op">(</span><span class="va">p</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 3</span></span>
-<span><span class="fu"><a href="../reference/ggfast_enable.html">ggfast_disable</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
-<p>Two more fallbacks are rare. Small data, up to 16 rows per pixel for
-the line family, is drawn as it is. And the fast layers rely on parts of
-ggplot2 4.0 that are not a public interface; if a future ggplot2 changes
-them, the layers draw through slower paths that still give the right
-picture, with one warning per session.</p>
-</div>
-<div class="section level2">
-<h2 id="threads">Threads<a class="anchor" aria-label="anchor" href="#threads"></a>
-</h2>
-<p>The counting and drawing code runs on several threads, all cores by
-default. <code><a href="../reference/ggfast_threads.html">ggfast_threads()</a></code> reports or sets how many; you can
-also set the option <code>ggfast.threads</code> in your
-<code>.Rprofile</code>.</p>
-<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/ggfast_threads.html">ggfast_threads</a></span><span class="op">(</span><span class="op">)</span>    <span class="co"># current number</span></span>
-<span><span class="fu"><a href="../reference/ggfast_threads.html">ggfast_threads</a></span><span class="op">(</span><span class="fl">4</span><span class="op">)</span>   <span class="co"># use 4 threads</span></span>
-<span><span class="fu"><a href="../reference/ggfast_threads.html">ggfast_threads</a></span><span class="op">(</span><span class="fl">0</span><span class="op">)</span>   <span class="co"># use all cores</span></span></code></pre></div>
+<p>Some things a fast layer doesn’t handle, such as a point shape drawn
+as a letter, dashed segments or weighted boxplots. It then hands the
+plot to the ggplot2 layer with a message, so you get the right picture
+at the usual speed. Layers switched by <code><a href="../reference/ggfast_enable.html">ggfast_enable()</a></code> do
+this quietly; <code>nrow(layer_data(p))</code> tells you whether the
+rows were reduced. Each help page lists its cases.</p>
 </div>
 <div class="section level2">
 <h2 id="read-more">Read more<a class="anchor" aria-label="anchor" href="#read-more"></a>
 </h2>
-<ul>
-<li>
-<a href="https://ian-flores.github.io/ggfast/articles/how-it-works.html">How
-it works</a>: the four ideas behind the layers, with a figure each, and
-the limits.</li>
-<li>
-<a href="https://ian-flores.github.io/ggfast/articles/internals.html">Internals</a>:
-the exact rules of every layer, what each guarantees, and the
-fallbacks.</li>
-<li>
-<a href="https://ian-flores.github.io/ggfast/articles/benchmarks.html">Benchmarks</a>:
-timings for every layer from 100,000 to 100 million rows.</li>
-<li>The help page of each layer (<code><a href="../reference/geom_line_fast.html">?geom_line_fast</a></code>,
-<code><a href="../reference/geom_point_fast.html">?geom_point_fast</a></code>, …) lists every argument and edge case,
-and what was measured against the ggplot2 layer it replaces.</li>
-</ul>
+<p><a href="https://ian-flores.github.io/ggfast/articles/how-it-works.html">How
+it works</a> explains the tricks with pictures, <a href="https://ian-flores.github.io/ggfast/articles/benchmarks.html">Benchmarks</a>
+has timings for every layer, and <a href="https://ian-flores.github.io/ggfast/articles/internals.html">Internals</a>
+has the exact rules. <code><a href="../reference/ggfast_threads.html">ggfast_threads()</a></code> sets how many threads
+the Rust code uses.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

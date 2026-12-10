@@ -1,16 +1,13 @@
-# Counts of overlapping points that counts in Rust
+# Fast count layer for large data
 
 A drop-in for
-[`geom_count()`](https://ggplot2.tidyverse.org/reference/geom_count.html):
-the same points, sized by the number of rows at each x, y location,
-computed faster on large data. The layer counts the rows per location,
-group and panel in Rust and hands ggplot2 one row per distinct location,
-group and panel;
-[`stat_sum()`](https://ggplot2.tidyverse.org/reference/geom_count.html)
-then sums the counts those rows carry (as
-[`geom_bar_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bar_fast.md)
-does for
-[`stat_count()`](https://ggplot2.tidyverse.org/reference/geom_bar.html)).
+[`ggplot2::geom_count()`](https://ggplot2.tidyverse.org/reference/geom_count.html):
+the same sized points, with the rows at each location counted in Rust.
+The exceptions are those of
+[`geom_bar_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bar_fast.md).
+It helps most when many rows share a location, which is what
+[`geom_count()`](https://ggplot2.tidyverse.org/reference/geom_count.html)
+is for.
 
 ## Usage
 
@@ -146,25 +143,6 @@ geom_count_fast(
 ## Value
 
 A ggplot2 layer.
-
-## Same output as geom_count()
-
-The layer data equals that of
-[`geom_count()`](https://ggplot2.tidyverse.org/reference/geom_count.html)
-with the same arguments: `n` and `prop` (also with
-`aes(size = after_stat(prop), group = ...)`), with weights, discrete or
-continuous x and y (also on transformed scales), discrete colour or
-other aesthetics, facets with fixed or free scales, and the same
-"Removed n rows" warnings. Unweighted counts and counts with integer
-weights are exact; sums of double weights can differ from ggplot2's in
-the last bits. The cases that are not reduced are those listed for
-[`geom_bar_fast()`](https://ian-flores.github.io/ggfast/reference/geom_bar_fast.md).
-
-The gain is large when many rows share a location (discrete or rounded
-data, which is what
-[`geom_count()`](https://ggplot2.tidyverse.org/reference/geom_count.html)
-is for); with mostly distinct locations there is little to gain, as
-ggplot2 still gets one row per location.
 
 ## Examples
 

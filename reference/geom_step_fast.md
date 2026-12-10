@@ -1,19 +1,15 @@
-# Step layer drawn as an exact image, or from each pixel column's extremes
+# Fast step layer for large data
 
 A drop-in for
-[`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-that draws the same step function faster on large data: a noisy step,
-one that goes up and down many times within a pixel column, as an image
-of the full step, which on ragg has the same pixels as
-[`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-(see "Raster mode"); a smooth step from a few rows per pixel, which
-differs only in anti-aliased pixels (see "Not pixel-identical to
-geom_step()"). Those are the rows
+[`ggplot2::geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+that works as
 [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
-keeps (per group and x bucket, the first and last row and the rows with
-the lowest and highest y), drawn with
-[`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html);
-every bucket spans exactly the same values as the full step.
+does. A noisy step is drawn as one image per panel, with the same pixels
+as
+[`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+on ragg. A smooth one is drawn from the first, last, lowest and highest
+row of each x bucket, which keeps every jump's height and where it
+lands, for every `direction`.
 
 ## Usage
 
@@ -164,19 +160,20 @@ geom_step_fast(
 
 - n_bins:
 
-  Number of buckets along the step's axis (overrides `multiplier`).
+  Number of buckets along the step's axis. Overrides `multiplier`.
 
 - multiplier:
 
-  Buckets per device pixel when `n_bins` is `NULL`.
+  Buckets per device pixel when `n_bins` is `NULL`. More buckets bring
+  the reduced rows closer to
+  [`geom_line()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
+  and cost time.
 
 - raster:
 
-  `NA` (default) draws a noisy step as an image (see "Raster mode"),
-  `TRUE` always when supported, `FALSE` never (the M4 rows are drawn).
-  The default comes from the option `ggfast.raster` (`NA` when it is not
-  set), as for
-  [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md).
+  `NA` (the default) draws a noisy step as an image, `TRUE` always when
+  it can, `FALSE` never. The default comes from the option
+  `ggfast.raster`.
 
 - na.rm:
 
@@ -202,68 +199,8 @@ geom_step_fast(
 
 ## Details
 
-Why the M4 rows are the right rows for a step: in a pixel column, a step
-covers one unbroken vertical span, from the lowest to the highest of the
-values it takes there, including the value it holds when it enters the
-column and the one it carries out of it. With the default
-`direction = "hv"` the value entering a bucket is the last row of the
-bucket before, and the value leaving it is the bucket's last row; with
-`"vh"` these are the bucket's first row and the first row of the next
-bucket; with `"mid"` the jumps sit halfway between neighbouring rows,
-and the rows on either side of each bucket edge are kept, so those
-midpoints do not move. All of those rows are kept, and so is every
-bucket's lowest and highest row. So per bucket the reduced step spans
-exactly the same values and joins its neighbours at the same x and
-height. Only inside a bucket (a quarter of a pixel wide by default) does
-it hold its values over different stretches.
-
-Groups, facets (including free scales), NA breaks, transformed scales,
-coord and scale limits,
-[`coord_flip()`](https://ggplot2.tidyverse.org/reference/coord_flip.html),
-`orientation = "y"`, non-linear coords (the full data is drawn, with a
-message), `n_bins`, `multiplier` and small data (at most `4 * n_bins`
-rows, drawn as it is) work as in
+Fallbacks are those of
 [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md).
-
-## Raster mode
-
-As for
-[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md),
-with the same rule for when it is used, the same requirements and the
-same fallbacks: the full step is drawn as one image per panel. The stair
-vertices are made while the image is drawn, as `stairstep()` makes them
-(rows sorted by x within each group, `"hv"`, `"vh"` or `"mid"`; with
-`orientation = "y"` sorted by y), so no rows are added in R. Rows with a
-missing x or y before the first or after the last complete row of a
-group, in data order, are dropped first, as
-[`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-drops them. Measured on a random walk of 1e6 and 1e7 rows drawn to 1600
-x 1000 ragg PNGs at 72 and 144 dpi: at most 0.002 percent of the pixels
-differed from
-[`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html),
-by one level, all from pixels covered exactly half (see
-[`geom_path_fast()`](https://ian-flores.github.io/ggfast/reference/geom_path_fast.md));
-the M4 rows alone differed in 0.5 to 1.7 percent of the pixels, by up to
-255 levels (file `line_dense_*.csv` in the benchmark results).
-
-## Not pixel-identical to geom_step()
-
-This section is about the M4 rows (`raster = FALSE`, or a smooth step).
-The same as for
-[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md),
-and for the same reason: anti-aliased strokes. Measured on a 1e6-row
-random walk drawn to a 1600 x 1000 ragg PNG with the default
-`multiplier = 4`: the share of pixel columns whose top and bottom ink
-rows match
-[`geom_step()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-within 1 px was 0.63 (`"hv"`), 0.62 (`"vh"`) and 0.62 (`"mid"`), against
-0.61 for
-[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
-on the same data; the mean grayscale difference over ink pixels was 22
-(0-255). In dense, noisy stretches the full step draws hundreds of
-overlapping strokes per pixel column and the reduced one a few, so the
-reduced step is slightly lighter there; with the default `raster = NA`
-such a step is drawn as an image instead.
 
 ## Examples
 

@@ -1,18 +1,13 @@
-# Bar chart of counts that counts in Rust
+# Fast bar chart layer for large data
 
 A drop-in for
-[`geom_bar()`](https://ggplot2.tidyverse.org/reference/geom_bar.html):
-the same bars, computed faster on large data.
-[`stat_count()`](https://ggplot2.tidyverse.org/reference/geom_bar.html)
-is already vectorised; most of the time
-[`geom_bar()`](https://ggplot2.tidyverse.org/reference/geom_bar.html)
-spends on large data goes into ggplot2 evaluating, transforming, mapping
-and splitting every row before the stat sums them. This layer counts the
-rows per position, group and panel in Rust and hands ggplot2 one row per
-distinct position, group and panel instead;
-[`stat_count()`](https://ggplot2.tidyverse.org/reference/geom_bar.html)
-then sums the counts those rows carry. See the [internals
-article](https://ian-flores.github.io/ggfast/articles/internals.html#bars-and-counts).
+[`ggplot2::geom_bar()`](https://ggplot2.tidyverse.org/reference/geom_bar.html):
+the same bars, with the rows counted in Rust, so ggplot2 sees one row
+per bar.
+[`layer_data()`](https://ggplot2.tidyverse.org/reference/ggplot_build.html)
+is identical to
+[`geom_bar()`](https://ggplot2.tidyverse.org/reference/geom_bar.html)'s,
+except that sums of non-integer weights can differ in the last digits.
 
 ## Usage
 
@@ -168,30 +163,10 @@ geom_bar_fast(
 
 A ggplot2 layer.
 
-## Same output as geom_bar()
+## Details
 
-The layer data
-([`layer_data()`](https://ggplot2.tidyverse.org/reference/ggplot_build.html))
-equals that of
-[`geom_bar()`](https://ggplot2.tidyverse.org/reference/geom_bar.html)
-with the same arguments: `count`, `prop`, `width` (given or computed
-from the data), `just`, orientation, positions (`"stack"`, `"dodge"`,
-`"dodge2"`, `"fill"`, `"identity"`), groups and discrete `fill` or
-`colour`, facets with fixed or free scales, after-stat mappings such as
-`aes(y = after_stat(prop))`, and the same warnings (e.g. "Removed n
-rows" for missing or infinite continuous x). x can be a factor (unused
-levels kept or dropped as the scale says), character, logical (with an
-NA level), integer, numeric or Date, also on a transformed scale.
-Unweighted counts and counts with integer weights are exact; weighted
-counts are sums of doubles and can differ from ggplot2's in the last
-bits, because the order of the additions differs.
-
-What changes the method, not the result: with discrete scale limits,
-`na.translate = FALSE` and missing x, continuous scale limits, a scale
-`na.value`, a binned position scale,
-[`stage()`](https://ggplot2.tidyverse.org/reference/aes_eval.html), a
-continuous aesthetic other than x / y / weight / group, weights that are
-not all finite, or an x of another class, the data is not reduced and
+With scale limits, a scale `na.value`, a binned position scale, a
+continuous aesthetic other than x, y and weight, or non-finite weights,
 ggplot2 counts every row as usual.
 
 ## Examples

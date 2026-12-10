@@ -1,15 +1,11 @@
-# Heatmap of 2D bin counts that bins in Rust
+# Fast 2D bin layer for large data
 
 A drop-in for
-[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html):
-the same tiles, computed faster on large data. The bins are computed
-exactly as
-[`stat_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
-computes them; only the counting runs in Rust (in parallel), on the
-values of all rows, after the layer has replaced the data ggplot2
-processes with a few rows per group and panel (as
-[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md)
-does).
+[`ggplot2::geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html):
+the same tiles, with every row counted in Rust. The exceptions are those
+of
+[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md);
+here a missing or infinite weight sends its group to ggplot2's code.
 
 ## Usage
 
@@ -147,22 +143,6 @@ geom_bin_2d_fast(
 ## Value
 
 A ggplot2 layer.
-
-## Same output as geom_bin_2d()
-
-The layer data equals that of
-[`geom_bin_2d()`](https://ggplot2.tidyverse.org/reference/geom_bin_2d.html)
-with the same arguments (`bins`, `binwidth`, `breaks`, `boundary`,
-`center`, `closed` and `drop`, each for one or both axes), with weights,
-groups, facets with fixed or free scales, transformed scales, Date and
-date-time positions, and the same warnings. As for
-[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
-sums of non-integer weights can differ from ggplot2's in the last bits;
-unweighted counts and integer weights are exact. The cases that are not
-reduced, or binned by ggplot2's own code, are those listed for
-[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md);
-here any weight that is missing or infinite sends the group to ggplot2's
-code.
 
 ## Examples
 

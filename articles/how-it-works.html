@@ -71,105 +71,41 @@
 
     
     
-<p>ggplot2 does some work for every row of a layer. It evaluates the
-aesthetics, trains the scales on every value, maps every value to a
-position, and finally makes a grob for each row: a grob is a graphical
-object, such as a line segment or a circle, that ggplot2 hands to the
-graphics device to draw. At 10 million rows this takes seconds for a
-line and close to a minute for a scatter plot, although a 1600 x 1000
-pixel image has only 1.6 million pixels. <code>ggfast</code> moves the
-per-row work into compiled Rust code and hands ggplot2 only what the
-picture needs.</p>
-<p>It does this in one of four ways. Each gives back one of the three
-kinds of result described in <a href="ggfast.html">Get started</a>: the
-same layer data as ggplot2, the same pixels as ggplot2, or a different
-picture that the layer states.</p>
-<table class="table">
-<colgroup>
-<col width="25%">
-<col width="25%">
-<col width="25%">
-<col width="25%">
-</colgroup>
-<thead><tr class="header">
-<th>idea</th>
-<th>layers</th>
-<th>what Rust does</th>
-<th>what you get back</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td>reduce rows</td>
-<td>smooth lines, steps, ribbons, areas, paths</td>
-<td>keeps the rows that decide each pixel column</td>
-<td>a stated different picture: edges differ in anti-aliased pixels</td>
-</tr>
-<tr class="even">
-<td>count, then let ggplot2 finish</td>
-<td>histograms, bars, 2D bins, hexagons, densities, boxplots, violins,
-summaries</td>
-<td>counts or summarises every row</td>
-<td>the same layer data</td>
-</tr>
-<tr class="odd">
-<td>one image per panel</td>
-<td>noisy lines, dense paths, points with a size or alpha, segments,
-rects, tiles, bars</td>
-<td>draws every row into one image</td>
-<td>the same pixels on ragg, within a few levels</td>
-</tr>
-<tr class="even">
-<td>counts per pixel</td>
-<td>scatter plots with only x and y, or a colour</td>
-<td>counts the points in each pixel</td>
-<td>a stated different picture, with a <code>count</code> legend</td>
-</tr>
-</tbody>
-</table>
+<p>ggplot2 does some work for every row of a layer: it trains the scales
+on every value, maps every value to a position, and makes a graphical
+object for each row for the device to draw. At 10 million rows that
+takes seconds for a line and most of a minute for a scatter plot, though
+a 1600 x 1000 image only has 1.6 million pixels. ggfast does the per-row
+work in Rust and gives ggplot2 only what the picture needs. It has four
+ways of doing that. Two of them give you exactly what ggplot2 would;
+reducing rows and counting points per pixel give a slightly or plainly
+different picture, and the help pages say which.</p>
 <div class="section level2">
-<h2 id="reducing-rows">Reducing rows<a class="anchor" aria-label="anchor" href="#reducing-rows"></a>
+<h2 id="keeping-the-rows-that-matter">Keeping the rows that matter<a class="anchor" aria-label="anchor" href="#keeping-the-rows-that-matter"></a>
 </h2>
-<p>A line across a plot 1,600 pixels wide can only show what happens in
-each of its 1,600 pixel columns. <code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code> splits
-the x axis into buckets, four per pixel column by default, and keeps
-four rows of each line in each bucket: the first, the last, the one with
-the lowest y and the one with the highest y. This is M4, a method
-published by Jugel and others in 2014. The first and last rows join each
-bucket to the next; the lowest and highest keep its vertical extent.</p>
+<p>A line 1,600 pixels wide can only show what happens in each of its
+1,600 pixel columns. <code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code> splits the x axis
+into a few buckets per pixel column and keeps four rows in each: the
+first, the last, the lowest and the highest. This is M4 (Jugel and
+others, 2014). Here each column is one bucket:</p>
 <p><img src="how-it-works_files/figure-html/m4-1.png" class="r-plt" alt="Five pixel columns of a noisy series, 200 rows each, drawn as small light dots joined by a thin light line. In each column four rows are marked with large clay-coloured dots: the first, the last, the lowest and the highest. A dark line through only those rows follows the same top and bottom in every column as the full series. In the third column the four kept rows are labelled first, highest, lowest and last." width="100%"></p>
-<p>For the figure each pixel column is a single bucket, so the kept rows
-are easy to see. Of 1,000 rows, M4 keeps 19, and the dark line through
-them has the same top and bottom in every column as the full series. On
-a random walk of a million rows drawn 1,600 pixels wide, the default
-keeps about 24,000. ggplot2 then trains its scales and draws the line
-from those rows only.</p>
-<p>The kept line is not pixel for pixel the same. ggplot2 draws
-anti-aliased lines, whose edge pixels are partly inked, and in a dense,
-noisy stretch some of that ink comes from the rows M4 dropped. For a
-smooth line the difference is small: on a sine wave of a million rows,
-0.16 percent of the pixels differed from <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>, by at
-most 2 levels of 255. For a noisy line it is not, so a noisy line is
-drawn as an image instead (<a href="#drawing-every-row-into-one-image">below</a>).</p>
-<p>Steps, ribbons and areas use the same buckets with rules of their
-own; stacked areas are reduced only when the groups share their x
-values. Paths can double back, so <code><a href="../reference/geom_path_fast.html">geom_path_fast()</a></code> keeps a
-row each time the path has moved a quarter of a pixel instead.</p>
+<p>Of 1,000 rows, M4 kept 19, and the line through them has the same top
+and bottom in every column. ggplot2 then draws the line from those rows
+alone. It isn’t pixel for pixel the same, because some of the
+anti-aliased ink at the edges came from rows that were dropped. On a
+smooth line you can’t see it. On a noisy one you can, so noisy lines are
+drawn as an image instead (see below).</p>
+<p>Steps, ribbons and areas use the same buckets. Paths can double back,
+so <code><a href="../reference/geom_path_fast.html">geom_path_fast()</a></code> keeps a row each time the path has
+moved a fraction of a pixel instead.</p>
 </div>
 <div class="section level2">
 <h2 id="counting-in-rust-finishing-in-ggplot2">Counting in Rust, finishing in ggplot2<a class="anchor" aria-label="anchor" href="#counting-in-rust-finishing-in-ggplot2"></a>
 </h2>
-<p>A stat is the step of a layer that turns rows into what is drawn:
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_histogram.html" class="external-link">stat_bin()</a></code> turns values into histogram bars,
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_boxplot.html" class="external-link">stat_boxplot()</a></code> turns them into boxes. In ggplot2 most of
-the time at 10 million rows goes to the per-row work before the stat
-runs: evaluating, transforming and splitting every value. The counting
-itself is a smaller part.</p>
-<p>The binned, count, density and summary layers hand ggplot2 a few
-stand-in rows per group and panel, chosen so that every scale sees the
-same range and the same levels as with the full data. When the stat
-runs, the part that touches every row runs in Rust, in parallel, and
-ggplot2’s own stat code builds the result. The layer data is the same
-table ggplot2 computes:</p>
+<p>Histograms, bars, densities, boxplots, violins and summaries change
+nothing about the picture. ggplot2 gets a handful of rows per group, so
+its scales come out the same, and when its stat runs, the pass over all
+the rows happens in Rust. ggplot2’s own stat code builds the result:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">3</span><span class="op">)</span></span>
 <span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>value <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">1e5</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">1e5</span>, <span class="fl">2.5</span>, <span class="fl">0.6</span><span class="op">)</span><span class="op">)</span>,</span>
@@ -183,146 +119,47 @@ table ggplot2 computes:</p>
 <span></span>
 <span><span class="va">p</span> <span class="op">+</span> <span class="fu"><a href="../reference/geom_histogram_fast.html">geom_histogram_fast</a></span><span class="op">(</span>bins <span class="op">=</span> <span class="fl">50</span><span class="op">)</span></span></code></pre></div>
 <p><img src="how-it-works_files/figure-html/hist-1.png" class="r-plt" alt="Two histograms side by side, one per facet panel, north and south. Each stacks two groups, a and b, in clay and sage, with a legend for group. The plot is drawn with geom_histogram_fast and looks as geom_histogram would draw it." width="100%"></p>
-<p>Because the stat’s result is ggplot2’s own table, everything after it
-is ordinary ggplot2: stacking, dodging, scales, legends, facets and
-themes. Counts, quantiles, minima and maxima are identical. Densities,
-means and sums of non-integer weights are added in a different order, so
-they agree to rounding. The benchmarks put the gain at 10 times for a
-histogram of 10 million rows and 4 times for a boxplot of 5 groups.</p>
+<p>Stacking, dodging, legends and facets then work as usual. Counts and
+quantiles are identical; densities and means can differ in the last
+digits because the sums are added in a different order.</p>
 </div>
 <div class="section level2">
 <h2 id="drawing-every-row-into-one-image">Drawing every row into one image<a class="anchor" aria-label="anchor" href="#drawing-every-row-into-one-image"></a>
 </h2>
-<p>Some pictures need every row: a noisy line, where each wiggle adds
-ink, or points drawn with a size or <code>alpha</code>, where each point
-adds to the colour of the pixels it covers. For these the layer leaves
-the build to ggplot2 and changes only the drawing. Instead of one grob
-per row, each panel gets one image the size of the panel, drawn in Rust
-when ggplot2 draws the panel.</p>
-<p>The drawing code is a port of the parts of Anti-Grain Geometry, the
-library the ragg devices draw with, that outline a stroke and fill it.
-So on ragg the image has the pixels <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> or
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code> would give. Any difference comes from how
-overlapping marks are added up: ragg rounds every pixel to 8 bits after
-each mark, while the image is composited in floating point.</p>
+<p>Some pictures need every row: a noisy line, or points with
+<code>alpha</code>, where each one adds a little ink. For these ggplot2
+builds the layer as usual and only the drawing changes. Each panel
+becomes a single image, drawn in Rust, instead of one object per row.
+The drawing code is a port of Anti-Grain Geometry, the library ragg
+draws with, so on ragg you get the same pixels:</p>
 <p><img src="how-it-works_files/figure-html/image-1.png" class="r-plt" alt="Three square panels. The first shows 30,000 translucent clay points drawn by geom_point(), the second the same points drawn by geom_point_fast(); the two look the same. The third panel shades each pixel by how much the two images differ, from cream for no difference to dark blue for the largest, 10 of 255 levels; the differences lie in the dense parts of the cloud, where many translucent points overlap." width="100%"></p>
-<p>In the figure, 30,000 points with <code>alpha = 0.1</code> differ by
-up to 10 of 255 levels, and only where points overlap; at that size the
-eye cannot tell the two apart. Measured on larger tests against
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> on ragg at 72, 150 and 300 dpi, no pixel
-inside the panel differed by more than 14 levels. For a line or path of
-one opaque colour the image is <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>’s pixel for
-pixel, apart from a one-level difference in pixels that are exactly half
-covered by black. Opaque rects, tiles and bars give identical images.
-Other devices anti-alias in their own way, so there the image is close
-to their drawing rather than the same, and a vector device (pdf, svg)
-gets an image in place of vector shapes.</p>
-<p>Drawing every row costs more than drawing a reduced line, but far
-less than a grob per row. A noisy line of 10 million rows takes 0.67
-seconds as an image, 0.19 seconds from its M4 rows, and 12.0 seconds
-with <code><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line()</a></code>. <code><a href="../reference/geom_line_fast.html">geom_line_fast()</a></code> chooses for
-you: it draws a line as an image when its rows travel up and down
-noticeably more than its M4 rows do, and from the M4 rows otherwise.
-<code>raster = TRUE</code> or <code>FALSE</code> overrides the
-choice.</p>
+<p>The only differences come from adding up translucent marks where they
+pile up, here at most 10 of 255 levels. On other devices the image is
+close to what the device would draw, and on pdf or svg you get an image
+where you’d have had vector shapes.</p>
 </div>
 <div class="section level2">
 <h2 id="counts-per-pixel">Counts per pixel<a class="anchor" aria-label="anchor" href="#counts-per-pixel"></a>
 </h2>
-<p>A scatter plot of a million points mostly shows its own outline: the
-points drawn last cover the ones below. With only x and y mapped,
-<code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code> therefore draws a different picture. It
-counts the points that land in each device pixel and colours each pixel
-by its count, through the fill scale, with a <code>count</code>
-legend.</p>
+<p>A scatter plot of a million points mostly shows its own outline. With
+only x and y mapped, <code><a href="../reference/geom_point_fast.html">geom_point_fast()</a></code> counts the points
+that land in each device pixel and colours the pixel by its count,
+through the fill scale, with a <code>count</code> legend:</p>
 <p><img src="how-it-works_files/figure-html/counts-1.png" class="r-plt" alt="Two panels of the same 500,000 points. Left, drawn by geom_point(): a solid clay disc in which no inner structure is visible. Right, drawn by geom_point_fast() as counts per pixel on a log scale, with a count legend: a broad core, a small tight cluster to its upper right and a thin ring around both are visible." width="100%"></p>
-<p>The scales and legend are still ggplot2’s: the layer hands ggplot2
-the rows that hold the extremes of x and y, so the axes cover the data,
-and one row for each distinct count, so the fill scale learns the range
-of counts. To count in device pixels the layer needs to know where the
-panel will fall, so it lays out a small copy of the plot off-screen
-first, which costs about 50 milliseconds. The log colour scale in the
-figure is an ordinary
-<code>scale_fill_gradientn(transform = "log10")</code>, added as to any
-plot.</p>
-<p>With a discrete <code>colour</code>, each pixel mixes its points’
-colours in proportion to their counts. With a numeric
-<code>colour</code>, each pixel shows the mean of that variable over its
-points; <code>colour_fun</code> picks the minimum, the maximum or the
-last value instead. Setting a <code>size</code>, <code>alpha</code> or
-<code>shape</code> switches to drawing the points themselves, as in the
-previous section. At 10 million rows the counts take 0.36 seconds
-against 41.5 seconds for <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code>.</p>
-</div>
-<div class="section level2">
-<h2 id="reading-duckdb-arrow-and-parquet-in-batches">Reading DuckDB, Arrow and Parquet in batches<a class="anchor" aria-label="anchor" href="#reading-duckdb-arrow-and-parquet-in-batches"></a>
-</h2>
-<p>Wrap a database table or an Arrow dataset in
-<code><a href="../reference/ggfast_source.html">ggfast_source()</a></code> and the layer reads only the columns the
-plot uses, a million rows at a time. Counts per pixel, bins, counts and
-lines with <code>raster = FALSE</code> combine the batches, so memory
-does not grow with the data. The other layers read the columns they need
-into memory, with a message. Reading in batches saves memory, not time:
-the source is read two or more times per plot.</p>
+<p>With a discrete <code>colour</code> each pixel mixes its points’
+colours, and with a numeric one it shows their mean. Set
+<code>size</code> or <code>alpha</code> and you’re back to drawing the
+points themselves.</p>
 </div>
 <div class="section level2">
 <h2 id="what-stays-ggplot2s">What stays ggplot2’s<a class="anchor" aria-label="anchor" href="#what-stays-ggplot2s"></a>
 </h2>
-<ul>
-<li>Scales, including limits, transformations, <code>oob</code> and
-<code>na.value</code>. The images are drawn through the scales ggplot2
-trained.</li>
-<li>Legends and guides. The only scale a layer adds is the
-<code>alpha</code> scale behind the <code>count</code> legend of a
-discrete colour, and only when you have not added one.</li>
-<li>Facets, free scales, themes, <code><a href="https://ggplot2.tidyverse.org/reference/coord_cartesian.html" class="external-link">coord_cartesian()</a></code> limits
-and <code><a href="https://ggplot2.tidyverse.org/reference/coord_flip.html" class="external-link">coord_flip()</a></code>.</li>
-<li>The arguments: every fast layer takes the arguments of the ggplot2
-layer of the same name.</li>
-</ul>
-</div>
-<div class="section level2">
-<h2 id="when-a-layer-falls-back">When a layer falls back<a class="anchor" aria-label="anchor" href="#when-a-layer-falls-back"></a>
-</h2>
-<p>A fast layer that meets something it does not handle hands the plot
-to the stock ggplot2 layer, in most cases with a message that says why.
-The plot is always right, only slower. Examples are a point shape drawn
-as a letter, dashed segments, segments on a polar coord and boxplots
-with weights. Each layer’s help page lists its cases. A line that cannot
-be drawn as an image, for example because it is dashed, is drawn from
-its M4 rows instead.</p>
-<p>The fast layers rely on parts of ggplot2 4.0 that are not a public
-interface. They are checked once per session; if a future ggplot2
-changes them, the layers take slower paths that give the right picture,
-with one warning. Layers switched on by <code><a href="../reference/ggfast_enable.html">ggfast_enable()</a></code>
-fall back silently.</p>
-</div>
-<div class="section level2">
-<h2 id="limits">Limits<a class="anchor" aria-label="anchor" href="#limits"></a>
-</h2>
-<ul>
-<li>Smooth lines, steps, ribbons, areas and reduced paths differ from
-ggplot2 in anti-aliased edge pixels. Ribbons and areas are never drawn
-as images.</li>
-<li>Stacked areas are reduced only when the groups share their x values
-and have one sign.</li>
-<li>A plain scatter plot shows counts per pixel, and a numeric colour
-alone shows its mean per pixel, not overlapping discs.</li>
-<li>Dense translucent points and overlapping strokes come out slightly
-different from ragg’s 8-bit compositing, up to 21 of 255 levels in the
-densest rug measured.</li>
-<li>On devices other than ragg an image is close to the device’s own
-drawing, not identical; on pdf and svg it is an image.</li>
-<li>Sums of non-integer weights can differ from ggplot2 in the last
-digits.</li>
-<li>Some layers gain little: <code><a href="../reference/geom_rect_fast.html">geom_tile_fast()</a></code> about 1.5
-times, and boxplots with many groups and outliers 1.3 times.
-<code><a href="https://ggplot2.tidyverse.org/reference/geom_tile.html" class="external-link">geom_raster()</a></code> has no fast layer.</li>
-<li>Data sources are read in batches only for counts per pixel, bins,
-counts and lines with <code>raster = FALSE</code>.</li>
-</ul>
-<p>The <a href="internals.html">internals</a> give the exact rules for
-every layer, what each guarantees and how it was measured.</p>
+<p>Scales, legends, facets, themes and coord limits are all ggplot2’s
+own, and the images are drawn through the scales ggplot2 trained.
+Anything you add with <code>scale_*()</code> or <code><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">theme()</a></code>
+works as it would on the ggplot2 layer.</p>
+<p>The <a href="internals.html">internals</a> article has the exact
+rules for each layer.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

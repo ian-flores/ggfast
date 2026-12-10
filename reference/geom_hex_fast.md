@@ -1,18 +1,12 @@
-# Hexagon heatmap that bins in Rust, without the hexbin package
+# Fast hexagon layer for large data
 
 A drop-in for
-[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html):
-the same hexagons, computed faster on large data and without needing the
-hexbin package.
-[`stat_bin_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
-hands the binning to
-[`hexbin::hexbin()`](https://rdrr.io/pkg/hexbin/man/hexbin.html); this
-layer computes the same hexagon lattice in R and assigns rows to
-hexagons in Rust with the same arithmetic as hexbin's Fortran code,
-after replacing the data ggplot2 processes with a few rows per group and
-panel (as
-[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md)
-does).
+[`ggplot2::geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html):
+the same hexagons, with every row counted in Rust, and without needing
+the hexbin package. The exceptions are those of
+[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md).
+Groups with missing or infinite weights are binned by ggplot2's code,
+which needs hexbin.
 
 ## Usage
 
@@ -155,30 +149,6 @@ geom_hex_fast(
 ## Value
 
 A ggplot2 layer.
-
-## Same output as geom_hex()
-
-The layer data equals that of
-[`geom_hex()`](https://ggplot2.tidyverse.org/reference/geom_hex.html)
-with the same `bins` and `binwidth`, with weights, groups, facets with
-fixed or free scales, transformed scales and the same warnings. As for
-[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
-sums of non-integer weights can differ from ggplot2's in the last bits;
-unweighted counts and integer weights are exact.
-
-hexbin's Fortran code decides which of two hexagons a point near their
-common edge belongs to by comparing squared distances. Compilers on
-arm64 (e.g. Apple silicon, as used for the hexbin binaries there) fuse
-the multiply and add in that comparison and compilers on x86 do not, so
-a point within about 1e-16 (relative) of a hexagon edge can land in a
-different hexagon on the two platforms. This layer does the same as
-hexbin on each: fused on arm64, not fused elsewhere.
-
-Groups whose weights are missing or infinite, or whose data does not fit
-hexbin's lattice (hexbin would stop with an error), are binned by
-ggplot2's own code, which needs hexbin. The cases that are not reduced
-are those listed for
-[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md).
 
 ## Examples
 

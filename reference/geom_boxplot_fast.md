@@ -1,15 +1,12 @@
-# Boxplots whose statistics are computed in Rust
+# Fast boxplot layer for large data
 
 A drop-in for
-[`geom_boxplot()`](https://ggplot2.tidyverse.org/reference/geom_boxplot.html):
-the same boxes, whiskers, outliers and notches, computed faster on large
-data. Before ggplot2 processes the data, the layer replaces it with a
-few rows per group and panel that give the scales the same ranges and
-levels; the quantiles, outliers and counts of every group are computed
-from all rows in Rust, in parallel across groups, and
-[`stat_boxplot()`](https://ggplot2.tidyverse.org/reference/geom_boxplot.html)'s
-own code builds the rest of each box. See the [internals
-article](https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries).
+[`ggplot2::geom_boxplot()`](https://ggplot2.tidyverse.org/reference/geom_boxplot.html):
+the same boxes, whiskers, outliers and notches, computed from every row
+in Rust.
+[`layer_data()`](https://ggplot2.tidyverse.org/reference/ggplot_build.html)
+is identical to
+[`geom_boxplot()`](https://ggplot2.tidyverse.org/reference/geom_boxplot.html)'s.
 
 ## Usage
 
@@ -244,37 +241,16 @@ geom_boxplot_fast(
 
 A ggplot2 layer.
 
-## Same output as geom_boxplot()
+## Details
 
-The layer data
-([`layer_data()`](https://ggplot2.tidyverse.org/reference/ggplot_build.html))
-equals that of
-[`geom_boxplot()`](https://ggplot2.tidyverse.org/reference/geom_boxplot.html)
-with the same arguments: the five statistics, every outlier (in data
-order, as ggplot2 returns them), notches, `width`, `varwidth`, `coef`,
-orientation (`aes(value, group)` gives horizontal boxes, as with
-[`geom_boxplot()`](https://ggplot2.tidyverse.org/reference/geom_boxplot.html)),
-discrete or continuous positions (a continuous x needs `aes(group = )`,
-e.g. `cut_width(x, 1)`), positions `"dodge2"` and `"dodge"` with fill
-groups, facets with fixed or free scales, transformed scales (e.g.
-[`scale_y_log10()`](https://ggplot2.tidyverse.org/reference/scale_continuous.html)),
-and the same "Removed n rows" warnings. The quantiles are R's
-`quantile(type = 7)`: selected order statistics combined with the same
-arithmetic, so they are identical, not approximately equal.
+ggplot2's own code computes the boxes, with a message, for weighted
+boxplots, `quantile.type` other than 7, position scale limits, a scale
+`na.value` or a binned position scale.
 
-What is computed by ggplot2's own code instead, with one message:
-weighted boxplots (`aes(weight = )`, which ggplot2 computes with the
-quantreg package), `quantile.type` other than 7, and layers the
-reduction cannot model exactly (position scale limits, a scale
-`na.value`, a binned position scale, a continuous aesthetic other than
-x, y and group, a position of another class).
-[`stage()`](https://ggplot2.tidyverse.org/reference/aes_eval.html) and
-other stats are left to ggplot2 without a message.
-
-The outliers are data the geom draws: a layer with many outliers (heavy
-tails, many rows) still draws each one, as
-[`geom_boxplot()`](https://ggplot2.tidyverse.org/reference/geom_boxplot.html)
-does; use `outliers = FALSE` to leave them out of the drawing.
+Every outlier is still drawn, as with
+[`geom_boxplot()`](https://ggplot2.tidyverse.org/reference/geom_boxplot.html).
+With many groups and heavy tails that drawing is most of the time;
+`outliers = FALSE` leaves them out.
 
 ## Examples
 

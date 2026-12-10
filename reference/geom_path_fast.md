@@ -1,15 +1,14 @@
-# Path layer reduced to a quarter pixel, or drawn as an image
+# Fast path layer for large data
 
 A drop-in for
+[`ggplot2::geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html).
+A path is drawn from a row each time it has moved a quarter of a pixel,
+which keeps it within 0.35 pixels of the full path, so a finely sampled
+track shrinks a lot. A dense path such as a random walk, whose rows are
+a pixel or more apart, gains nothing from that and is drawn as one image
+per panel instead, with the same pixels as
 [`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-that draws the same path faster on large data: a dense path, such as a
-random walk, as one image per panel, stroked the way ragg strokes a
-polyline, which on ragg has the same pixels as
-[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html);
-any other path from a row each time it has moved a quarter of a pixel,
-which stays within 0.35 px of the full path. Rows are drawn in data
-order and x need not be monotone, so the reduction works in the plane,
-not on x buckets.
+on ragg.
 
 ## Usage
 
@@ -144,20 +143,18 @@ geom_path_fast(
 
 - n_bins:
 
-  Number of tolerance units across the x and y windows (one number for
-  both, or two); overrides `multiplier`.
+  Number of tolerance steps across the x and y range (one number for
+  both, or two). Overrides `multiplier`.
 
 - multiplier:
 
-  Tolerance units per device pixel when `n_bins` is `NULL`.
+  Tolerance steps per device pixel when `n_bins` is `NULL`.
 
 - raster:
 
-  `NA` (default) draws a dense path as an image (see Details), `TRUE`
-  always when supported, `FALSE` never (the reduced rows are drawn). The
-  default comes from the option `ggfast.raster` (`NA` when it is not
-  set), as for
-  [`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md).
+  `NA` (the default) draws a dense path as an image, `TRUE` always when
+  it can, `FALSE` never. The default comes from the option
+  `ggfast.raster`.
 
 - na.rm:
 
@@ -183,91 +180,17 @@ geom_path_fast(
 
 ## Details
 
-The tolerance is a unit of `1 / multiplier` device pixels (a quarter of
-a pixel by default), measured in the scales' transformed space. Within
-each group the path is walked in data order. The layer keeps the first
-row, then every row that is more than one unit away (in x or in y) from
-the last row it kept, and the last row before every break and at the
-end. This is radial-distance simplification with a square neighbourhood.
+Groups, facets, missing values and
+[`coord_flip()`](https://ggplot2.tidyverse.org/reference/coord_flip.html)
+work as in
+[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html).
+These cases are drawn another way, with a message:
 
-Guarantee: every point of the reduced path is within `sqrt(2)` units of
-the full path and vice versa, i.e. at most `sqrt(2) / multiplier` device
-pixels (0.35 px by default). Each dropped stretch stays within one unit
-of the kept row it started from, and the reduced segment that replaces
-it starts at that row and ends where the full path leaves the square.
-The unit is based on the device size, so the panel's own margins, facets
-and axis expansion only make it smaller.
+- On a non-linear coord every row is drawn.
 
-How much the data shrinks depends on the path: about `multiplier` rows
-per pixel of path length are kept, so a densely sampled track (many rows
-per pixel of length) shrinks a lot, while a path whose consecutive rows
-are a pixel or more apart (e.g. a long random walk) keeps nearly every
-row.
-
-Such dense paths are drawn as one image per panel instead ("raster
-mode"): when the reduction would keep more than one row per 16 device
-pixels and more than one row in 16 (or always with `raster = TRUE`),
-every row is kept in the layer and the path is drawn when the panel is
-drawn, at the device's resolution, the way ragg draws a polyline: the
-same stroke outline (AGG's round joins and caps) and the same coverage
-arithmetic, clipped to the panel as ragg clips it. ggplot2 gets a few
-rows (one per group and two per panel) for the scales and the legend.
-With ragg the image is the same as
-[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)'s,
-pixel for pixel, for paths of one opaque colour (except the alpha 128
-case below); where pieces of a path (split by `NA`) or groups overlap
-with `alpha` below 1 or in different colours, the colours are composited
-in floating point rather than in 8 bits per piece, within 3 levels of
-255; a pixel covered exactly half by black ink is stored with red 1, as
-R cannot store black at alpha 128 in an image. Other devices draw lines
-with their own anti-aliasing, so there the image is close to, not the
-same as,
-[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html);
-on vector devices (pdf, svg) the layer is an image. Raster mode needs a
-solid linetype, round joins (the default), no arrow, the identity
-position and `colour`, `alpha` and `linewidth` constant within each
-group (as
-[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-then draws each group as one polyline); otherwise, and when the coord
-does not clip to the panel, the reduced rows are drawn, with a message.
-[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-layers switched by
-[`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-use raster mode under the same conditions. The stroking code is a port
-to Rust of parts of Anti-Grain Geometry 2.4 (see the LICENSE.note file);
-[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md)
-and
-[`geom_step_fast()`](https://ian-flores.github.io/ggfast/reference/geom_step_fast.md)
-use it too.
-
-Groups follow ggplot2 (the `group` aesthetic if mapped, otherwise every
-discrete mapped aesthetic, within each facet panel); rows of a group
-need not be contiguous. A run of rows with a missing x or y breaks the
-path as in
-[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html)
-and keeps its first and last row; rows with an infinite coordinate are
-all kept. Facets with free scales use each panel's own range.
-Transformed scales, coord and scale limits,
-[`coord_flip()`](https://ggplot2.tidyverse.org/reference/coord_flip.html),
-non-linear coords (the full data is drawn, with a message) and small
-data (at most `4 * n_bins` rows, drawn as it is) work as in
-[`geom_line_fast()`](https://ian-flores.github.io/ggfast/reference/geom_line_fast.md).
-Arrows are drawn at the same ends.
-
-## Not pixel-identical to geom_path()
-
-This section is about the reduced rows; raster mode is described above
-(measured on a 1e6-row random walk at 1600 x 1000 px: 0.005 percent of
-the pixels differed, by one level, all from the alpha 128 case).
-Measured on a 1e6-row spiral drawn to a 1600 x 1000 ragg PNG with the
-default `multiplier = 4`. The layer kept 3.9 percent of the rows. With a
-smooth spiral the two images were nearly identical (mean grayscale
-difference over ink pixels 0.1 of 255, no pixel off by more than 64
-levels). With small random jitter on every row (about 0.04 px) the full
-path zigzags hundreds of times per pixel and its strokes pile up into a
-solid band, while the reduced path is a single anti-aliased line, so it
-is lighter (mean difference over ink pixels 104); in both cases every
-ink pixel of either image was within 1 px of ink in the other.
+- A dashed path, an arrow, a join other than round, or a colour, alpha
+  or width that changes along a group can't be drawn as an image, so the
+  reduced rows are drawn.
 
 ## Examples
 
@@ -290,8 +213,7 @@ invisible(ggplot_build(p))
 p@layers[[1]]$last_reduction$n_out
 #> [1] 3
 
-# A random walk: nearly every row is a quarter pixel or more from the
-# last, so the path is drawn as an image
+# A random walk keeps nearly every row, so it is drawn as an image
 walk <- data.frame(x = cumsum(rnorm(n)), y = cumsum(rnorm(n)))
 p <- ggplot(walk, aes(x, y)) + geom_path_fast()
 p

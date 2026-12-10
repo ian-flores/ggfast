@@ -41,7 +41,7 @@
     <div class="section level2">
       <h2 id="lines-and-paths">Lines and paths<a class="anchor" aria-label="anchor" href="#lines-and-paths"></a></h2>
 
-      <div class="section-desc"><p>Drop-ins for the ggplot2 layers of the same name without <code>_fast</code>. A noisy line or dense path is drawn as an exact image; otherwise the layer keeps the rows that give every pixel column its extremes.</p></div>
+
 
       <dl></dl></div><div class="section level2">
 
@@ -53,39 +53,39 @@
           <code><a href="geom_line_fast.html">geom_line_fast()</a></code>
 
         </dt>
-        <dd>Line layer drawn as an exact image, or from each pixel column's extremes</dd>
+        <dd>Fast line layer for large data</dd>
 
         <dt>
 
           <code><a href="geom_step_fast.html">geom_step_fast()</a></code>
 
         </dt>
-        <dd>Step layer drawn as an exact image, or from each pixel column's extremes</dd>
+        <dd>Fast step layer for large data</dd>
 
         <dt>
 
           <code><a href="geom_path_fast.html">geom_path_fast()</a></code>
 
         </dt>
-        <dd>Path layer reduced to a quarter pixel, or drawn as an image</dd>
+        <dd>Fast path layer for large data</dd>
 
         <dt>
 
           <code><a href="geom_ribbon_fast.html">geom_ribbon_fast()</a></code>
 
         </dt>
-        <dd>Ribbon layer that keeps each pixel column's extremes</dd>
+        <dd>Fast ribbon layer for large data</dd>
 
         <dt>
 
           <code><a href="geom_area_fast.html">geom_area_fast()</a></code>
 
         </dt>
-        <dd>Area layer that keeps each pixel column's extremes</dd>
+        <dd>Fast area layer for large data</dd>
       </dl></div><div class="section level2">
       <h2 id="points">Points<a class="anchor" aria-label="anchor" href="#points"></a></h2>
 
-      <div class="section-desc"><p>A drop-in for <code><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point()</a></code> that draws one image per panel: counts per pixel, a summary of a numeric colour, or the points themselves.</p></div>
+      <div class="section-desc"><p>Counts per pixel, a summary of a numeric colour, or the points themselves.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -97,11 +97,11 @@
           <code><a href="geom_point_fast.html">geom_point_fast()</a></code>
 
         </dt>
-        <dd>Scatter layer for big data, drawn as one image per panel</dd>
+        <dd>Fast scatter layer for large data</dd>
       </dl></div><div class="section level2">
       <h2 id="bins-and-counts">Bins and counts<a class="anchor" aria-label="anchor" href="#bins-and-counts"></a></h2>
 
-      <div class="section-desc"><p>The same layer data as the ggplot2 layers; every row is counted in Rust.</p></div>
+
 
       <dl></dl></div><div class="section level2">
 
@@ -113,46 +113,46 @@
           <code><a href="geom_histogram_fast.html">geom_histogram_fast()</a></code>
 
         </dt>
-        <dd>Histogram layer that bins in Rust</dd>
+        <dd>Fast histogram layer for large data</dd>
 
         <dt>
 
           <code><a href="geom_freqpoly_fast.html">geom_freqpoly_fast()</a></code>
 
         </dt>
-        <dd>Frequency polygon layer that bins in Rust</dd>
+        <dd>Fast frequency polygon layer for large data</dd>
 
         <dt>
 
           <code><a href="geom_bin_2d_fast.html">geom_bin_2d_fast()</a></code>
 
         </dt>
-        <dd>Heatmap of 2D bin counts that bins in Rust</dd>
+        <dd>Fast 2D bin layer for large data</dd>
 
         <dt>
 
           <code><a href="geom_hex_fast.html">geom_hex_fast()</a></code>
 
         </dt>
-        <dd>Hexagon heatmap that bins in Rust, without the hexbin package</dd>
+        <dd>Fast hexagon layer for large data</dd>
 
         <dt>
 
           <code><a href="geom_bar_fast.html">geom_bar_fast()</a></code>
 
         </dt>
-        <dd>Bar chart of counts that counts in Rust</dd>
+        <dd>Fast bar chart layer for large data</dd>
 
         <dt>
 
           <code><a href="geom_count_fast.html">geom_count_fast()</a></code>
 
         </dt>
-        <dd>Counts of overlapping points that counts in Rust</dd>
+        <dd>Fast count layer for large data</dd>
       </dl></div><div class="section level2">
       <h2 id="densities">Densities<a class="anchor" aria-label="anchor" href="#densities"></a></h2>
 
-      <div class="section-desc"><p>The same layer data as the ggplot2 layers, to rounding; the passes over every row run in Rust.</p></div>
+
 
       <dl></dl></div><div class="section level2">
 
@@ -164,18 +164,18 @@
           <code><a href="geom_density_fast.html">geom_density_fast()</a></code>
 
         </dt>
-        <dd>Smoothed density layer that bins in Rust</dd>
+        <dd>Fast density layer for large data</dd>
 
         <dt>
 
           <code><a href="geom_density_2d_fast.html">geom_density_2d_fast()</a></code> <code><a href="geom_density_2d_fast.html">geom_density_2d_filled_fast()</a></code>
 
         </dt>
-        <dd>2D density contours with the kernel sums in Rust</dd>
+        <dd>Fast 2D density layers for large data</dd>
       </dl></div><div class="section level2">
       <h2 id="boxplots-violins-and-summaries">Boxplots, violins and summaries<a class="anchor" aria-label="anchor" href="#boxplots-violins-and-summaries"></a></h2>
 
-      <div class="section-desc"><p>The same layer data as the ggplot2 layers; each group is summarised from every row in Rust.</p></div>
+
 
       <dl></dl></div><div class="section level2">
 
@@ -187,25 +187,25 @@
           <code><a href="geom_boxplot_fast.html">geom_boxplot_fast()</a></code>
 
         </dt>
-        <dd>Boxplots whose statistics are computed in Rust</dd>
+        <dd>Fast boxplot layer for large data</dd>
 
         <dt>
 
           <code><a href="geom_violin_fast.html">geom_violin_fast()</a></code>
 
         </dt>
-        <dd>Violins whose densities are computed in Rust</dd>
+        <dd>Fast violin layer for large data</dd>
 
         <dt>
 
           <code><a href="stat_summary_fast.html">stat_summary_fast()</a></code>
 
         </dt>
-        <dd>Summaries of y at each x, computed in Rust</dd>
+        <dd>Fast summary layer for large data</dd>
       </dl></div><div class="section level2">
       <h2 id="small-marks-and-bars">Small marks and bars<a class="anchor" aria-label="anchor" href="#small-marks-and-bars"></a></h2>
 
-      <div class="section-desc"><p>ggplot2 builds the layer as usual; each panel is drawn as one image, every mark as ragg draws it.</p></div>
+
 
       <dl></dl></div><div class="section level2">
 
@@ -217,18 +217,18 @@
           <code><a href="geom_segment_fast.html">geom_segment_fast()</a></code> <code><a href="geom_segment_fast.html">geom_spoke_fast()</a></code> <code><a href="geom_segment_fast.html">geom_rug_fast()</a></code>
 
         </dt>
-        <dd>Segments, spokes and rugs drawn as one image per panel</dd>
+        <dd>Fast segment, spoke and rug layers for large data</dd>
 
         <dt>
 
           <code><a href="geom_rect_fast.html">geom_rect_fast()</a></code> <code><a href="geom_rect_fast.html">geom_tile_fast()</a></code> <code><a href="geom_rect_fast.html">geom_col_fast()</a></code>
 
         </dt>
-        <dd>Rects, tiles and bars drawn as one image per panel</dd>
+        <dd>Fast rect, tile and bar layers for large data</dd>
       </dl></div><div class="section level2">
       <h2 id="everywhere-at-once">Everywhere at once<a class="anchor" aria-label="anchor" href="#everywhere-at-once"></a></h2>
 
-      <div class="section-desc"><p>Switch plain ggplot2 layers on large data to the fast layers for the session, without editing code.</p></div>
+
 
       <dl></dl></div><div class="section level2">
 
@@ -240,11 +240,11 @@
           <code><a href="ggfast_enable.html">ggfast_enable()</a></code> <code><a href="ggfast_enable.html">ggfast_disable()</a></code> <code><a href="ggfast_enable.html">ggfast_enabled()</a></code>
 
         </dt>
-        <dd>Use the fast layers for every large plot, without changing any code</dd>
+        <dd>Use the fast layers for every large plot</dd>
       </dl></div><div class="section level2">
       <h2 id="data-that-does-not-fit-in-memory">Data that does not fit in memory<a class="anchor" aria-label="anchor" href="#data-that-does-not-fit-in-memory"></a></h2>
 
-      <div class="section-desc"><p>Read DuckDB, database, Arrow and Parquet data in batches instead of as a data frame.</p></div>
+
 
       <dl></dl></div><div class="section level2">
 
@@ -260,7 +260,7 @@
       </dl></div><div class="section level2">
       <h2 id="lower-level-layers">Lower-level layers<a class="anchor" aria-label="anchor" href="#lower-level-layers"></a></h2>
 
-      <div class="section-desc"><p>Layers that reduce later, while ggplot2 builds or draws the plot. They are slower, and are the fallbacks of the fast layers.</p></div>
+      <div class="section-desc"><p>Slower layers that the fast layers fall back to.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -290,7 +290,7 @@
       </dl></div><div class="section level2">
       <h2 id="kernels">Kernels<a class="anchor" aria-label="anchor" href="#kernels"></a></h2>
 
-      <div class="section-desc"><p>The Rust reduction kernels, callable directly, and plain R versions of the same computations.</p></div>
+      <div class="section-desc"><p>The Rust kernels, and plain R versions for comparison.</p></div>
 
       <dl></dl></div><div class="section level2">
 

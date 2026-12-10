@@ -1,17 +1,10 @@
-# Frequency polygon layer that bins in Rust
+# Fast frequency polygon layer for large data
 
 A drop-in for
-[`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html):
-the same lines, computed faster on large data.
-[`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html)
-is
-[`stat_bin()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html)
-with `pad = TRUE` drawn with
-[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html);
-this layer bins with the same fast stat and the same data reduction as
-[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md),
-and draws with
-[`geom_path()`](https://ggplot2.tidyverse.org/reference/geom_path.html).
+[`ggplot2::geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html):
+the same lines, counted as
+[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md)
+counts them, with the same exceptions.
 
 ## Usage
 
@@ -147,24 +140,6 @@ geom_freqpoly_fast(
 ## Value
 
 A ggplot2 layer.
-
-## Same output as geom_freqpoly()
-
-The layer data equals that of
-[`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html)
-with the same arguments, in the same cases and with the same exceptions
-as listed for
-[`geom_histogram_fast()`](https://ian-flores.github.io/ggfast/reference/geom_histogram_fast.md)
-(sums of non-integer weights can differ in the last bits). With a `stat`
-other than `"bin"` there is nothing to bin, and the layer is
-[`geom_freqpoly()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html)'s,
-with a message.
-
-[`stat_bin()`](https://ggplot2.tidyverse.org/reference/geom_histogram.html)
-with `geom = "line"`, `"step"`, `"area"` or `"point"` uses the same
-stat;
-[`ggfast_enable()`](https://ian-flores.github.io/ggfast/reference/ggfast_enable.md)
-switches those layers too.
 
 ## Examples
 
