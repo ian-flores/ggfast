@@ -70,6 +70,15 @@ cfg <- if (is_debug) "debug" else "release"
   ""
 )
 
+# The document binary regenerates R/extendr-wrappers.R. It links against
+# libR and has to run on the build machine, neither of which is possible
+# when cross-compiling for webR, so there the committed wrappers are used.
+.document <- ifelse(
+  is_wasm,
+  "echo \"Skipping wrapper generation for WebR\"",
+  "cargo run @CRAN_FLAGS@ --bin document --manifest-path=./rust/Cargo.toml --target-dir $(TARGET_DIR) @TARGET@"
+)
+
 # read in the Makevars.in file checking
 is_windows <- .Platform[["OS.type"]] == "windows"
 
@@ -97,7 +106,8 @@ if (file.exists(mv_ofp)) {
 mv_txt <- readLines(mv_fp)
 
 # replace placeholder values
-new_txt <- gsub("@CRAN_FLAGS@", .cran_flags, mv_txt) |>
+new_txt <- gsub("@DOCUMENT@", .document, mv_txt, fixed = TRUE) |>
+  gsub("@CRAN_FLAGS@", .cran_flags, x = _) |>
   gsub("@PROFILE@", .profile, x = _) |>
   gsub("@CLEAN_TARGET@", .clean_targets, x = _) |>
   gsub("@LIBDIR@", .libdir, x = _) |>

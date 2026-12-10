@@ -17,6 +17,10 @@ static THREADS: AtomicUsize = AtomicUsize::new(0);
 static POOL: Mutex<Option<(usize, Arc<rayon::ThreadPool>)>> = Mutex::new(None);
 
 fn effective_threads() -> usize {
+    // WebAssembly builds of R (webR) cannot start threads.
+    if cfg!(target_family = "wasm") {
+        return 1;
+    }
     let n = THREADS.load(Ordering::Relaxed);
     if n == 0 {
         std::thread::available_parallelism()
@@ -34,12 +38,16 @@ fn with_pool<T: Send, F: FnOnce() -> T + Send>(f: F) -> T {
         match &*guard {
             Some((k, p)) if *k == n => p.clone(),
             _ => {
-                let p = Arc::new(
-                    rayon::ThreadPoolBuilder::new()
-                        .num_threads(n)
-                        .build()
-                        .expect("failed to build thread pool"),
-                );
+                // On WebAssembly the calling thread is the pool's only
+                // worker, so nothing is spawned. n is always 1 there, so
+                // the pool is built once and the thread registered once.
+                let builder = rayon::ThreadPoolBuilder::new().num_threads(n);
+                let builder = if cfg!(target_family = "wasm") {
+                    builder.use_current_thread()
+                } else {
+                    builder
+                };
+                let p = Arc::new(builder.build().expect("failed to build thread pool"));
                 *guard = Some((n, p.clone()));
                 p
             }
