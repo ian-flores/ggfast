@@ -198,37 +198,16 @@ bins_stats <- c(bins_stats, list(count = StatCountFast, sum = StatSumFast))
 # Constructors
 # ---------------------------------------------------------------------------
 
-#' Bar chart of counts that counts in Rust
+#' Fast bar chart layer for large data
 #'
-#' A drop-in for `geom_bar()`: the same bars, computed faster on large data.
-#' `stat_count()` is already vectorised; most of the time `geom_bar()`
-#' spends on large data goes into ggplot2 evaluating, transforming, mapping
-#' and splitting every row before the stat sums them. This layer counts the
-#' rows per position, group and panel in Rust and hands ggplot2 one row per
-#' distinct position, group and panel instead; `stat_count()` then sums the
-#' counts those rows carry. See the
-#' [internals article](https://ian-flores.github.io/ggfast/articles/internals.html#bars-and-counts).
+#' A drop-in for [ggplot2::geom_bar()]: the same bars, with the rows counted
+#' in Rust, so ggplot2 sees one row per bar. `layer_data()` is identical to
+#' `geom_bar()`'s, except that sums of non-integer weights can differ in the
+#' last digits.
 #'
-#' @section Same output as geom_bar():
-#' The layer data (`layer_data()`) equals that of `geom_bar()` with the same
-#' arguments: `count`, `prop`, `width` (given or computed from the data),
-#' `just`, orientation, positions (`"stack"`, `"dodge"`, `"dodge2"`,
-#' `"fill"`, `"identity"`), groups and discrete `fill` or `colour`, facets
-#' with fixed or free scales, after-stat mappings such as
-#' `aes(y = after_stat(prop))`, and the same warnings (e.g. "Removed n rows"
-#' for missing or infinite continuous x). x can be a factor (unused levels
-#' kept or dropped as the scale says), character, logical (with an NA
-#' level), integer, numeric or Date, also on a transformed scale.
-#' Unweighted counts and counts with integer weights are exact; weighted
-#' counts are sums of doubles and can differ from ggplot2's in the last
-#' bits, because the order of the additions differs.
-#'
-#' What changes the method, not the result: with discrete scale limits,
-#' `na.translate = FALSE` and missing x, continuous scale limits, a scale
-#' `na.value`, a binned position scale, `stage()`, a continuous aesthetic
-#' other than x / y / weight / group, weights that are not all finite, or
-#' an x of another class, the data is not reduced and ggplot2 counts every
-#' row as usual.
+#' With scale limits, a scale `na.value`, a binned position scale, a
+#' continuous aesthetic other than x, y and weight, or non-finite weights,
+#' ggplot2 counts every row as usual.
 #'
 #' @inheritParams ggplot2::geom_bar
 #' @inheritParams geom_histogram_fast
@@ -290,29 +269,12 @@ geom_bar_fast <- function(mapping = NULL, data = NULL, stat = "count", position 
   bins_fast_layer(base, "count", "LayerBarFast", "geom_bar_fast")
 }
 
-#' Counts of overlapping points that counts in Rust
+#' Fast count layer for large data
 #'
-#' A drop-in for `geom_count()`: the same points, sized by the number of
-#' rows at each x, y location, computed faster on large data. The layer
-#' counts the rows per location, group and panel in Rust and hands ggplot2
-#' one row per distinct location, group and panel; `stat_sum()` then sums
-#' the counts those rows carry (as [geom_bar_fast()] does for
-#' `stat_count()`).
-#'
-#' @section Same output as geom_count():
-#' The layer data equals that of `geom_count()` with the same arguments:
-#' `n` and `prop` (also with `aes(size = after_stat(prop), group = ...)`),
-#' with weights, discrete or continuous x and y (also on transformed
-#' scales), discrete colour or other aesthetics, facets with fixed or free
-#' scales, and the same "Removed n rows" warnings. Unweighted counts and
-#' counts with integer weights are exact; sums of double weights can differ
-#' from ggplot2's in the last bits. The cases that are not reduced are those
-#' listed for [geom_bar_fast()].
-#'
-#' The gain is large when many rows share a location (discrete or rounded
-#' data, which is what `geom_count()` is for); with mostly distinct
-#' locations there is little to gain, as ggplot2 still gets one row per
-#' location.
+#' A drop-in for [ggplot2::geom_count()]: the same sized points, with the
+#' rows at each location counted in Rust. The exceptions are those of
+#' [geom_bar_fast()]. It helps most when many rows share a location, which
+#' is what `geom_count()` is for.
 #'
 #' @inheritParams ggplot2::geom_count
 #' @inheritParams geom_histogram_fast

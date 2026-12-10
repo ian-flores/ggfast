@@ -4,7 +4,7 @@
 \alias{geom_segment_fast}
 \alias{geom_spoke_fast}
 \alias{geom_rug_fast}
-\title{Segments, spokes and rugs drawn as one image per panel}
+\title{Fast segment, spoke and rug layers for large data}
 \usage{
 geom_segment_fast(
   mapping = NULL,
@@ -163,52 +163,18 @@ bottom, and left.}
 A ggplot2 layer.
 }
 \description{
-Drop-ins for \code{geom_segment()}, \code{geom_spoke()} and \code{geom_rug()} that draw
-the same strokes faster on large data: on ragg the same pixels, except
-where strokes overlap, which differ by a few levels of 255. ggplot2
-builds the layer as usual (stat, position, scales, legend); only the
-drawing changes. Instead of one grid segment per row,
-each panel is one image in which every segment is stroked the way ragg
-strokes a line (the same outline, line ends and coverage arithmetic,
-clipped to the panel as ragg clips it) and composited in data order.
-The cost of a row is then a few hundred nanoseconds in Rust instead of a
-call into the graphics device.
+Drop-ins for \code{\link[ggplot2:geom_segment]{ggplot2::geom_segment()}}, \code{\link[ggplot2:geom_spoke]{ggplot2::geom_spoke()}} and
+\code{\link[ggplot2:geom_rug]{ggplot2::geom_rug()}}. ggplot2 builds the layer as usual and each panel
+is drawn as one image. On ragg the pixels are the same, except where
+strokes overlap, which can differ by a few levels of 255. On other
+devices the image is close to their own drawing, and on pdf or svg it is
+an image.
 }
-\section{Same pixels as geom_segment(), except where strokes overlap}{
-
-On ragg every segment covers the same pixels with the same coverage as
-with the stock layer. Where segments do not overlap the pixels are the
-same; where several overlap, ragg composites each segment in 8 bits and
-the image composites in floating point, so overlapping anti-aliased
-edges and translucent segments differ by a few levels of 255. Measured
-2026-12-08 on 3,000 random segments and rugs at 500 x 350 px: at most 2
-levels for segments of one opaque colour, at most 4 with \code{alpha = 0.5}
-and three colours, at most 3 for a rug of one colour and 5 with
-\code{alpha = 0.3}. At 1e6 and 1e7 rows (1600 x 1000 px): segments of one
-colour at most 2 levels, three colours with \code{alpha = 0.5} at most 8
-levels. Where many partly covered or translucent strokes pile up, ragg's
-8-bit compositing stops short of the full colour (a pixel stays up to
-about 1 / (2 * a) levels from it, a being the stroke's coverage times
-its alpha) and the image does not: a rug of 1e6 or 1e7 rows differed by
-up to 21 levels in 0.09 percent of the pixels.
-Other devices anti-alias in their own way, so there the image is close
-to, not the same as, the stock layer's; on vector devices (pdf, svg)
-the layer is an image.
-
-A rug of one colour and line width (the usual case) is drawn by grouping
-the rows whose strokes have the same integer outline in AGG's subpixel
-grid: each outline is rasterised once and composited as many times as
-rows have it, which gives the image of drawing every row up to
-floating-point rounding (within one level).
+\details{
+The ggplot2 layer draws the panel instead, with a message, for arrows,
+dashed lines, \code{outside = TRUE} rugs, non-linear coords and
+\code{clip = "off"}.
 }
-
-\section{When the ggplot2 layer draws it instead}{
-
-A panel is drawn by the stock geom, with one message, when the coord is
-not linear or does not clip to the panel (\code{clip = "off"}), with arrows,
-a linetype other than solid, or a rug with \code{outside = TRUE}.
-}
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(

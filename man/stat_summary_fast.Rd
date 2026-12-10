@@ -2,7 +2,7 @@
 % Please edit documentation in R/stat_summary.R
 \name{stat_summary_fast}
 \alias{stat_summary_fast}
-\title{Summaries of y at each x, computed in Rust}
+\title{Fast summary layer for large data}
 \usage{
 stat_summary_fast(
   mapping = NULL,
@@ -130,42 +130,20 @@ the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{ann
 A ggplot2 layer.
 }
 \description{
-A drop-in for \code{stat_summary()} for the summaries used on large data:
+A drop-in for \code{\link[ggplot2:stat_summary]{ggplot2::stat_summary()}} for the common summaries:
 \code{fun.data = mean_se} (the default), \code{mean_sdl}, \code{mean_cl_normal} and
-\code{median_hilow}, and \code{fun}, \code{fun.min} and \code{fun.max} given as \code{mean},
-\code{median}, \code{min}, \code{max}, \code{sum} or \code{length} (the functions themselves or
-their names). These are computed from all rows in Rust, in one parallel
-pass over all groups; before ggplot2 processes the data, the layer
-replaces it with one row per group, x value and panel. See the
-\href{https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries}{internals article}.
+\code{median_hilow}, and \code{fun}, \code{fun.min} and \code{fun.max} set to \code{mean},
+\code{median}, \code{min}, \code{max}, \code{sum} or \code{length}. They are computed from every
+row in Rust. Medians, minima, maxima and counts are identical to
+ggplot2's, and means agree to about 1e-12.
 }
-\section{Same output as stat_summary()}{
-
-The layer data equals that of \code{stat_summary()} with the same arguments,
-with discrete or continuous x, orientation, groups, facets with fixed or
-free scales, transformed scales, \code{fun.args} (\code{mult} and \code{conf.int}, as
-the summary functions take them) and the same "Removed n rows" warnings.
-Minima, maxima, medians, quantiles (\code{median_hilow}) and counts are
-identical: they are selected values, and the median of an even number of
-values is \code{mean()} of the same two values. Means, sums, variances and
-what is computed from them are sums of doubles: the layer adds them with
-compensated (Neumaier) summation, accurate to a few units in the last
-place whatever the number of rows, and computes the mean as \code{mean()}
-does (the sum divided by n, then the mean of the residuals added). R
-adds in extended precision on x86 and in double precision elsewhere, so
-its own error grows with the number of rows; the two agree to about
-1e-12 relative on the data in the tests and the benchmarks (see
-\code{vignette("benchmarks", package = "ggfast")}), not to the last bit.
-
-Any other summary (your own function, a formula, other \code{fun.args}) is
-computed by \code{stat_summary()} itself on the full data, without a message:
-the layer then gains nothing. \code{mean_sdl}, \code{mean_cl_normal} and
-\code{median_hilow} call the Hmisc package in ggplot2; without Hmisc
-installed they are left to \code{stat_summary()} too. A weight, a continuous
-aesthetic other than x and y, or position scale limits also leave the
-layer to \code{stat_summary()}, with one message.
+\details{
+Any other summary, such as your own function, is computed by
+\code{stat_summary()} on every row, without a message. \code{mean_sdl},
+\code{mean_cl_normal} and \code{median_hilow} need the Hmisc package, as in
+ggplot2. A weight or position scale limits also leave the layer to
+\code{stat_summary()}, with a message.
 }
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(

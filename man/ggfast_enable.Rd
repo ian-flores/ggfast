@@ -4,7 +4,7 @@
 \alias{ggfast_enable}
 \alias{ggfast_disable}
 \alias{ggfast_enabled}
-\title{Use the fast layers for every large plot, without changing any code}
+\title{Use the fast layers for every large plot}
 \usage{
 ggfast_enable(
   lines = TRUE,
@@ -68,13 +68,8 @@ rows than this.}
 \item{summary_rows}{Use the fast path only for boxplot, violin and summary
 layers with more rows than this.}
 
-\item{raster}{How switched \code{geom_line()}, \code{geom_step()} and \code{geom_path()}
-layers are drawn, as the argument of the same name of
-\code{\link[=geom_line_fast]{geom_line_fast()}}, \code{\link[=geom_step_fast]{geom_step_fast()}} and \code{\link[=geom_path_fast]{geom_path_fast()}}: \code{NA}
-draws a noisy line or a dense path as an image, \code{TRUE} always when
-supported, \code{FALSE} never (the reduced rows are drawn). Defaults to the
-option \code{ggfast.raster} (\code{NA} when it is not set), read when
-\code{ggfast_enable()} is called.}
+\item{raster}{How switched lines, steps and paths are drawn, as in
+\code{\link[=geom_line_fast]{geom_line_fast()}}. Defaults to the option \code{ggfast.raster}.}
 
 \item{marks}{Switch \code{geom_segment()}, \code{geom_spoke()}, \code{geom_rug()},
 \code{geom_rect()}, \code{geom_tile()}, \code{geom_col()} and \code{geom_bar(stat = "identity")} layers.}
@@ -92,144 +87,33 @@ names of the layer functions switched on or off. \code{ggfast_enabled()}
 returns \code{TRUE} or \code{FALSE}.
 }
 \description{
-\code{ggfast_enable()} makes plain \code{geom_line()}, \code{geom_step()},
-\code{geom_area()}, \code{geom_ribbon()}, \code{geom_path()} and \code{geom_point()} layers
-draw through \code{\link[=geom_line_fast]{geom_line_fast()}}, \code{\link[=geom_step_fast]{geom_step_fast()}}, \code{\link[=geom_area_fast]{geom_area_fast()}},
-\code{\link[=geom_ribbon_fast]{geom_ribbon_fast()}}, \code{\link[=geom_path_fast]{geom_path_fast()}} and \code{\link[=geom_point_fast]{geom_point_fast()}}, and
-plain \code{geom_histogram()}, \code{geom_freqpoly()}, \code{geom_bin_2d()},
-\code{geom_hex()}, \code{geom_bar()} and \code{geom_count()} layers bin or count through
-\code{\link[=geom_histogram_fast]{geom_histogram_fast()}}, \code{\link[=geom_freqpoly_fast]{geom_freqpoly_fast()}}, \code{\link[=geom_bin_2d_fast]{geom_bin_2d_fast()}},
-\code{\link[=geom_hex_fast]{geom_hex_fast()}}, \code{\link[=geom_bar_fast]{geom_bar_fast()}} and \code{\link[=geom_count_fast]{geom_count_fast()}}, and
-plain \code{geom_density()}, \code{geom_density_2d()} and \code{geom_density_2d_filled()}
-layers compute through \code{\link[=geom_density_fast]{geom_density_fast()}}, \code{\link[=geom_density_2d_fast]{geom_density_2d_fast()}}
-and \code{\link[=geom_density_2d_filled_fast]{geom_density_2d_filled_fast()}}, plain \code{geom_boxplot()},
-\code{geom_violin()} and \code{stat_summary()} layers compute through
-\code{\link[=geom_boxplot_fast]{geom_boxplot_fast()}}, \code{\link[=geom_violin_fast]{geom_violin_fast()}} and \code{\link[=stat_summary_fast]{stat_summary_fast()}},
-and plain \code{geom_segment()}, \code{geom_spoke()}, \code{geom_rug()}, \code{geom_rect()},
-\code{geom_tile()} and \code{geom_col()} layers draw as \code{\link[=geom_segment_fast]{geom_segment_fast()}},
-\code{\link[=geom_spoke_fast]{geom_spoke_fast()}}, \code{\link[=geom_rug_fast]{geom_rug_fast()}}, \code{\link[=geom_rect_fast]{geom_rect_fast()}},
-\code{\link[=geom_tile_fast]{geom_tile_fast()}} and \code{\link[=geom_col_fast]{geom_col_fast()}},
-when their data is big, for the rest of the session. Your own code and every
-package that builds plots with ggplot2 get the fast layers without being
-edited. \code{ggfast_disable()} turns it off.
+\code{ggfast_enable()} switches plain ggplot2 layers on large data to their
+fast versions for the rest of the session, so your code and the code of
+packages you use get faster without edits. It covers lines, steps,
+areas, ribbons and paths, points, histograms and other binned and count
+layers, densities, boxplots, violins and summaries, and segments, rugs,
+rects, tiles and columns. \code{ggfast_disable()} turns it off.
 }
 \details{
-A layer is switched when it is added to a plot with \code{+} while the switch
-is on, and only if it is plain:
-\itemize{
-\item its geom is exactly \code{GeomLine}, \code{GeomStep}, \code{GeomPath}, \code{GeomRibbon},
-\code{GeomArea} or \code{GeomPoint} (not \code{geom_jitter()}, \code{geom_density()} or
-another package's geom);
-\item its stat is the geom's default and its position is identity, except
-that \code{geom_area()} keeps its defaults \code{stat_align()} and
-\code{position_stack()} (or uses \code{position_identity()});
-\item the positions are continuous and, except for points, the coord is
-linear (\code{coord_cartesian()}, \code{coord_flip()}, \code{coord_fixed()}); points
-are switched on any coord (on a non-linear one, such as
-\code{coord_transform()}, \code{coord_polar()} or \code{coord_radial()}, the fast
-layer works on the positions after the coord's transform);
-\item for points, the only mapped aesthetics are x, y, \code{group}, \code{colour}
-(discrete with at most 64 levels, or numeric), \code{size}, \code{alpha} and
-\code{fill} (discrete or numeric), \code{shape} (discrete) and \code{stroke}
-(numeric), and either nothing is set, or \code{size}, \code{alpha}, \code{shape} (0
-to 25 or \code{"."}) or \code{stroke} is set, optionally with a constant
-\code{colour} and \code{fill} (\code{geom_point(colour = "red")} alone is not
-switched);
-\item for binned layers, the geom and stat are those of \code{geom_histogram()},
-\code{geom_freqpoly()}, \code{geom_bin_2d()} or \code{geom_hex()}, or of \code{stat_bin()},
-\code{stat_bin_2d()} or \code{stat_bin_hex()} with their default geoms, or of
-\code{stat_bin()} with \code{geom = "line"}, \code{"step"}, \code{"area"} or \code{"point"},
-and for count layers those of \code{geom_bar()} / \code{stat_count()} and
-\code{geom_count()} / \code{stat_sum()} (any position, coord and arguments). A
-layer with \code{stat = "bin"} or \code{stat = "sum"} is only ever switched as a
-binned or count layer, never as a line or point layer;
-\code{geom_hex()} is switched only if the hexbin package is installed, so
-that a plot that fails without it still fails;
-\item for density layers, the stat is that of \code{geom_density()} (drawn as a
-density, area, line, path, step or points, e.g. \code{stat_density()} or
-\code{geom_line(stat = "density")}), \code{geom_density_2d()} or
-\code{geom_density_2d_filled()} (drawn with their default geoms, or as
-tiles, raster or points), with any position, coord and arguments. A
-layer with a density stat is never switched as a line, area or point
-layer; the 2D layers are switched only if MASS is installed;
-\item for summary layers, the geom and stat are those of \code{geom_boxplot()} /
-\code{stat_boxplot()} or \code{geom_violin()} / \code{stat_ydensity()}, or the stat is
-\code{stat_summary()} (any geom) with a summary \code{\link[=stat_summary_fast]{stat_summary_fast()}}
-computes in Rust (e.g. the default \code{mean_se()}, or \code{fun = median});
-\code{stat_summary()} with your own function is left alone. These are never
-switched as line or point layers;
-\item for small marks, the geom is exactly \code{GeomSegment}, \code{GeomSpoke},
-\code{GeomRug}, \code{GeomRect}, \code{GeomTile}, \code{GeomCol} or \code{GeomBar} and the stat
-is identity (any position, coord and arguments; stacked bars are also
-stacked by \code{\link[=geom_col_fast]{geom_col_fast()}}'s vectorised stack).
+A layer is switched when it is added with \code{+} while the switch is on,
+and only if it is plain: the ggplot2 geom with its usual stat and
+position, and for lines continuous positions on a linear coord.
+\code{stat_summary()} with your own function is left alone, and so is
+\code{geom_hex()} when hexbin is not installed.
+
+A switched layer uses the fast path only if it has more rows than its
+threshold when the plot is built. Otherwise ggplot2 draws it as usual,
+without a message. To check, compare \code{nrow(layer_data(p))} with the rows
+of your data.
+
+Each switched layer draws what its fast layer draws, so a plain
+\code{geom_point()} becomes a count image. Turn a family off with its
+argument, for example \code{points = FALSE}.
+
+Layers added before \code{ggfast_enable()} are not switched. No ggplot2
+function is replaced. To have the switch on in every session, add
+\code{ggfast::ggfast_enable(quiet = TRUE)} to your \code{.Rprofile}.
 }
-
-Whether a switched layer then uses the fast path is decided each time
-the plot is built: only if the switch is still on and the layer has
-more than \code{line_rows} (lines, steps, areas, ribbons and paths),
-\code{point_rows} (points), \code{bin_rows} (binned and count layers),
-\code{density_rows} (density layers), \code{summary_rows} (boxplots, violins and
-summaries) or \code{mark_rows} (small marks) rows. Otherwise it is
-drawn exactly as ggplot2 draws it, without a message; compare
-\code{nrow(layer_data(p))} with the rows of your data to see whether a layer
-was reduced. A stacked \code{geom_area()} that cannot be reduced exactly (see
-\code{\link[=geom_area_fast]{geom_area_fast()}}) is also drawn as ggplot2 draws it, without a message.
-Everything else is left alone.
-
-The switches change the picture by different amounts. The line-family
-swaps keep every bucket's extremes (paths: every point within 0.35 px),
-so the drawing looks nearly the same (see the "Not pixel-identical"
-sections of each layer). Switched lines, steps and paths are drawn as
-an image under the same conditions as \code{\link[=geom_line_fast]{geom_line_fast()}},
-\code{\link[=geom_step_fast]{geom_step_fast()}} and \code{\link[=geom_path_fast]{geom_path_fast()}} (a noisy line or a dense
-path; \code{raster = FALSE} draws their reduced rows instead), which on ragg
-gives the same pixels as the stock layer for one
-opaque colour. The point swap depends on the layer: with
-nothing set it draws counts per pixel instead of points (one raster per
-panel with a "count" legend); with a numeric colour, the mean colour
-value per pixel through the plot's colour scale (same colourbar); with
-size, alpha, shape or stroke set or size, alpha, shape, stroke or fill
-mapped, the points themselves as ragg draws them, each in its own colour
-(within a few levels of 255 per pixel, see \code{\link[=geom_point_fast]{geom_point_fast()}}).
-The binned and count swaps
-draw the same bars, tiles, hexagons and points as ggplot2 (see the "Same output"
-sections of each layer); the density swaps the same curves and contours
-up to rounding (within 1e-9 of each column's largest value, see
-\code{\link[=geom_density_fast]{geom_density_fast()}}); the summary swaps the same boxes, violins and
-summaries (means and sums to about 1e-12; violins as the density
-layers); the small-mark swaps draw each segment, rug and rect as ragg
-draws it, into one image per panel (the same pixels where marks do not
-overlap, see \code{\link[=geom_segment_fast]{geom_segment_fast()}} and \code{\link[=geom_rect_fast]{geom_rect_fast()}}); a panel the
-image cannot draw is drawn by the stock geom.
-Turn any family off with its argument, e.g.
-\code{points = FALSE}.
-
-The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
-at 1e5 rows \code{geom_line()} takes 0.21 s against 0.10 s for
-\code{\link[=geom_line_fast]{geom_line_fast()}}, and \code{geom_point()} 0.49 s against 0.30 s for
-\code{\link[=geom_point_fast]{geom_point_fast()}}; below that the time saved is small and the plain
-layers show the data exactly.
-}
-\section{How it works and what is not covered}{
-
-\code{ggfast_enable()} registers a method of ggplot2's \code{update_ggplot()}
-generic, the function \code{+} calls to add an object to a plot, for ggplot2
-layers. The method wraps a plain layer and hands it on to ggplot2's own
-method. No function of ggplot2 is replaced. \code{ggfast_disable()} removes
-the method again, and so does unloading ggfast.
-
-Not covered: layers that were added to a plot before \code{ggfast_enable()}
-ran, and plots whose layer list is assembled without \code{+}.
-
-A plot made while the switch was on can be drawn after
-\code{ggfast_disable()}: it is then drawn as ggplot2 draws it. A plot made
-while the switch was off is never switched.
-
-The switch lasts until \code{ggfast_disable()} or the end of the session. To
-have it on in every session, add \code{ggfast::ggfast_enable(quiet = TRUE)} to
-your \code{.Rprofile}.
-}
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(

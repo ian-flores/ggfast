@@ -1,139 +1,31 @@
-#' Use the fast layers for every large plot, without changing any code
+#' Use the fast layers for every large plot
 #'
-#' `ggfast_enable()` makes plain `geom_line()`, `geom_step()`,
-#' `geom_area()`, `geom_ribbon()`, `geom_path()` and `geom_point()` layers
-#' draw through [geom_line_fast()], [geom_step_fast()], [geom_area_fast()],
-#' [geom_ribbon_fast()], [geom_path_fast()] and [geom_point_fast()], and
-#' plain `geom_histogram()`, `geom_freqpoly()`, `geom_bin_2d()`,
-#' `geom_hex()`, `geom_bar()` and `geom_count()` layers bin or count through
-#' [geom_histogram_fast()], [geom_freqpoly_fast()], [geom_bin_2d_fast()],
-#' [geom_hex_fast()], [geom_bar_fast()] and [geom_count_fast()], and
-#' plain `geom_density()`, `geom_density_2d()` and `geom_density_2d_filled()`
-#' layers compute through [geom_density_fast()], [geom_density_2d_fast()]
-#' and [geom_density_2d_filled_fast()], plain `geom_boxplot()`,
-#' `geom_violin()` and `stat_summary()` layers compute through
-#' [geom_boxplot_fast()], [geom_violin_fast()] and [stat_summary_fast()],
-#' and plain `geom_segment()`, `geom_spoke()`, `geom_rug()`, `geom_rect()`,
-#' `geom_tile()` and `geom_col()` layers draw as [geom_segment_fast()],
-#' [geom_spoke_fast()], [geom_rug_fast()], [geom_rect_fast()],
-#' [geom_tile_fast()] and [geom_col_fast()],
-#' when their data is big, for the rest of the session. Your own code and every
-#' package that builds plots with ggplot2 get the fast layers without being
-#' edited. `ggfast_disable()` turns it off.
+#' `ggfast_enable()` switches plain ggplot2 layers on large data to their
+#' fast versions for the rest of the session, so your code and the code of
+#' packages you use get faster without edits. It covers lines, steps,
+#' areas, ribbons and paths, points, histograms and other binned and count
+#' layers, densities, boxplots, violins and summaries, and segments, rugs,
+#' rects, tiles and columns. `ggfast_disable()` turns it off.
 #'
 #' @details
-#' A layer is switched when it is added to a plot with `+` while the switch
-#' is on, and only if it is plain:
+#' A layer is switched when it is added with `+` while the switch is on,
+#' and only if it is plain: the ggplot2 geom with its usual stat and
+#' position, and for lines continuous positions on a linear coord.
+#' `stat_summary()` with your own function is left alone, and so is
+#' `geom_hex()` when hexbin is not installed.
 #'
-#' * its geom is exactly `GeomLine`, `GeomStep`, `GeomPath`, `GeomRibbon`,
-#'   `GeomArea` or `GeomPoint` (not `geom_jitter()`, `geom_density()` or
-#'   another package's geom);
-#' * its stat is the geom's default and its position is identity, except
-#'   that `geom_area()` keeps its defaults `stat_align()` and
-#'   `position_stack()` (or uses `position_identity()`);
-#' * the positions are continuous and, except for points, the coord is
-#'   linear (`coord_cartesian()`, `coord_flip()`, `coord_fixed()`); points
-#'   are switched on any coord (on a non-linear one, such as
-#'   `coord_transform()`, `coord_polar()` or `coord_radial()`, the fast
-#'   layer works on the positions after the coord's transform);
-#' * for points, the only mapped aesthetics are x, y, `group`, `colour`
-#'   (discrete with at most 64 levels, or numeric), `size`, `alpha` and
-#'   `fill` (discrete or numeric), `shape` (discrete) and `stroke`
-#'   (numeric), and either nothing is set, or `size`, `alpha`, `shape` (0
-#'   to 25 or `"."`) or `stroke` is set, optionally with a constant
-#'   `colour` and `fill` (`geom_point(colour = "red")` alone is not
-#'   switched);
-#' * for binned layers, the geom and stat are those of `geom_histogram()`,
-#'   `geom_freqpoly()`, `geom_bin_2d()` or `geom_hex()`, or of `stat_bin()`,
-#'   `stat_bin_2d()` or `stat_bin_hex()` with their default geoms, or of
-#'   `stat_bin()` with `geom = "line"`, `"step"`, `"area"` or `"point"`,
-#'   and for count layers those of `geom_bar()` / `stat_count()` and
-#'   `geom_count()` / `stat_sum()` (any position, coord and arguments). A
-#'   layer with `stat = "bin"` or `stat = "sum"` is only ever switched as a
-#'   binned or count layer, never as a line or point layer;
-#'   `geom_hex()` is switched only if the hexbin package is installed, so
-#'   that a plot that fails without it still fails;
-#' * for density layers, the stat is that of `geom_density()` (drawn as a
-#'   density, area, line, path, step or points, e.g. `stat_density()` or
-#'   `geom_line(stat = "density")`), `geom_density_2d()` or
-#'   `geom_density_2d_filled()` (drawn with their default geoms, or as
-#'   tiles, raster or points), with any position, coord and arguments. A
-#'   layer with a density stat is never switched as a line, area or point
-#'   layer; the 2D layers are switched only if MASS is installed;
-#' * for summary layers, the geom and stat are those of `geom_boxplot()` /
-#'   `stat_boxplot()` or `geom_violin()` / `stat_ydensity()`, or the stat is
-#'   `stat_summary()` (any geom) with a summary [stat_summary_fast()]
-#'   computes in Rust (e.g. the default `mean_se()`, or `fun = median`);
-#'   `stat_summary()` with your own function is left alone. These are never
-#'   switched as line or point layers;
-#' * for small marks, the geom is exactly `GeomSegment`, `GeomSpoke`,
-#'   `GeomRug`, `GeomRect`, `GeomTile`, `GeomCol` or `GeomBar` and the stat
-#'   is identity (any position, coord and arguments; stacked bars are also
-#'   stacked by [geom_col_fast()]'s vectorised stack).
+#' A switched layer uses the fast path only if it has more rows than its
+#' threshold when the plot is built. Otherwise ggplot2 draws it as usual,
+#' without a message. To check, compare `nrow(layer_data(p))` with the rows
+#' of your data.
 #'
-#' Whether a switched layer then uses the fast path is decided each time
-#' the plot is built: only if the switch is still on and the layer has
-#' more than `line_rows` (lines, steps, areas, ribbons and paths),
-#' `point_rows` (points), `bin_rows` (binned and count layers),
-#' `density_rows` (density layers), `summary_rows` (boxplots, violins and
-#' summaries) or `mark_rows` (small marks) rows. Otherwise it is
-#' drawn exactly as ggplot2 draws it, without a message; compare
-#' `nrow(layer_data(p))` with the rows of your data to see whether a layer
-#' was reduced. A stacked `geom_area()` that cannot be reduced exactly (see
-#' [geom_area_fast()]) is also drawn as ggplot2 draws it, without a message.
-#' Everything else is left alone.
+#' Each switched layer draws what its fast layer draws, so a plain
+#' `geom_point()` becomes a count image. Turn a family off with its
+#' argument, for example `points = FALSE`.
 #'
-#' The switches change the picture by different amounts. The line-family
-#' swaps keep every bucket's extremes (paths: every point within 0.35 px),
-#' so the drawing looks nearly the same (see the "Not pixel-identical"
-#' sections of each layer). Switched lines, steps and paths are drawn as
-#' an image under the same conditions as [geom_line_fast()],
-#' [geom_step_fast()] and [geom_path_fast()] (a noisy line or a dense
-#' path; `raster = FALSE` draws their reduced rows instead), which on ragg
-#' gives the same pixels as the stock layer for one
-#' opaque colour. The point swap depends on the layer: with
-#' nothing set it draws counts per pixel instead of points (one raster per
-#' panel with a "count" legend); with a numeric colour, the mean colour
-#' value per pixel through the plot's colour scale (same colourbar); with
-#' size, alpha, shape or stroke set or size, alpha, shape, stroke or fill
-#' mapped, the points themselves as ragg draws them, each in its own colour
-#' (within a few levels of 255 per pixel, see [geom_point_fast()]).
-#' The binned and count swaps
-#' draw the same bars, tiles, hexagons and points as ggplot2 (see the "Same output"
-#' sections of each layer); the density swaps the same curves and contours
-#' up to rounding (within 1e-9 of each column's largest value, see
-#' [geom_density_fast()]); the summary swaps the same boxes, violins and
-#' summaries (means and sums to about 1e-12; violins as the density
-#' layers); the small-mark swaps draw each segment, rug and rect as ragg
-#' draws it, into one image per panel (the same pixels where marks do not
-#' overlap, see [geom_segment_fast()] and [geom_rect_fast()]); a panel the
-#' image cannot draw is drawn by the stock geom.
-#' Turn any family off with its argument, e.g.
-#' `points = FALSE`.
-#'
-#' The default thresholds come from the benchmarks (1600 x 1000 ragg PNG):
-#' at 1e5 rows `geom_line()` takes 0.21 s against 0.10 s for
-#' [geom_line_fast()], and `geom_point()` 0.49 s against 0.30 s for
-#' [geom_point_fast()]; below that the time saved is small and the plain
-#' layers show the data exactly.
-#'
-#' @section How it works and what is not covered:
-#' `ggfast_enable()` registers a method of ggplot2's `update_ggplot()`
-#' generic, the function `+` calls to add an object to a plot, for ggplot2
-#' layers. The method wraps a plain layer and hands it on to ggplot2's own
-#' method. No function of ggplot2 is replaced. `ggfast_disable()` removes
-#' the method again, and so does unloading ggfast.
-#'
-#' Not covered: layers that were added to a plot before `ggfast_enable()`
-#' ran, and plots whose layer list is assembled without `+`.
-#'
-#' A plot made while the switch was on can be drawn after
-#' `ggfast_disable()`: it is then drawn as ggplot2 draws it. A plot made
-#' while the switch was off is never switched.
-#'
-#' The switch lasts until `ggfast_disable()` or the end of the session. To
-#' have it on in every session, add `ggfast::ggfast_enable(quiet = TRUE)` to
-#' your `.Rprofile`.
+#' Layers added before `ggfast_enable()` are not switched. No ggplot2
+#' function is replaced. To have the switch on in every session, add
+#' `ggfast::ggfast_enable(quiet = TRUE)` to your `.Rprofile`.
 #'
 #' @param lines,points Switch `geom_line()` and `geom_point()` layers.
 #' @param steps,areas,paths Switch `geom_step()`, `geom_area()` together
@@ -157,13 +49,8 @@
 #'   `stat_summary()` layers with a summary computed in Rust.
 #' @param summary_rows Use the fast path only for boxplot, violin and summary
 #'   layers with more rows than this.
-#' @param raster How switched `geom_line()`, `geom_step()` and `geom_path()`
-#'   layers are drawn, as the argument of the same name of
-#'   [geom_line_fast()], [geom_step_fast()] and [geom_path_fast()]: `NA`
-#'   draws a noisy line or a dense path as an image, `TRUE` always when
-#'   supported, `FALSE` never (the reduced rows are drawn). Defaults to the
-#'   option `ggfast.raster` (`NA` when it is not set), read when
-#'   `ggfast_enable()` is called.
+#' @param raster How switched lines, steps and paths are drawn, as in
+#'   [geom_line_fast()]. Defaults to the option `ggfast.raster`.
 #' @param marks Switch `geom_segment()`, `geom_spoke()`, `geom_rug()`,
 #'   `geom_rect()`, `geom_tile()`, `geom_col()` and `geom_bar(stat =
 #'   "identity")` layers.

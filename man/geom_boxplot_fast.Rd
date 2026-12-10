@@ -2,7 +2,7 @@
 % Please edit documentation in R/boxplot.R
 \name{geom_boxplot_fast}
 \alias{geom_boxplot_fast}
-\title{Boxplots whose statistics are computed in Rust}
+\title{Fast boxplot layer for large data}
 \usage{
 geom_boxplot_fast(
   mapping = NULL,
@@ -174,40 +174,19 @@ the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{ann
 A ggplot2 layer.
 }
 \description{
-A drop-in for \code{geom_boxplot()}: the same boxes, whiskers, outliers and
-notches, computed faster on large data. Before ggplot2 processes the data,
-the layer replaces it with a few rows per group and panel that give the
-scales the same ranges and levels; the quantiles, outliers and counts of
-every group are computed from all rows in Rust, in parallel across groups,
-and \code{stat_boxplot()}'s own code builds the rest of each box. See the
-\href{https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries}{internals article}.
+A drop-in for \code{\link[ggplot2:geom_boxplot]{ggplot2::geom_boxplot()}}: the same boxes, whiskers,
+outliers and notches, computed from every row in Rust. \code{layer_data()} is
+identical to \code{geom_boxplot()}'s.
 }
-\section{Same output as geom_boxplot()}{
+\details{
+ggplot2's own code computes the boxes, with a message, for weighted
+boxplots, \code{quantile.type} other than 7, position scale limits, a scale
+\code{na.value} or a binned position scale.
 
-The layer data (\code{layer_data()}) equals that of \code{geom_boxplot()} with the
-same arguments: the five statistics, every outlier (in data order, as
-ggplot2 returns them), notches, \code{width}, \code{varwidth}, \code{coef}, orientation
-(\code{aes(value, group)} gives horizontal boxes, as with \code{geom_boxplot()}),
-discrete or continuous positions (a continuous x needs \code{aes(group = )},
-e.g. \code{cut_width(x, 1)}), positions \code{"dodge2"} and \code{"dodge"} with fill
-groups, facets with fixed or free scales, transformed scales (e.g.
-\code{scale_y_log10()}), and the same "Removed n rows" warnings. The quantiles
-are R's \code{quantile(type = 7)}: selected order statistics combined with the
-same arithmetic, so they are identical, not approximately equal.
-
-What is computed by ggplot2's own code instead, with one message: weighted
-boxplots (\code{aes(weight = )}, which ggplot2 computes with the quantreg
-package), \code{quantile.type} other than 7, and layers the reduction cannot
-model exactly (position scale limits, a scale \code{na.value}, a binned position
-scale, a continuous aesthetic other than x, y and group, a position of
-another class). \code{stage()} and other stats are left to ggplot2 without a
-message.
-
-The outliers are data the geom draws: a layer with many outliers (heavy
-tails, many rows) still draws each one, as \code{geom_boxplot()} does; use
-\code{outliers = FALSE} to leave them out of the drawing.
+Every outlier is still drawn, as with \code{geom_boxplot()}. With many groups
+and heavy tails that drawing is most of the time; \code{outliers = FALSE}
+leaves them out.
 }
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(

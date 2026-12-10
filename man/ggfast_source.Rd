@@ -24,71 +24,27 @@ An object of class \code{ggfast_source}, to be used as plot or layer
 data.
 }
 \description{
-\code{ggfast_source()} wraps data that is not an R data frame so that the
-fast layers can read it in batches of rows: a lazy table from dbplyr
-(\code{dplyr::tbl(con, "table")} on DuckDB or another DBI backend, also after
-\code{filter()} or \code{mutate()}), an Arrow Table, Dataset, RecordBatchReader or
-Arrow dplyr query, or the path of a Parquet or CSV file. Use it as the
-plot's data, \code{ggplot(ggfast_source(x), aes(...))}, or as a fast layer's
-\code{data}. The fast layers also take a lazy table or an Arrow object as
-\code{data} directly.
+\code{ggfast_source()} wraps data that isn't a data frame so the fast layers
+can read it in batches: a lazy dbplyr table (DuckDB or another DBI
+backend), an Arrow Table, Dataset, RecordBatchReader or query, or the
+path of a Parquet or CSV file. Use it as the plot's data or a layer's
+\code{data}. Only the columns the plot uses are read.
 }
 \details{
-\code{ggplot(tbl(con, "table"))} without \code{ggfast_source()} is ggplot2's own
-behaviour: it reads the whole table into a data frame first.
+These layers keep only per-batch results, so their memory doesn't grow
+with the rows: \code{\link[=geom_point_fast]{geom_point_fast()}} counts (no colour, or a discrete
+one), the binned and count layers, and \code{\link[=geom_line_fast]{geom_line_fast()}} and
+\code{\link[=geom_step_fast]{geom_step_fast()}} with \code{raster = FALSE}. The plot is the one you'd get
+from the collected data. Every other layer reads the columns it needs
+into memory, with a message. Reading in batches saves memory, not time:
+the source is read two or more times per plot.
 
-A plot of a source reads it when the plot is built, and the count image
-of \code{\link[=geom_point_fast]{geom_point_fast()}} reads it again when the panel is drawn, to bin it
-at its drawn size. So the connection, or the file, must still be open
-when the plot is printed or saved: a plot printed after
-\code{DBI::dbDisconnect()} fails.
+The connection or file must still be open when the plot is printed.
+ggplot2's own layers can't read a \code{ggfast_source()}, and
+\code{ggplot(tbl(con, "table"))} without it collects the whole table first,
+as ggplot2 always does. Without the nanoarrow package, DuckDB holds the
+whole result in memory while it is read.
 }
-\section{What is read in batches}{
-
-Only the columns that the layer's aesthetics and the facets refer to are
-read. These layers read the source in batches of \code{batch_size} rows and
-keep only per-batch results, so their memory use does not grow with the
-number of rows:
-\itemize{
-\item \code{\link[=geom_point_fast]{geom_point_fast()}} when it draws counts per pixel (no colour, or a
-discrete colour mapped);
-\item \code{\link[=geom_histogram_fast]{geom_histogram_fast()}}, \code{\link[=geom_freqpoly_fast]{geom_freqpoly_fast()}}, \code{\link[=geom_bin_2d_fast]{geom_bin_2d_fast()}},
-\code{\link[=geom_hex_fast]{geom_hex_fast()}}, \code{\link[=geom_bar_fast]{geom_bar_fast()}} and \code{\link[=geom_count_fast]{geom_count_fast()}};
-\item \code{\link[=geom_line_fast]{geom_line_fast()}} and \code{\link[=geom_step_fast]{geom_step_fast()}} with \code{raster = FALSE} (their
-M4 rows).
-}
-
-Groups, facets and discrete colours work as with a data frame. The
-layer data, scales, legends and labels are those of the same plot of the
-collected data: counts are identical, and sums of non-integer weights can
-differ in the last bits (they are added in another order). The source is
-read two or three times per plot (a first pass for ranges and groups,
-then the counts; \code{\link[=geom_point_fast]{geom_point_fast()}} reads it again when the panel's
-pixel grid changes).
-
-Everything else reads the columns it needs into one data frame and then
-runs as usual, with a message saying so: the other fast layers (density,
-area, ribbon, path, summaries), \code{\link[=geom_point_fast]{geom_point_fast()}} drawing every point
-(size, alpha, shape or stroke set, a continuous colour),
-\code{\link[=geom_line_fast]{geom_line_fast()}} and \code{\link[=geom_step_fast]{geom_step_fast()}} with \code{raster = NA} (the default:
-deciding whether a line is noisy needs all its rows) or \code{TRUE}, and
-aesthetics or facets whose expressions may depend on other rows (anything
-beyond column names, constants, arithmetic, comparisons and elementwise
-functions such as \code{log()} or \code{sqrt()}). ggplot2's own layers cannot read a
-\code{ggfast_source()}; give them their own data.
-
-Row order is the order in which the source returns rows. For files and
-tables that is the stored order; for a query, the order its engine
-returns, which is also what \code{collect()} gives.
-
-Batches from DuckDB and other DBI backends are fetched as Arrow arrays
-through \code{\link[DBI:dbFetchArrowChunk]{DBI::dbFetchArrowChunk()}}, which needs the nanoarrow package;
-without it the rows are fetched with \code{\link[DBI:dbFetch]{DBI::dbFetch()}}, and DuckDB then
-holds the whole result in memory (a message says so). A
-RecordBatchReader can be read only once, so \code{ggfast_source()} reads it
-into an Arrow Table (Arrow memory, not R vectors) first.
-}
-
 \examples{
 \dontshow{if (requireNamespace("duckdb", quietly = TRUE) && requireNamespace("dbplyr", quietly = TRUE)) withAutoprint(\{ # examplesIf}
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +

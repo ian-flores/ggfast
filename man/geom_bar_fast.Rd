@@ -2,7 +2,7 @@
 % Please edit documentation in R/counts.R
 \name{geom_bar_fast}
 \alias{geom_bar_fast}
-\title{Bar chart of counts that counts in Rust}
+\title{Fast bar chart layer for large data}
 \usage{
 geom_bar_fast(
   mapping = NULL,
@@ -114,38 +114,16 @@ the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{ann
 A ggplot2 layer.
 }
 \description{
-A drop-in for \code{geom_bar()}: the same bars, computed faster on large data.
-\code{stat_count()} is already vectorised; most of the time \code{geom_bar()}
-spends on large data goes into ggplot2 evaluating, transforming, mapping
-and splitting every row before the stat sums them. This layer counts the
-rows per position, group and panel in Rust and hands ggplot2 one row per
-distinct position, group and panel instead; \code{stat_count()} then sums the
-counts those rows carry. See the
-\href{https://ian-flores.github.io/ggfast/articles/internals.html#bars-and-counts}{internals article}.
+A drop-in for \code{\link[ggplot2:geom_bar]{ggplot2::geom_bar()}}: the same bars, with the rows counted
+in Rust, so ggplot2 sees one row per bar. \code{layer_data()} is identical to
+\code{geom_bar()}'s, except that sums of non-integer weights can differ in the
+last digits.
 }
-\section{Same output as geom_bar()}{
-
-The layer data (\code{layer_data()}) equals that of \code{geom_bar()} with the same
-arguments: \code{count}, \code{prop}, \code{width} (given or computed from the data),
-\code{just}, orientation, positions (\code{"stack"}, \code{"dodge"}, \code{"dodge2"},
-\code{"fill"}, \code{"identity"}), groups and discrete \code{fill} or \code{colour}, facets
-with fixed or free scales, after-stat mappings such as
-\code{aes(y = after_stat(prop))}, and the same warnings (e.g. "Removed n rows"
-for missing or infinite continuous x). x can be a factor (unused levels
-kept or dropped as the scale says), character, logical (with an NA
-level), integer, numeric or Date, also on a transformed scale.
-Unweighted counts and counts with integer weights are exact; weighted
-counts are sums of doubles and can differ from ggplot2's in the last
-bits, because the order of the additions differs.
-
-What changes the method, not the result: with discrete scale limits,
-\code{na.translate = FALSE} and missing x, continuous scale limits, a scale
-\code{na.value}, a binned position scale, \code{stage()}, a continuous aesthetic
-other than x / y / weight / group, weights that are not all finite, or
-an x of another class, the data is not reduced and ggplot2 counts every
-row as usual.
+\details{
+With scale limits, a scale \code{na.value}, a binned position scale, a
+continuous aesthetic other than x, y and weight, or non-finite weights,
+ggplot2 counts every row as usual.
 }
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(

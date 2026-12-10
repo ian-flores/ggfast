@@ -220,34 +220,15 @@ StatYdensityFast <- ggplot2::ggproto(NULL, ggplot2::StatYdensity,
 
 bins_stats <- c(bins_stats, list(ydensity = StatYdensityFast))
 
-#' Violins whose densities are computed in Rust
+#' Fast violin layer for large data
 #'
-#' A drop-in for `geom_violin()`: the same violins and quantile lines,
-#' computed faster on large data. Before ggplot2 processes the data, the
-#' layer replaces it with a few rows per group and panel that give the scales
-#' the same ranges and levels; each group's values are gathered from all rows
-#' in Rust, in one pass, and `stat_ydensity()`'s code estimates the density
-#' with the density layers' code (the linear binning of `stats::density()`
-#' in Rust). See the
-#' [internals article](https://ian-flores.github.io/ggfast/articles/internals.html#boxplots-violins-and-summaries).
+#' A drop-in for [ggplot2::geom_violin()]: the same violins and quantile
+#' lines, from every row. `layer_data()` agrees with `geom_violin()`'s to
+#' rounding.
 #'
-#' @section Same output as geom_violin():
-#' The layer data equals that of `geom_violin()` with the same arguments:
-#' `bw` (a number or any rule, computed by R's own functions on each
-#' group's values), `adjust`, `kernel`, `trim`, `bounds`, `scale` (`"area"`,
-#' `"count"`, `"width"`), `quantiles`, `drop`, orientation, discrete or
-#' continuous positions, dodged fill groups, facets, transformed scales and
-#' the same warnings. The density is `stats::density()`'s, computed by the
-#' same code as [geom_density_fast()]: its binning step adds the same terms
-#' in Rust in another order, so the layer data equals `geom_violin()`'s up
-#' to rounding (within 1e-9 of each numeric column's largest value; 0 to
-#' about 1e-15 measured). Quantile lines, bandwidths and ranges are computed
-#' by R's own functions on each group's values and are exact.
-#'
-#' Weighted violins (`aes(weight = )`) and layers the reduction cannot model
-#' exactly (position scale limits, a scale `na.value`, a binned position
-#' scale, a continuous aesthetic other than x, y and group) are computed by
-#' ggplot2's own code, with one message.
+#' ggplot2's own code computes weighted violins, and layers with position
+#' scale limits, a scale `na.value` or a binned position scale, with a
+#' message.
 #'
 #' @inheritParams ggplot2::geom_violin
 #' @inheritParams geom_histogram_fast

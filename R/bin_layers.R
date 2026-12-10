@@ -71,39 +71,17 @@ bins_fallback <- function(fname, stock) {
                             "contract check failed"))
 }
 
-#' Histogram layer that bins in Rust
+#' Fast histogram layer for large data
 #'
-#' A drop-in for `geom_histogram()`: the same bars, computed faster on large
-#' data. The bins are computed exactly as `stat_bin()` computes them; only
-#' the counting runs in Rust (in parallel). Before ggplot2 processes the
-#' data, the layer replaces it with a few rows per group and panel that
-#' give the scales the same range and the same levels; the values of all
-#' rows are kept aside and counted when the stat runs. See the
-#' [internals article](https://ian-flores.github.io/ggfast/articles/internals.html#histograms-2d-bins-and-hexagons).
+#' A drop-in for [ggplot2::geom_histogram()]: the same bars, with every row
+#' counted in Rust. `layer_data()` is identical to `geom_histogram()`'s,
+#' except that sums of non-integer weights can differ in the last digits.
 #'
-#' @section Same output as geom_histogram():
-#' The layer data (`layer_data()`) equals that of `geom_histogram()` with the
-#' same arguments: every column (`count`, `density`, `ncount`, `ndensity`,
-#' `width`, `x`, `xmin`, `xmax`, ...), with the same `bins`, `binwidth`,
-#' `breaks`, `center`, `boundary`, `closed`, `pad`, `drop` and orientation,
-#' with weights, groups and `position_stack()` / `position_dodge()` /
-#' `position_fill()`, facets with fixed or free scales, transformed scales
-#' (e.g. `scale_x_log10()`), Date and date-time x, and the same "Removed n
-#' rows" warnings for missing and infinite values. Weighted counts are sums
-#' of doubles: they can differ from ggplot2's in the last bits, because the
-#' order of the additions differs (R also adds in extended precision on
-#' x86). Unweighted counts and integer weights are exact.
-#'
-#' What changes the method, not the result:
-#' * With function-valued `bins`, `binwidth` or `breaks`, scale limits
-#'   (`xlim()`, `limits =`), a scale `na.value`, a binned position scale, an
-#'   aesthetic computed with `stage()`, a continuous aesthetic other than
-#'   x / y / weight / group (e.g. `fill = z`), non-finite weights, or an x
-#'   that is not a number, Date or date-time, the data is not reduced:
-#'   ggplot2 processes every row and only the counting runs in Rust.
-#' * A group whose bins do not match ggplot2's (checked at every build) or
-#'   whose weights include infinite values is binned by ggplot2's own code,
-#'   with a message.
+#' A few cases are not sped up as much: with function-valued `bins`,
+#' `binwidth` or `breaks`, scale limits, or a continuous `fill`, ggplot2
+#' processes every row and only the counting runs in Rust. A group whose
+#' bins don't match ggplot2's, or with infinite weights, is binned by
+#' ggplot2's own code, with a message.
 #'
 #' @inheritParams ggplot2::geom_histogram
 #' @param inherit.aes If `FALSE`, the layer does not combine its mapping
@@ -160,22 +138,10 @@ geom_histogram_fast <- function(mapping = NULL, data = NULL, position = "stack",
   bins_fast_layer(base, "hist", "LayerHistogramFast", "geom_histogram_fast")
 }
 
-#' Frequency polygon layer that bins in Rust
+#' Fast frequency polygon layer for large data
 #'
-#' A drop-in for `geom_freqpoly()`: the same lines, computed faster on large
-#' data. `geom_freqpoly()` is `stat_bin()` with `pad = TRUE` drawn with
-#' `geom_path()`; this layer bins with the same fast stat and the same data
-#' reduction as [geom_histogram_fast()], and draws with `geom_path()`.
-#'
-#' @section Same output as geom_freqpoly():
-#' The layer data equals that of `geom_freqpoly()` with the same arguments,
-#' in the same cases and with the same exceptions as listed for
-#' [geom_histogram_fast()] (sums of non-integer weights can differ in the
-#' last bits). With a `stat` other than `"bin"` there is nothing to bin, and
-#' the layer is `geom_freqpoly()`'s, with a message.
-#'
-#' `stat_bin()` with `geom = "line"`, `"step"`, `"area"` or `"point"` uses
-#' the same stat; [ggfast_enable()] switches those layers too.
+#' A drop-in for [ggplot2::geom_freqpoly()]: the same lines, counted as
+#' [geom_histogram_fast()] counts them, with the same exceptions.
 #'
 #' @inheritParams ggplot2::geom_freqpoly
 #' @inheritParams geom_histogram_fast
@@ -231,25 +197,11 @@ geom_freqpoly_fast <- function(mapping = NULL, data = NULL, stat = "bin",
   bins_fast_layer(base, "hist", "LayerFreqpolyFast", "geom_freqpoly_fast")
 }
 
-#' Heatmap of 2D bin counts that bins in Rust
+#' Fast 2D bin layer for large data
 #'
-#' A drop-in for `geom_bin_2d()`: the same tiles, computed faster on large
-#' data. The bins are computed exactly as `stat_bin_2d()` computes them;
-#' only the counting runs in Rust (in parallel), on the values of all rows,
-#' after the layer has replaced the data ggplot2 processes with a few rows
-#' per group and panel (as [geom_histogram_fast()] does).
-#'
-#' @section Same output as geom_bin_2d():
-#' The layer data equals that of `geom_bin_2d()` with the same arguments
-#' (`bins`, `binwidth`, `breaks`, `boundary`, `center`, `closed` and
-#' `drop`, each for one or both axes), with weights, groups, facets with
-#' fixed or free scales, transformed scales, Date and date-time positions,
-#' and the same warnings. As for [geom_histogram_fast()], sums of
-#' non-integer weights can differ from ggplot2's in the last bits;
-#' unweighted counts and integer weights are exact. The cases that are not
-#' reduced, or binned by ggplot2's own code, are those listed for
-#' [geom_histogram_fast()]; here any weight that is missing or infinite
-#' sends the group to ggplot2's code.
+#' A drop-in for [ggplot2::geom_bin_2d()]: the same tiles, with every row
+#' counted in Rust. The exceptions are those of [geom_histogram_fast()];
+#' here a missing or infinite weight sends its group to ggplot2's code.
 #'
 #' @inheritParams ggplot2::geom_bin_2d
 #' @inheritParams geom_histogram_fast
@@ -297,36 +249,12 @@ geom_bin_2d_fast <- function(mapping = NULL, data = NULL, position = "identity",
   bins_fast_layer(base, "bin2d", "LayerBin2dFast", "geom_bin_2d_fast")
 }
 
-#' Hexagon heatmap that bins in Rust, without the hexbin package
+#' Fast hexagon layer for large data
 #'
-#' A drop-in for `geom_hex()`: the same hexagons, computed faster on large
-#' data and without needing the hexbin package. `stat_bin_hex()` hands the
-#' binning to `hexbin::hexbin()`; this layer computes the same hexagon
-#' lattice in R and assigns rows to hexagons in Rust with the same
-#' arithmetic as hexbin's Fortran code, after replacing the data ggplot2
-#' processes with a few rows per group and panel (as
-#' [geom_histogram_fast()] does).
-#'
-#' @section Same output as geom_hex():
-#' The layer data equals that of `geom_hex()` with the same `bins` and
-#' `binwidth`, with weights, groups, facets with fixed or free scales,
-#' transformed scales and the same warnings. As for
-#' [geom_histogram_fast()], sums of non-integer weights can differ from
-#' ggplot2's in the last bits; unweighted counts and integer weights are
-#' exact.
-#'
-#' hexbin's Fortran code decides which of two hexagons a point near their
-#' common edge belongs to by comparing squared distances. Compilers on
-#' arm64 (e.g. Apple silicon, as used for the hexbin binaries there) fuse
-#' the multiply and add in that comparison and compilers on x86 do not, so
-#' a point within about 1e-16 (relative) of a hexagon edge can land in a
-#' different hexagon on the two platforms. This layer does the same as
-#' hexbin on each: fused on arm64, not fused elsewhere.
-#'
-#' Groups whose weights are missing or infinite, or whose data does not fit
-#' hexbin's lattice (hexbin would stop with an error), are binned by
-#' ggplot2's own code, which needs hexbin. The cases that are not reduced
-#' are those listed for [geom_histogram_fast()].
+#' A drop-in for [ggplot2::geom_hex()]: the same hexagons, with every row
+#' counted in Rust, and without needing the hexbin package. The exceptions
+#' are those of [geom_histogram_fast()]. Groups with missing or infinite
+#' weights are binned by ggplot2's code, which needs hexbin.
 #'
 #' @inheritParams ggplot2::geom_hex
 #' @inheritParams geom_histogram_fast

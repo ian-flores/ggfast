@@ -24,66 +24,25 @@
 
 #' Read plot data from DuckDB, a database or Arrow in batches
 #'
-#' `ggfast_source()` wraps data that is not an R data frame so that the
-#' fast layers can read it in batches of rows: a lazy table from dbplyr
-#' (`dplyr::tbl(con, "table")` on DuckDB or another DBI backend, also after
-#' `filter()` or `mutate()`), an Arrow Table, Dataset, RecordBatchReader or
-#' Arrow dplyr query, or the path of a Parquet or CSV file. Use it as the
-#' plot's data, `ggplot(ggfast_source(x), aes(...))`, or as a fast layer's
-#' `data`. The fast layers also take a lazy table or an Arrow object as
-#' `data` directly.
+#' `ggfast_source()` wraps data that isn't a data frame so the fast layers
+#' can read it in batches: a lazy dbplyr table (DuckDB or another DBI
+#' backend), an Arrow Table, Dataset, RecordBatchReader or query, or the
+#' path of a Parquet or CSV file. Use it as the plot's data or a layer's
+#' `data`. Only the columns the plot uses are read.
 #'
-#' `ggplot(tbl(con, "table"))` without `ggfast_source()` is ggplot2's own
-#' behaviour: it reads the whole table into a data frame first.
+#' These layers keep only per-batch results, so their memory doesn't grow
+#' with the rows: [geom_point_fast()] counts (no colour, or a discrete
+#' one), the binned and count layers, and [geom_line_fast()] and
+#' [geom_step_fast()] with `raster = FALSE`. The plot is the one you'd get
+#' from the collected data. Every other layer reads the columns it needs
+#' into memory, with a message. Reading in batches saves memory, not time:
+#' the source is read two or more times per plot.
 #'
-#' A plot of a source reads it when the plot is built, and the count image
-#' of [geom_point_fast()] reads it again when the panel is drawn, to bin it
-#' at its drawn size. So the connection, or the file, must still be open
-#' when the plot is printed or saved: a plot printed after
-#' `DBI::dbDisconnect()` fails.
-#'
-#' @section What is read in batches:
-#' Only the columns that the layer's aesthetics and the facets refer to are
-#' read. These layers read the source in batches of `batch_size` rows and
-#' keep only per-batch results, so their memory use does not grow with the
-#' number of rows:
-#'
-#' * [geom_point_fast()] when it draws counts per pixel (no colour, or a
-#'   discrete colour mapped);
-#' * [geom_histogram_fast()], [geom_freqpoly_fast()], [geom_bin_2d_fast()],
-#'   [geom_hex_fast()], [geom_bar_fast()] and [geom_count_fast()];
-#' * [geom_line_fast()] and [geom_step_fast()] with `raster = FALSE` (their
-#'   M4 rows).
-#'
-#' Groups, facets and discrete colours work as with a data frame. The
-#' layer data, scales, legends and labels are those of the same plot of the
-#' collected data: counts are identical, and sums of non-integer weights can
-#' differ in the last bits (they are added in another order). The source is
-#' read two or three times per plot (a first pass for ranges and groups,
-#' then the counts; [geom_point_fast()] reads it again when the panel's
-#' pixel grid changes).
-#'
-#' Everything else reads the columns it needs into one data frame and then
-#' runs as usual, with a message saying so: the other fast layers (density,
-#' area, ribbon, path, summaries), [geom_point_fast()] drawing every point
-#' (size, alpha, shape or stroke set, a continuous colour),
-#' [geom_line_fast()] and [geom_step_fast()] with `raster = NA` (the default:
-#' deciding whether a line is noisy needs all its rows) or `TRUE`, and
-#' aesthetics or facets whose expressions may depend on other rows (anything
-#' beyond column names, constants, arithmetic, comparisons and elementwise
-#' functions such as `log()` or `sqrt()`). ggplot2's own layers cannot read a
-#' `ggfast_source()`; give them their own data.
-#'
-#' Row order is the order in which the source returns rows. For files and
-#' tables that is the stored order; for a query, the order its engine
-#' returns, which is also what `collect()` gives.
-#'
-#' Batches from DuckDB and other DBI backends are fetched as Arrow arrays
-#' through [DBI::dbFetchArrowChunk()], which needs the nanoarrow package;
-#' without it the rows are fetched with [DBI::dbFetch()], and DuckDB then
-#' holds the whole result in memory (a message says so). A
-#' RecordBatchReader can be read only once, so `ggfast_source()` reads it
-#' into an Arrow Table (Arrow memory, not R vectors) first.
+#' The connection or file must still be open when the plot is printed.
+#' ggplot2's own layers can't read a `ggfast_source()`, and
+#' `ggplot(tbl(con, "table"))` without it collects the whole table first,
+#' as ggplot2 always does. Without the nanoarrow package, DuckDB holds the
+#' whole result in memory while it is read.
 #'
 #' @param x A lazy table (`tbl_lazy`, from dbplyr), an Arrow `Table`,
 #'   `RecordBatch`, `Dataset`, `RecordBatchReader` or `arrow_dplyr_query`,

@@ -3,11 +3,7 @@ title: "Benchmarks"
 ---
 
 ```{r setup, include = FALSE}
-knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
-                      dev = "png", dpi = 144, fig.width = 8, fig.height = 4.6)
-library(ggplot2)
-source("_theme.R")
-site_style()
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
 
 # Every number on this page is read from the stored results of the scripts
 # in bench/ (not part of the built package; pkgdown builds from the source
@@ -21,12 +17,7 @@ txt <- function(f) readLines(file.path(res_dir, f), warn = FALSE)
 files <- list(
     main     = "bench_20261208-195402.txt",
     plots    = "bench_plots_20261208-195402.csv",
-    split    = "bench_split_20261208-195402.csv",
-    kern     = c("bench_kernels_1e+06_20261208-195402.csv",
-                 "bench_kernels_1e+07_20261208-195402.csv"),
     big      = "bench_1e8_20261208-223229.csv",
-    colmode  = "char_colour_20261207-141153_summary.csv",
-    col_cond = "char_colour_20261207_conditions.txt",
     family   = "line_family_20261208-203232.csv",
     pathd    = "path_dense_20261208-205527.csv",
     lined    = "line_dense_20261208-201725.csv",
@@ -36,15 +27,10 @@ files <- list(
     scatter  = "scatter_features_20261208-205811.csv",
     shapes   = "scatter_features_20261208-211550.csv",
     summaries = "summaries_20261208-213315.csv",
-    sources  = "sources_20261208.csv",
-    src_cond = c("sources_20261208_1e07_conditions.txt",
-                 "sources_20261208_1e08_conditions.txt"))
+    sources  = "sources_20261208.csv")
 
 plots   <- res(files$plots)
-split   <- res(files$split)
-kern    <- do.call(rbind, lapply(files$kern, res))
 big     <- res(files$big)
-colmode <- res(files$colmode)
 family  <- res(files$family)
 pathd   <- res(files$pathd)
 lined   <- res(files$lined)
@@ -58,662 +44,140 @@ sources <- res(files$sources)
 
 fmt_s <- function(v) ifelse(is.na(v), "", ifelse(v >= 10, sprintf("%.1f s", v),
                                                   sprintf("%.2f s", v)))
-fmt_ms <- function(v) ifelse(v >= 100, sprintf("%.0f ms", v),
-                             sprintf("%.1f ms", v))
 fmt_x <- function(v) ifelse(v >= 10, sprintf("%.0fx", v), sprintf("%.1fx", v))
 # Non-breaking spaces keep "10 million" on one line in narrow columns.
-fmt_n <- function(n) c("1e+05" = "100,000", "1e+06" = "1\u00a0million",
-                       "1e+07" = "10\u00a0million",
-                       "1e+08" = "100\u00a0million")[format(n, scientific = TRUE)]
-fmt_pct <- function(v) sprintf("%.0f percent", 100 * v)
-one <- function(runs) ifelse(runs == 1, " *", "")
+fmt_n <- function(n) c("1e+05" = "100,000", "1e+06" = "1 million",
+                       "1e+07" = "10 million",
+                       "1e+08" = "100 million")[format(n, scientific = TRUE)]
+```
 
-cell <- function(name, n, col = "min_s") {
-    r <- plots[plots$cell == name & plots$n == n, ]
+All times are for drawing a whole plot of 10 million rows to a 1600 x
+1000 PNG with `ragg::agg_png()`: building the plot, printing it and
+closing the device. Making the data is not included.
+
+```{r headline}
+# Fastest run at 10 million rows of one arm of one cell.
+t10 <- function(d, cl, lay) {
+    r <- d[d$cell == cl & d$n == 1e7 & d$layer == lay & !is.na(d$runs) & d$runs > 0, ]
     stopifnot(nrow(r) == 1L)
-    r[[col]]
+    r$min_s
 }
-sizes <- sort(unique(plots$n))
-stopifnot(identical(sizes, c(1e5, 1e6, 1e7)))
-
-# One-minute load averages, from "load averages: a b c" lines or from
-# "a b c" cells in a results file.
-load1 <- function(x) {
-    m <- regmatches(x, regexpr("[0-9]+\\.[0-9]+ [0-9]+\\.[0-9]+ [0-9]+\\.[0-9]+", x))
-    as.numeric(vapply(strsplit(m, " "), `[`, "", 1))
+pl10 <- function(cl) {
+    r <- plots[plots$cell == cl & plots$n == 1e7, ]
+    stopifnot(nrow(r) == 1L)
+    r$min_s
 }
-load_range <- function(v) if (!length(v)) "not recorded" else
-    if (min(v) == max(v)) sprintf("%.1f", v[1]) else sprintf("%.1f to %.1f", min(v), max(v))
+hl <- list(
+    list("`geom_line_fast()`", "random walk, as an image", t10(lined, "line_walk", "stock"), t10(lined, "line_walk", "default")),
+    list("`geom_line_fast()`", "random walk, `raster = FALSE`", t10(lined, "line_walk", "stock"), t10(lined, "line_walk", "m4")),
+    list("`geom_line_fast()`", "sine wave", t10(lined, "line_smooth", "stock"), t10(lined, "line_smooth", "default")),
+    list("`geom_step_fast()`", "random walk", t10(family, "step", "stock"), t10(family, "step", "fast")),
+    list("`geom_ribbon_fast()`", "band around a random walk", t10(family, "ribbon", "stock"), t10(family, "ribbon", "fast")),
+    list("`geom_area_fast()`", "one area", t10(family, "area", "stock"), t10(family, "area", "fast")),
+    list("`geom_path_fast()`", "smooth spiral", t10(family, "path_spiral", "stock"), t10(family, "path_spiral", "fast")),
+    list("`geom_path_fast()`", "2D random walk", t10(family, "path_walk", "stock"), t10(family, "path_walk", "fast")),
+    list("`geom_point_fast()`", "counts per pixel", pl10("e_pt_plain"), pl10("k_point_fast_layer")),
+    list("`geom_point_fast()`", "numeric colour", t10(scatter, "colour_continuous", "stock"), t10(scatter, "colour_continuous", "fast")),
+    list("`geom_point_fast()`", "`alpha = 0.1`", t10(scatter, "alpha", "stock"), t10(scatter, "alpha", "fast")),
+    list("`geom_point_fast()`", "`size = 3, alpha = 0.2`", t10(scatter, "size_alpha", "stock"), t10(scatter, "size_alpha", "fast")),
+    list("`geom_histogram_fast()`", "100 bins", t10(binned, "histogram", "stock"), t10(binned, "histogram", "fast")),
+    list("`geom_freqpoly_fast()`", "3 groups", t10(binned, "freqpoly", "stock"), t10(binned, "freqpoly", "fast")),
+    list("`geom_bin_2d_fast()`", "100 x 100 bins", t10(binned, "bin_2d", "stock"), t10(binned, "bin_2d", "fast")),
+    list("`geom_hex_fast()`", "60 bins", t10(binned, "hex", "stock"), t10(binned, "hex", "fast")),
+    list("`geom_bar_fast()`", "5 levels", t10(binned, "bar", "stock"), t10(binned, "bar", "fast")),
+    list("`geom_count_fast()`", "", t10(binned, "count", "stock"), t10(binned, "count", "fast")),
+    list("`geom_density_fast()`", "one curve", t10(densities, "density", "stock"), t10(densities, "density", "fast")),
+    list("`geom_boxplot_fast()`", "5 groups", t10(summaries, "boxplot_5", "stock"), t10(summaries, "boxplot_5", "fast")),
+    list("`geom_boxplot_fast()`", "200 groups", t10(summaries, "boxplot_200", "stock"), t10(summaries, "boxplot_200", "fast")),
+    list("`geom_violin_fast()`", "5 groups", t10(summaries, "violin_5", "stock"), t10(summaries, "violin_5", "fast")),
+    list("`stat_summary_fast()`", "`mean_se()`, 50 x values", t10(summaries, "summary_mean_se_50", "stock"), t10(summaries, "summary_mean_se_50", "fast")),
+    list("`geom_segment_fast()`", "one colour", t10(marks, "segment", "stock"), t10(marks, "segment", "fast")),
+    list("`geom_rug_fast()`", "", t10(marks, "rug", "stock"), t10(marks, "rug", "fast")),
+    list("`geom_rect_fast()`", "small random rects", t10(marks, "rect", "stock"), t10(marks, "rect", "fast")),
+    list("`geom_tile_fast()`", "square grid", t10(marks, "tile", "stock"), t10(marks, "tile", "fast")))
+hl <- do.call(rbind, lapply(hl, function(r) data.frame(
+    layer = r[[1]], data = r[[2]], ggplot2 = fmt_s(r[[3]]), ggfast = fmt_s(r[[4]]),
+    `times faster` = fmt_x(r[[3]] / r[[4]]), check.names = FALSE)))
+knitr::kable(hl, align = c("l", "l", "r", "r", "r"), row.names = FALSE,
+             caption = "10 million rows: ggplot2 layer against the fast layer.")
 ```
 
+The fast layers on their own at 100 million rows. ggplot2 was not run at
+this size.
 
-Every time on this page is for drawing a whole plot: building the ggplot
-object, opening a 1600 x 1000 pixel PNG device (`ragg::agg_png()`),
-printing the plot and closing the device. Generating the data is not
-included.
-
-The laptop was shared with other software while these ran (a virtual
-machine and file indexing used several cores), so each time is the
-**minimum of several interleaved runs**. Every layer in a comparison is
-run once untimed to warm up, then ggplot2 and ggfast are run in turn
-(ggplot2, ggfast, ggplot2, ggfast, ...) so that both see the same load,
-with garbage collection before each run. Background load can only add
-time to a run, never take it away, so the fastest run is the estimate
-least affected by it. Each layer got 20 runs if one run took under a
-second, 15 under 2 s, 10 under 10 s, 5 under two minutes, and 3 beyond
-that. The medians are under [Spread](#spread), and the machine, versions
-and load under [Conditions](#conditions). The sections follow the layer
-families of the [reference](../reference/index.html).
-
-The line data is a random walk, one row per x value. The scatter data is
-three overlapping normal clusters, with a 3-level factor for the coloured
-version. Other data is described in each section.
-
-## Lines
-
-```{r line-table}
-lines_tab <- function(n) data.frame(
-    rows = fmt_n(n),
-    `geom_line()` = fmt_s(cell("a_line_plain", n)),
-    `geom_line_fast()` = fmt_s(cell("j_line_fast_layer", n)),
-    `times faster` = fmt_x(cell("a_line_plain", n) / cell("j_line_fast_layer", n)),
-    check.names = FALSE)
-knitr::kable(do.call(rbind, lapply(sizes, lines_tab)),
-             align = c("l", "r", "r", "r"), row.names = FALSE,
-             caption = "A random walk; geom_line_fast() with its defaults, which draw this line as an image (the next table has both ways).")
-```
-
-### Noisy lines: image or M4 rows
-
-`geom_line_fast()` and `geom_step_fast()` draw a noisy line, such as a
-random walk with hundreds of rows per pixel column, as an image of every
-row, and a smooth line (a sine wave here) from its M4 rows. "M4 rows" is
-`raster = FALSE`; "ggfast" is `raster = NA`, with what it drew in
-brackets. The differences are the largest difference from the ggplot2
-PNG at 72 dpi (0 to 255, over all pixels and channels); 144 dpi and a
-shifted panel gave the same picture in `line_dense_*.csv`. The shuffled
-walk has its rows in random order, which both layers sort.
-
-```{r line-dense-table}
-ld_lab <- c(line_walk = "random walk", line_smooth = "sine wave",
-            line_shuffled = "random walk, shuffled", step_walk = "random walk, step")
-ld_row <- function(cl, n) {
-    f <- lined[lined$cell == cl & lined$n == n & lined$runs > 0, ]
-    v <- lined[lined$cell == cl & lined$n == n & lined$runs == 0 &
-               lined$res == 72 & lined$shift == 0, ]
-    st <- f$min_s[f$layer == "stock"]
-    if (!length(st)) st <- NA_real_
-    fd <- f[f$layer == "default", ]; fm <- f[f$layer == "m4", ]
-    dif <- function(l) {
-        d <- v$max_diff[v$layer == l]
-        if (length(d)) format(d) else ""
-    }
-    data.frame(data = ld_lab[[cl]], rows = fmt_n(n),
-               ggplot2 = ifelse(is.na(st), "", fmt_s(st)),
-               `M4 rows` = fmt_s(fm$min_s),
-               ggfast = paste0(fmt_s(fd$min_s), "\u00a0(",
-                               ifelse(fd$mode == "raster", "image", "M4"), ")"),
-               `times faster` = ifelse(is.na(st), "", fmt_x(st / fd$min_s)),
-               `M4 differs` = dif("m4"),
-               `ggfast differs` = dif("default"),
-               check.names = FALSE)
-}
-ld_tab <- do.call(rbind, lapply(names(ld_lab), function(cl)
-    do.call(rbind, lapply(sort(unique(lined$n)), function(n) ld_row(cl, n)))))
-knitr::kable(ld_tab, align = c("l", "l", "r", "r", "r", "r", "r", "r"), row.names = FALSE,
-             caption = "Noisy and smooth lines: time, and the largest difference from the ggplot2 PNG.")
-```
-
-The image strokes every row, so a noisy line costs more than its M4 rows
-but is drawn as `geom_line()` draws it; deciding that a line is smooth
-costs one pass over its rows.
-
-## Steps, ribbons, areas and paths
-
-The step is the random walk, the ribbon a band around it, the area its
-absolute value, the stack four such series sharing their x values, and
-the spiral a smooth path with a little noise on every row. "Rows drawn"
-is how many rows the fast layer passed to ggplot2. With its defaults
-the step of this random walk is drawn as an image, which passes ggplot2
-three stand-in rows.
-
-```{r family-table}
-fam_lab <- c(step = "step", ribbon = "ribbon", area = "area",
-             area_stack = "stacked area, 4 groups", path_spiral = "path, spiral")
-fam_row <- function(cl, n) {
-    f <- family[family$cell == cl & family$n == n, ]
-    st <- f$min_s[f$layer == "stock"]; fa <- f$min_s[f$layer == "fast"]
-    st <- if (length(st)) st else NA_real_
-    data.frame(layer = fam_lab[[cl]], rows = fmt_n(n),
-               ggplot2 = if (is.na(st)) "not run" else fmt_s(st),
-               ggfast = fmt_s(fa),
-               `times faster` = if (is.na(st)) "" else fmt_x(st / fa),
-               `rows drawn` = format(f$rows_drawn[f$layer == "fast"], big.mark = ","),
-               check.names = FALSE)
-}
-fam_tab <- do.call(rbind, lapply(names(fam_lab), function(cl)
-    do.call(rbind, lapply(sort(unique(family$n)), function(n) fam_row(cl, n)))))
-knitr::kable(fam_tab, align = c("l", "l", "r", "r", "r", "r"), row.names = FALSE,
-             caption = "The other line-family layers against their ggplot2 layers.")
-```
-
-"Not run": ggplot2 stacks an area one x position at a time, after
-`stat_align()` has multiplied the positions, which at this size would
-take far longer than the other cells. `geom_area_fast()` replaces that
-step with a vectorised equivalent after reducing the stack. At 1 million
-rows the ggplot2 stack varied more than any other timing on this page:
-its fastest run took
-`r fmt_s(family$min_s[family$cell == "area_stack" & family$layer == "stock"])`,
-its median
-`r fmt_s(family$median_s[family$cell == "area_stack" & family$layer == "stock"])`.
-
-### Dense paths
-
-```{r path-share}
-walk_share <- with(pathd[pathd$cell == "path_walk" & pathd$layer == "fast_rows", ],
-                   setNames(rows_drawn / n, n))
-```
-
-A random walk in two dimensions is where reducing rows gains little: to
-stay within 0.35 px of the full path, the reduction keeps
-`r fmt_pct(walk_share[["1e+06"]])` of the rows at 1 million rows and
-`r fmt_pct(walk_share[["1e+07"]])` at 10 million. `geom_path_fast()`
-draws such a path as an image instead; the smooth spiral stays with the
-reduced rows. "Rows only" is `raster = FALSE`. "Differs by" is the
-largest difference from the `geom_path()` PNG over all pixels and
-channels (0 to 255), where `geom_path()` was run in this benchmark.
-
-```{r path-dense-table}
-pd_lab <- c(path_walk = "2D random walk", path_spiral = "spiral")
-pd_row <- function(cl, n) {
-    f <- pathd[pathd$cell == cl & pathd$n == n, ]
-    st <- f$min_s[f$layer == "stock"]
-    st_note <- ""
-    if (!length(st)) {
-        # geom_path() at this size: the line-family run (same data)
-        r <- family[family$cell == cl & family$n == n & family$layer == "stock", ]
-        st <- r$min_s
-        st_note <- "\u00a0\u2020"
-    }
-    fa <- f[f$layer == "fast", ]; fr <- f[f$layer == "fast_rows", ]
-    data.frame(path = pd_lab[[cl]], rows = fmt_n(n),
-               ggplot2 = paste0(fmt_s(st), st_note),
-               `rows only` = fmt_s(fr$min_s),
-               ggfast = paste0(fmt_s(fa$min_s), "\u00a0(",
-                               ifelse(fa$mode == "raster", "image", "rows"), ")"),
-               `times faster` = fmt_x(st / fa$min_s),
-               `differs by` = ifelse(is.na(fa$max_diff_vs_stock), "",
-                                     format(fa$max_diff_vs_stock)),
-               check.names = FALSE)
-}
-pd_tab <- do.call(rbind, lapply(names(pd_lab), function(cl)
-    do.call(rbind, lapply(sort(unique(pathd$n)), function(n) pd_row(cl, n)))))
-knitr::kable(pd_tab, align = c("l", "l", "r", "r", "r", "r", "r"), row.names = FALSE,
-             caption = "Dense and smooth paths: time, and the largest difference from the ggplot2 PNG.")
-```
-
-&dagger; From the line-family run above, on the same data. The image's
-differences are pixels covered exactly half by black ink, which differ
-by one level in red (see [Internals](internals.html#noisy-lines-and-dense-paths)).
-
-## Scatter plots
-
-`geom_point()` against `geom_point_fast()` counting per pixel, alone and
-with `colour` mapped to the 3-level factor. `geom_scattermore()`, from the
-[scattermore](https://CRAN.R-project.org/package=scattermore) package,
-also rasterizes points, here at the device's pixel size.
-
-```{r point-table}
-pts_tab <- function(n) data.frame(
-    rows = fmt_n(n),
-    `geom_point()` = fmt_s(cell("e_pt_plain", n)),
-    `geom_scattermore()` = fmt_s(cell("f_pt_scattermore", n)),
-    `geom_point_fast()` = fmt_s(cell("k_point_fast_layer", n)),
-    `with colour` = fmt_s(cell("k3_point_fast_colour", n)),
-    check.names = FALSE)
-knitr::kable(do.call(rbind, lapply(sizes, pts_tab)),
-             align = c("l", "r", "r", "r", "r"), row.names = FALSE,
-             caption = "Counts per pixel against drawing every point.")
-```
-
-The lines and scatter plots above, on log scales:
-
-```{r scaling, fig.alt = "Log-log chart of seconds against rows for five layers. geom_line() and geom_point() grow roughly in proportion to the rows; geom_scattermore() grows more slowly; geom_line_fast() and geom_point_fast() stay nearly flat."}
-lab <- c(a_line_plain = "geom_line()", j_line_fast_layer = "geom_line_fast()",
-         e_pt_plain = "geom_point()", f_pt_scattermore = "geom_scattermore()",
-         k_point_fast_layer = "geom_point_fast()")
-d <- plots[plots$cell %in% names(lab), ]
-d$layer <- factor(lab[d$cell], levels = lab)
-d$kind <- ifelse(grepl("line", d$cell), "line", "scatter")
-ggplot(d, aes(n, min_s, colour = layer, linetype = kind)) +
-    geom_line(linewidth = 0.9) +
-    geom_point(size = 2.4) +
-    scale_x_log10(breaks = sizes, labels = fmt_n(sizes)) +
-    scale_y_log10(breaks = c(0.1, 0.3, 1, 3, 10, 30),
-                  labels = function(b) paste(b, "s")) +
-    scale_colour_manual(values = c(site_pal$muted, site_pal$clay,
-                                   "#a8957a", site_pal$dusk, site_pal$sage)) +
-    labs(x = "rows", y = "seconds (log scale)", colour = NULL,
-         linetype = NULL)
-```
-
-### Numeric colour, alpha and size
-
-`geom_point_fast()` with a numeric colour (the mean per pixel), with
-`alpha = 0.1`, and with `size = 3, alpha = 0.2`, against the same
-`geom_point()` calls, on normal x and y with colour `x * y` plus noise.
-The last three columns compare the two images over the panel: the
-largest difference of any colour channel (0 to 255), the mean, and the
-share of pixels within 3 levels. With a numeric colour the two layers
-draw different pictures, so only the colourbars are compared; they were
-identical.
-
-```{r scatter-features-table}
-sf_lab <- c(colour_continuous = "numeric colour", alpha = "alpha = 0.1",
-            size_alpha = "size = 3, alpha = 0.2")
-sf_row <- function(cl, n) {
-    f <- scatter[scatter$cell == cl & scatter$n == n, ]
-    st <- f[f$layer == "stock", ]; fa <- f[f$layer == "fast", ]
-    data.frame(layer = sf_lab[[cl]], rows = fmt_n(n),
-               ggplot2 = fmt_s(st$min_s),
-               ggfast = fmt_s(fa$min_s),
-               `times faster` = fmt_x(st$min_s / fa$min_s),
-               largest = if (is.na(fa$px_max_diff)) "" else
-                   sprintf("%.0f", fa$px_max_diff),
-               mean = if (is.na(fa$px_mean_diff)) "" else sprintf("%.2f", fa$px_mean_diff),
-               `within 3` = if (is.na(fa$px_within3)) "" else
-                   sprintf("%.1f%%", 100 * fa$px_within3),
-               check.names = FALSE)
-}
-sf_tab <- do.call(rbind, lapply(names(sf_lab), function(cl)
-    do.call(rbind, lapply(sort(unique(scatter$n)), function(n) sf_row(cl, n)))))
-stopifnot(all(scatter$same_colourbar[scatter$cell == "colour_continuous"]))
-knitr::kable(sf_tab, align = c("l", "l", "r", "r", "r", "r", "r", "r"), row.names = FALSE,
-             caption = "Points drawn by the layer: time, and the difference from the ggplot2 PNG.")
-```
-
-### Shapes and coords
-
-Shapes other than the default disc are drawn primitive by primitive, and
-non-linear coords send every point through the coord first. Count images
-on flipped and non-linear coords, and points of shape 4 (a cross), 21 (a
-filled circle with a border), a mapped shape, fill or stroke, against
-the same `geom_point()` calls. `geom_point()` was run at 1 million rows
-only. The differences compare the two PNGs as above, where both draw
-points.
-
-```{r shapes-table}
-sh_lab <- c(count_flip = "counts, coord_flip()", count_polar = "counts, coord_polar()",
-            count_transform = "counts, coord_transform()", shape_4 = "shape 4",
-            shape_21 = "shape 21", shape_21_polar = "shape 21, coord_polar()",
-            shape_mapped = "mapped shape", fill_mapped = "mapped fill",
-            stroke_mapped = "mapped stroke")
-stopifnot(setequal(unique(shapes$cell), names(sh_lab)))
-sh_row <- function(cl, n) {
-    f <- shapes[shapes$cell == cl & shapes$n == n, ]
-    st <- f[f$layer == "stock", ]; fa <- f[f$layer == "fast", ]
-    stn <- if (nrow(st)) st$min_s else NA_real_
-    data.frame(layer = sh_lab[[cl]], rows = fmt_n(n),
-               ggplot2 = ifelse(is.na(stn), "", fmt_s(stn)),
-               ggfast = fmt_s(fa$min_s),
-               `times faster` = ifelse(is.na(stn), "", fmt_x(stn / fa$min_s)),
-               largest = ifelse(is.na(fa$px_max_diff), "", sprintf("%.0f", fa$px_max_diff)),
-               `within 3` = ifelse(is.na(fa$px_within3), "",
-                                   sprintf("%.1f%%", 100 * fa$px_within3)),
-               check.names = FALSE)
-}
-sh_tab <- do.call(rbind, lapply(names(sh_lab), function(cl)
-    do.call(rbind, lapply(sort(unique(shapes$n)), function(n) sh_row(cl, n)))))
-knitr::kable(sh_tab, align = c("l", "l", "r", "r", "r", "r", "r"), row.names = FALSE,
-             caption = "Point shapes and coords: mapped fills and strokes are the slowest case.")
-```
-
-### Character or factor colour
-
-`geom_point_fast()` with `colour` mapped to a 5-level column, 10 million
-rows, as a character and as a factor column. Both are turned into level
-numbers in one pass in Rust.
-
-```{r colmode}
-knitr::kable(data.frame(
-    column = colmode$mode, median = fmt_s(colmode$median_s),
-    fastest = fmt_s(colmode$min_s), slowest = fmt_s(colmode$max_s)),
-    align = c("l", "r", "r", "r"), row.names = FALSE,
-    caption = "A discrete colour from a character or a factor column, five renders.")
-```
-
-## Bins and counts
-
-`geom_histogram(bins = 100)` with one group and with three stacked
-groups, `geom_freqpoly(bins = 100)` with three groups,
-`geom_bin_2d(bins = 100)` and `geom_hex(bins = 60)`, on the scatter
-data. The count layers: `geom_bar()` of a character x with 5 levels,
-alone and dodged by a fill with 3 levels, and of x rounded to 3 decimals
-(about 8,000 distinct values), and `geom_count()` of x and y rounded to 1
-decimal. The layer data was checked to be identical before each timing.
-"Rows to ggplot2" is how many rows the fast layer passed on; every row is
-counted.
-
-```{r binned-table}
-bin_lab <- c(histogram = "histogram", histogram_fill = "histogram, 3 stacked groups",
-             freqpoly = "frequency polygon, 3 groups", bin_2d = "2D bins", hex = "hexagons",
-             bar = "bars, 5 levels", bar_fill = "bars, 5 levels dodged by 3 groups",
-             bar_continuous = "bars, rounded numeric x", count = "geom_count()")
-bin_row <- function(cl, n) {
-    f <- binned[binned$cell == cl & binned$n == n, ]
-    st <- f$min_s[f$layer == "stock"]; fa <- f$min_s[f$layer == "fast"]
-    stopifnot(all(f$same_layer_data))
-    data.frame(layer = bin_lab[[cl]], rows = fmt_n(n), ggplot2 = fmt_s(st),
-               ggfast = fmt_s(fa), `times faster` = fmt_x(st / fa),
-               `rows to ggplot2` = format(f$rows_to_ggplot2[f$layer == "fast"],
-                                          big.mark = ","),
-               check.names = FALSE)
-}
-bin_tab <- do.call(rbind, lapply(names(bin_lab), function(cl)
-    do.call(rbind, lapply(sort(unique(binned$n)), function(n) bin_row(cl, n)))))
-knitr::kable(bin_tab, align = c("l", "l", "r", "r", "r", "r"), row.names = FALSE,
-             caption = "Binned and count layers: the same layer data, every row counted in Rust.")
-```
-
-The gain grows with the data: the fast layers' time is mostly ggplot2
-building and drawing a plot of 100 bars or a few thousand tiles, which
-does not depend on the number of rows, while ggplot2's own time is mostly
-per-row work before its stat runs. `stat_count()` and `stat_sum()` are
-already vectorised, so for the count layers the gain comes almost
-entirely from handing ggplot2 one row per bar or location.
-
-## Densities
-
-`geom_density()` with one group and with three stacked groups, and
-`geom_density_2d()` and `geom_density_2d_filled()` with their defaults
-(a 100 x 100 grid), on the scatter data. "Largest difference" compares
-the layer data of the two, per numeric column, relative to the column's
-largest value. The stock 2D layers were run at 1 million rows only:
-`MASS::kde2d()` holds two matrices of 100 values per row, 16 GB at 10
-million rows.
-
-```{r density-table}
-dens_lab <- c(density = "density", density_stack = "density, 3 stacked groups",
-              density_2d = "2D density contours", density_2d_filled = "2D density bands")
-dens_row <- function(cl, n) {
-    f <- densities[densities$cell == cl & densities$n == n, ]
-    st <- f$min_s[f$layer == "stock"]; fa <- f$min_s[f$layer == "fast"]
-    if (!length(st)) st <- NA_real_
-    d <- f$max_rel_diff[f$layer == "fast"]
-    data.frame(layer = dens_lab[[cl]], rows = fmt_n(n), ggplot2 = fmt_s(st),
-               ggfast = fmt_s(fa),
-               `times faster` = ifelse(is.na(st), "", fmt_x(st / fa)),
-               `largest difference` = ifelse(is.na(d), "", sprintf("%.0e", d)),
-               check.names = FALSE)
-}
-dens_tab <- do.call(rbind, lapply(names(dens_lab), function(cl)
-    do.call(rbind, lapply(sort(unique(densities$n)), function(n) dens_row(cl, n)))))
-knitr::kable(dens_tab, align = c("l", "l", "r", "r", "r", "r"), row.names = FALSE,
-             caption = "Density layers: the same layer data to rounding.")
-```
-
-For one density curve, most of ggplot2's time is per-row work before the
-stat and the bandwidth's quartiles; the fast layer's is the passes over
-the stored values. The 2D layers evaluate the Gaussian kernel of every
-row at the grid points near it, in parallel, without the matrices.
-
-## Boxplots, violins and summaries
-
-`geom_boxplot()` of a value by a character column with 5 and with 200
-levels, `geom_violin()` with 5 levels, and `stat_summary()` (the default
-`mean_se()`) at 50 integer x values. The values are normal plus
-exponential, so every box has outliers; at 10 million rows about 200,000
-of them, which both layers draw. "Largest difference" is the largest
-difference in any numeric column of the layer data, relative to that
-column's largest value (0: identical).
-
-```{r summaries-table}
-sum_lab <- c(boxplot_5 = "boxplot, 5 groups", boxplot_200 = "boxplot, 200 groups",
-             violin_5 = "violin, 5 groups", summary_mean_se_50 = "stat_summary(), 50 x values")
-sum_row <- function(cl, n) {
-    f <- summaries[summaries$cell == cl & summaries$n == n, ]
-    st <- f$min_s[f$layer == "stock"]; fa <- f$min_s[f$layer == "fast"]
-    d <- f$max_rel_diff[f$layer == "fast"]
-    stopifnot(length(st) == 1L, length(fa) == 1L, !is.na(d))
-    data.frame(layer = sum_lab[[cl]], rows = fmt_n(n), ggplot2 = fmt_s(st),
-               ggfast = fmt_s(fa), `times faster` = fmt_x(st / fa),
-               `largest difference` = if (d == 0) "0" else sprintf("%.1e", d),
-               check.names = FALSE)
-}
-sum_tab <- do.call(rbind, lapply(names(sum_lab), function(cl)
-    do.call(rbind, lapply(sort(unique(summaries$n)), function(n) sum_row(cl, n)))))
-knitr::kable(sum_tab, align = c("l", "l", "r", "r", "r", "r"), row.names = FALSE,
-             caption = "Summary layers: the same layer data, each group summarised in Rust.")
-```
-
-At 1 million rows the gain is small, and smallest with 200 boxes: there
-ggplot2's drawing of the boxes and outliers, which the fast layers do not
-change, takes most of the time.
-
-## Segments, rugs, rects, tiles and bars
-
-`geom_segment()` (one colour; three mapped colours with `alpha = 0.5`),
-`geom_rug()`, `geom_rect()` (small random rects, three fills),
-`geom_tile()` (a square grid, continuous fill) and stacked `geom_col()`
-(four groups). The data are uniform points with short random segments;
-the grid has as many cells as rows. "Largest difference" compares the two
-PNGs: the largest difference of any channel (0 to 255), and the share of
-pixels that differ at all. `geom_col()` was run at 1 million rows only:
-it stacks with one R call per x position, and one render at 10 million
-rows was stopped after 9 minutes.
-
-```{r marks-table}
-mark_lab <- c(segment = "segments", segment_colour = "segments, 3 colours, alpha 0.5",
-              rug = "rug", rect = "rects", tile = "tiles", col = "stacked bars")
-mark_row <- function(cl, n) {
-    f <- marks[marks$cell == cl & marks$n == n, ]
-    st <- f$min_s[f$layer == "stock"]; fa <- f$min_s[f$layer == "fast"]
-    if (!length(st)) st <- NA_real_
-    fr <- f[f$layer == "fast", ]
-    diff <- if (is.na(fr$max_diff)) "" else if (fr$max_diff == 0) "none" else
-        sprintf("%g levels, %.2f%% of pixels", fr$max_diff, 100 * fr$share_px_diff)
-    data.frame(layer = mark_lab[[cl]], rows = fmt_n(n), ggplot2 = fmt_s(st),
-               ggfast = fmt_s(fa),
-               `times faster` = ifelse(is.na(st), "", fmt_x(st / fa)),
-               `largest difference` = diff, check.names = FALSE)
-}
-mark_tab <- do.call(rbind, lapply(names(mark_lab), function(cl)
-    do.call(rbind, lapply(sort(unique(marks$n)), function(n) mark_row(cl, n)))))
-knitr::kable(mark_tab, align = c("l", "l", "r", "r", "r", "r"), row.names = FALSE,
-             caption = "Small marks: ggplot2's build, drawn as one image per panel.")
-```
-
-These layers keep ggplot2's build and replace the drawing: one image per
-panel instead of one call into the device per row. Where the drawing was
-most of the time (segments, rugs) that is the gain; for tiles ggplot2's
-own build is most of the time, so the gain is small. Stacked bars gain
-mostly from the vectorised stack. Opaque rects, tiles and bars give the
-same PNG; strokes differ where they overlap, as ragg composites each one
-in 8 bits and the image in floating point (see `?geom_segment_fast`).
-
-## Data in DuckDB and Arrow
-
-Plots of a Parquet file of 10 and 100 million rows, read three ways:
-`collect()` of the needed columns and then the ggplot2 layer,
-`collect()` and then the fast layer, and the fast layer reading
-`ggfast_source()` in batches of a million rows. Each cell ran in a fresh
-R process; the time is from opening the file to the closed PNG
-(1000 x 600), and the memory is the peak resident memory of that process
-(`/usr/bin/time -l`, the largest over its runs), which includes R, ggplot2 and the reader (DuckDB or
-arrow) themselves. ggplot2's own layers were run at 10 million rows
-only; `geom_point()` of 100 million rows needs more memory than the 16 GB
-laptop has, and `geom_line()` of this noisy line of 10 million rows was
-stopped after 19 minutes without finishing.
-
-```{r sources}
-src_mode <- c(stock = "`collect()`, ggplot2", collect = "`collect()`, ggfast",
-              stream = "`ggfast_source()`")
-src_layer <- c(points = "points", histogram = "histogram, 100 bins",
-               bars = "bars", line = "line (`raster = FALSE`)")
-fmt_cell <- function(s, mb) ifelse(is.na(s), "",
-    paste0(fmt_s(s), ", ", ifelse(mb >= 1024, sprintf("%.1f GB", mb / 1024),
-                                  sprintf("%.0f MB", mb))))
-keys <- unique(sources[, c("rows", "engine", "layer")])
-keys <- keys[order(keys$rows, keys$engine != "duckdb",
-                   match(keys$layer, names(src_layer))), ]
-st <- do.call(rbind, lapply(seq_len(nrow(keys)), function(i) {
-    k <- keys[i, ]
-    r <- sources[sources$rows == k$rows & sources$engine == k$engine &
-                 sources$layer == k$layer, ]
-    out <- data.frame(rows = fmt_n(k$rows), engine = k$engine,
-                      layer = src_layer[[k$layer]])
-    for (m in names(src_mode)) {
-        j <- which(r$mode == m)
-        out[[src_mode[[m]]]] <- if (length(j)) fmt_cell(r$seconds[j], r$peak_mb[j]) else ""
-    }
-    out
+```{r big}
+nm8 <- c(j_line_fast_layer = "`geom_line_fast()`, random walk as an image",
+         j2_line_fast_m4_rows = "`geom_line_fast(raster = FALSE)`",
+         k_point_fast_layer = "`geom_point_fast()`, counts",
+         k3_point_fast_colour = "`geom_point_fast()`, 3 colours")
+b <- do.call(rbind, lapply(names(nm8), function(cl) {
+    r <- big[big$cell == cl, ]
+    stopifnot(nrow(r) == 1L)
+    data.frame(layer = nm8[[cl]], seconds = fmt_s(r$total_s))
 }))
-knitr::kable(st, align = c("l", "l", "l", "r", "r", "r"), row.names = FALSE,
-             caption = "Seconds and peak memory, reading a Parquet file three ways.")
+knitr::kable(b, align = c("l", "r"), row.names = FALSE,
+             caption = "100 million rows.")
+```
+
+```{r sources-summary}
 src_ratio <- function(rows, layer, engine = "duckdb") {
     r <- sources[sources$rows == rows & sources$layer == layer & sources$engine == engine, ]
     r$seconds[r$mode == "stream"] / r$seconds[r$mode == "collect"]
 }
-ratios <- c(vapply(names(src_layer), function(l) src_ratio(1e8, l), 0),
+ratios <- c(vapply(c("points", "histogram", "bars", "line"), function(l) src_ratio(1e8, l), 0),
             src_ratio(1e8, "points", "arrow"), src_ratio(1e8, "histogram", "arrow"))
 stream_gb <- range(sources$peak_mb[sources$mode == "stream"]) / 1024
 collect_gb <- range(sources$peak_mb[sources$mode == "collect" & sources$rows == 1e8]) / 1024
 ```
 
-Reading in batches kept the peak memory between
-`r sprintf("%.1f", stream_gb[1])` and `r sprintf("%.1f", stream_gb[2])`
-GB from 10 to 100 million rows, where `collect()` and the fast layer
-needed `r sprintf("%.1f", collect_gb[1])` to
-`r sprintf("%.1f", collect_gb[2])` GB at 100 million. It costs time: at
-100 million rows it took `r sprintf("%.1f", min(ratios))` to
-`r sprintf("%.1f", max(ratios))` times as long, because the source is
-read two to four times per plot (ranges and groups first, then the
-counts; the scatter plot again after measuring the panel), where
-`collect()` reads it once. With the data already in memory, `collect()`
-and the fast layer is the faster choice.
+Reading a Parquet file of 100 million rows through `ggfast_source()`
+kept the process under `r sprintf("%.1f", stream_gb[2])` GB, against
+`r sprintf("%.1f", collect_gb[1])` to `r sprintf("%.1f", collect_gb[2])`
+GB for `collect()` followed by the fast layer. It was
+`r sprintf("%.1f", min(ratios))` to `r sprintf("%.1f", max(ratios))`
+times slower, so only use it when the data doesn't fit.
 
-## 100 million rows
-
-The fast layers at 100 million rows, in one R session: the line with its
-defaults (an image of this random walk) and from its M4 rows
-(`raster = FALSE`), and the scatter plot alone and coloured. The two
-layers on the same data were run in turn, as everywhere on this page.
-
-```{r big}
-nm8 <- c(j_line_fast_layer = "`geom_line_fast()`",
-         j2_line_fast_m4_rows = "`geom_line_fast(raster = FALSE)`",
-         k_point_fast_layer = "`geom_point_fast()`",
-         k3_point_fast_colour = "`geom_point_fast()`, colour")
-b <- do.call(rbind, lapply(names(nm8), function(cl) {
-    r <- big[big$cell == cl, ]
-    stopifnot(nrow(r) == 1L)
-    data.frame(layer = nm8[[cl]], fastest = fmt_s(r$total_s),
-               median = fmt_s(r$median_total_s), slowest = fmt_s(r$max_total_s),
-               runs = r$runs)
-}))
-knitr::kable(b, align = c("l", "r", "r", "r", "r"), row.names = FALSE,
-             caption = "100 million rows: the fastest, median and slowest of the interleaved runs.")
+```{r conditions}
+main_cond <- txt(sub("[.]txt$", "_conditions.txt", files$main))
+versions <- paste(sub("^R: R version ([0-9.]+).*", "R \\1", grep("^R:", main_cond, value = TRUE)),
+                  sub("^ggplot2: ", "ggplot2 ", grep("^ggplot2:", main_cond, value = TRUE)),
+                  sub("^ragg: ", "ragg ", grep("^ragg:", main_cond, value = TRUE)), sep = ", ")
+machine <- sub("^cpu: ([^(]*[^ (]).*", "\\1", grep("^cpu:", main_cond, value = TRUE))
 ```
 
-## Where the time goes
+## Method
 
-At 10 million rows, each render split into `ggplot_build()`,
-`ggplot_gtable()` and drawing, in seconds. "Rows left" is what ggplot2
-processed after the reduction; for scatter plots it is the small table
-the scales train on, and the counts are drawn as one image per panel.
-Each row is the run with the smallest total.
+Measured on an `r machine` laptop (10 cores, 16 GB) with `r versions`,
+in December 2026. The laptop was doing other work at the same time, so
+each layer was run several times, alternating ggplot2 and ggfast, and
+the table shows the fastest run. Background load only ever adds time,
+so the fastest run is the fairest one. Medians and slowest runs are
+below.
 
-```{r split}
-sp <- split[split$n == 1e7, ]
-nm <- c(j_line_fast_layer = "`geom_line_fast()`",
-        j2_line_fast_m4_rows = "`geom_line_fast(raster = FALSE)`",
-        k_point_fast_layer = "`geom_point_fast()`",
-        k3_point_fast_colour = "`geom_point_fast()`, colour")
-knitr::kable(data.frame(
-    layer = nm[sp$cell],
-    build = sprintf("%.2f", sp$build_s), gtable = sprintf("%.2f", sp$gtable_s),
-    draw = sprintf("%.2f", sp$draw_s), total = sprintf("%.2f", sp$total_s),
-    `rows left` = format(sp$rows_after_stat, big.mark = ","),
-    check.names = FALSE), align = c("l", rep("r", 5)), row.names = FALSE,
-    caption = "Seconds per stage of a render, 10 million rows.")
-```
-
-## Lower-level layers
-
-`geom_line(stat = "m4")` reduces each line after ggplot2 has trained its
-scales on every row, and `geom_point_raster()` bins the points only when
-the plot is drawn. Both pass all the rows through ggplot2, so they are
-slower than the fast layers.
-
-```{r lower}
-row2 <- function(n) data.frame(
-    rows = fmt_n(n),
-    `geom_line(stat = "m4")` = fmt_s(cell("b_line_stat_m4", n)),
-    `geom_line_fast()` = fmt_s(cell("j_line_fast_layer", n)),
-    `geom_point_raster()` = fmt_s(cell("h_raster_in_layer", n)),
-    `geom_point_fast()` = fmt_s(cell("k_point_fast_layer", n)),
-    check.names = FALSE)
-knitr::kable(do.call(rbind, lapply(sizes, row2)),
-             align = c("l", rep("r", 4)), row.names = FALSE,
-             col.names = c("rows", "stat m4", "geom_line_fast()",
-                           "geom_point_raster()", "geom_point_fast()"),
-             caption = "The fallbacks against the fast layers.")
-```
-
-## The kernels alone
-
-The reduction step without ggplot2: the M4 kernel and the 2D counting
-kernel on a 1600 x 1000 grid, against the same computation written with
-data.table and in base R. All eight were run in turn, 20 times each; the
-times are the minima.
-
-```{r kernels}
-kl <- c(m4_rust = "M4, Rust", m4_datatable = "M4, data.table",
-        m4_baseR = "M4, base R",
-        bin2d_rust = "counting, Rust, 1 thread",
-        bin2d_rust_rayon = "counting, Rust, all threads",
-        bin2d_datatable = "counting, data.table",
-        bin2d_baseR_tabulate = "counting, base R `tabulate()`",
-        bin2d_baseR_findInterval = "counting, base R `findInterval()`")
-k <- data.frame(kernel = unname(kl))
-for (n in c(1e6, 1e7)) {
-    v <- vapply(names(kl), function(x)
-        kern$min_ms[kern$kernel == x & kern$n == n], 0)
-    k[[fmt_n(n)]] <- fmt_ms(v)
-}
-knitr::kable(k, align = c("l", "r", "r"), row.names = FALSE,
-             caption = "The reduction kernels without ggplot2.")
-km <- function(kernel, n) kern$min_ms[kern$kernel == kernel & kern$n == n]
-m4x <- km("m4_datatable", 1e7) / km("m4_rust", 1e7)
-par6 <- km("bin2d_rust", 1e6) / km("bin2d_rust_rayon", 1e6)
-par7 <- km("bin2d_rust", 1e7) / km("bin2d_rust_rayon", 1e7)
-```
-
-At 10 million rows the Rust M4 kernel is `r fmt_x(m4x)` faster than
-data.table. Counting with all threads against one thread:
-`r fmt_x(par6)` at 1 million rows, `r fmt_x(par7)` at 10 million. Where
-this is below 1x, starting the threads costs more than they save.
-
-## Spread
-
-The minimum of each set of runs, next to its median and its slowest run,
-for every timing above. Where the median is close to the minimum, the
-load hardly mattered; where the slowest run is far above it, the load
-did.
-
-```{r spread-summary}
-spread_rows <- function(section, d, label) {
-    d <- d[!is.na(d$runs) & d$runs > 0, ]
-    data.frame(section = section, layer = label(d), rows = fmt_n(d$n),
-               runs = d$runs, fastest = fmt_s(d$min_s), median = fmt_s(d$median_s),
-               slowest = fmt_s(d$max_s),
-               `median / fastest` = sprintf("%.2f", d$median_s / d$min_s),
-               check.names = FALSE)
-}
-arm_lab <- c(stock = "ggplot2", fast = "ggfast", fast_rows = "ggfast, rows only",
-             m4 = "M4 rows", image = "image", default = "ggfast")
-lay <- function(lab) function(d) paste0(ifelse(is.na(lab[d$cell]), d$cell, lab[d$cell]),
-                                       ", ", arm_lab[d$layer])
+```{r spread}
+lined_lab <- c(line_walk = "random walk", line_smooth = "sine wave",
+               line_shuffled = "random walk, shuffled", step_walk = "random walk, step")
+fam_lab <- c(step = "step", ribbon = "ribbon", area = "area",
+             area_stack = "stacked area, 4 groups", path_spiral = "path, spiral",
+             path_walk = "path, 2D random walk")
+pd_lab <- c(path_walk = "2D random walk", path_spiral = "spiral")
+sf_lab <- c(colour_continuous = "numeric colour", alpha = "alpha = 0.1",
+            size_alpha = "size = 3, alpha = 0.2")
+sh_lab <- c(count_flip = "counts, coord_flip()", count_polar = "counts, coord_polar()",
+            count_transform = "counts, coord_transform()", shape_4 = "shape 4",
+            shape_21 = "shape 21", shape_21_polar = "shape 21, coord_polar()",
+            shape_mapped = "mapped shape", fill_mapped = "mapped fill",
+            stroke_mapped = "mapped stroke")
+bin_lab <- c(histogram = "histogram", histogram_fill = "histogram, 3 stacked groups",
+             freqpoly = "frequency polygon, 3 groups", bin_2d = "2D bins", hex = "hexagons",
+             bar = "bars, 5 levels", bar_fill = "bars, 5 levels dodged by 3 groups",
+             bar_continuous = "bars, rounded numeric x", count = "geom_count()")
+dens_lab <- c(density = "density", density_stack = "density, 3 stacked groups",
+              density_2d = "2D density contours", density_2d_filled = "2D density bands")
+sum_lab <- c(boxplot_5 = "boxplot, 5 groups", boxplot_200 = "boxplot, 200 groups",
+             violin_5 = "violin, 5 groups", summary_mean_se_50 = "stat_summary(), 50 x values")
+mark_lab <- c(segment = "segments", segment_colour = "segments, 3 colours, alpha 0.5",
+              rug = "rug", rect = "rects", tile = "tiles", col = "stacked bars")
 plot_lab <- c(a_line_plain = "geom_line()", b_line_stat_m4 = "geom_line(stat = \"m4\")",
               c_line_pre_rust = "M4 in Rust, then geom_line()",
               d1_line_pre_baseR = "M4 in base R, then geom_line()",
@@ -728,11 +192,20 @@ plot_lab <- c(a_line_plain = "geom_line()", b_line_stat_m4 = "geom_line(stat = \
               k_point_fast_layer = "geom_point_fast()",
               k2_point_fast_estimate = "geom_point_fast(bins = \"estimate\")",
               k3_point_fast_colour = "geom_point_fast(), colour")
+arm_lab <- c(stock = "ggplot2", fast = "ggfast", fast_rows = "ggfast, rows only",
+             m4 = "M4 rows", image = "image", default = "ggfast")
+lay <- function(lab) function(d) paste0(ifelse(is.na(lab[d$cell]), d$cell, lab[d$cell]),
+                                       ", ", arm_lab[d$layer])
+spread_rows <- function(section, d, label) {
+    d <- d[!is.na(d$runs) & d$runs > 0, ]
+    data.frame(section = section, layer = label(d), rows = fmt_n(d$n),
+               runs = d$runs, fastest = fmt_s(d$min_s), median = fmt_s(d$median_s),
+               slowest = fmt_s(d$max_s), check.names = FALSE)
+}
 spread <- rbind(
     spread_rows("lines and scatter plots", plots, function(d) plot_lab[d$cell]),
-    spread_rows("noisy lines", lined, lay(ld_lab)),
-    spread_rows("steps, ribbons, areas, paths", family,
-                lay(c(fam_lab, path_walk = "path, 2D random walk"))),
+    spread_rows("noisy lines", lined, lay(lined_lab)),
+    spread_rows("steps, ribbons, areas, paths", family, lay(fam_lab)),
     spread_rows("dense paths", pathd, lay(pd_lab)),
     spread_rows("numeric colour, alpha, size", scatter, lay(sf_lab)),
     spread_rows("shapes and coords", shapes, lay(sh_lab)),
@@ -743,97 +216,32 @@ spread <- rbind(
     data.frame(section = "100 million rows", layer = gsub("`", "", nm8[big$cell]),
                rows = fmt_n(big$n), runs = big$runs, fastest = fmt_s(big$total_s),
                median = fmt_s(big$median_total_s), slowest = fmt_s(big$max_total_s),
-               `median / fastest` = sprintf("%.2f", big$median_total_s / big$total_s),
                check.names = FALSE))
 src_ok <- sources[!is.na(sources$runs) & sources$runs > 0, ]
 spread <- rbind(spread, data.frame(
     section = "DuckDB and Arrow",
-    layer = paste0(src_ok$layer, ", ", src_ok$engine, ", ", src_ok$mode),
+    layer = paste0(src_ok$layer, ", ", src_ok$engine, ", ",
+                   c(stock = "collect(), ggplot2", collect = "collect(), ggfast",
+                     stream = "ggfast_source()")[src_ok$mode]),
     rows = fmt_n(as.numeric(src_ok$rows)), runs = src_ok$runs,
     fastest = fmt_s(src_ok$seconds), median = fmt_s(src_ok$median_s),
-    slowest = fmt_s(src_ok$max_s),
-    `median / fastest` = sprintf("%.2f", src_ok$median_s / src_ok$seconds),
-    check.names = FALSE))
-med_ratio <- as.numeric(spread$`median / fastest`)
-worst <- spread[which.max(med_ratio), ]
+    slowest = fmt_s(src_ok$max_s), check.names = FALSE))
 ```
 
-Over all `r nrow(spread)` sets of runs, the median of a set was
-`r sprintf("%.0f", 100 * (stats::median(med_ratio) - 1))` percent above
-its minimum in the typical case, and more than 10 percent above it in
-`r sum(med_ratio > 1.1)`. The largest gap was
-`r worst$layer` at `r worst$rows` rows: fastest `r worst$fastest`, median
-`r worst$median`, slowest `r worst$slowest`.
-
 <details>
-<summary>Every timed layer</summary>
+<summary>Every timed layer, 100,000 to 100 million rows</summary>
 
-```{r spread}
-knitr::kable(spread, align = c("l", "l", "l", rep("r", 5)), row.names = FALSE,
-             caption = "Every timed layer: runs, fastest (the number used above), median and slowest.")
+```{r spread-table}
+knitr::kable(spread, align = c("l", "l", "l", rep("r", 4)), row.names = FALSE)
 ```
 
 </details>
 
-## Conditions
-
-```{r conditions}
-cond_file <- function(f) sub("[.](csv|txt)$", "_conditions.txt", f)
-cond_info <- function(cf) {
-    x <- unlist(lapply(cf, txt))
-    date <- sub("^date: ([0-9-]+).*", "\\1", grep("^date:", x, value = TRUE))
-    st <- load1(grep("^uptime at start:", x, value = TRUE))
-    en <- load1(grep("^uptime at end:", x, value = TRUE))
-    c(date = paste(unique(date), collapse = ", "), start = load_range(st), end = load_range(en))
-}
-main_cond <- txt(cond_file(files$main))
-versions <- paste(sub("^R: R version ([0-9.]+).*", "R \\1", grep("^R:", main_cond, value = TRUE)),
-                  sub("^ggplot2: ", "ggplot2 ", grep("^ggplot2:", main_cond, value = TRUE)),
-                  sub("^ragg: ", "ragg ", grep("^ragg:", main_cond, value = TRUE)), sep = ", ")
-machine <- sub("^cpu: ([^(]*[^ (]).*", "\\1", grep("^cpu:", main_cond, value = TRUE))
-sets <- list(
-    "lines, scatter plots, where the time goes, lower-level layers, kernels" = cond_file(files$main),
-    "noisy lines" = cond_file(files$lined),
-    "steps, ribbons, areas and paths" = cond_file(files$family),
-    "dense paths" = cond_file(files$pathd),
-    "numeric colour, alpha and size" = cond_file(files$scatter),
-    "shapes and coords" = cond_file(files$shapes),
-    "bins and counts" = cond_file(files$binned),
-    "densities" = cond_file(files$density),
-    "boxplots, violins and summaries" = cond_file(files$summaries),
-    "segments, rugs, rects, tiles and bars" = cond_file(files$marks),
-    "DuckDB and Arrow" = files$src_cond,
-    "100 million rows" = cond_file(files$big))
-ci <- do.call(rbind, lapply(sets, cond_info))
-cond <- data.frame(results = names(sets), date = ci[, "date"],
-                   `load at start` = ci[, "start"], `load at end` = ci[, "end"],
-                   check.names = FALSE)
-col_load <- load_range(load1(txt(files$col_cond)))
-all_loads <- load1(grep("^uptime at (start|end):", unlist(lapply(unlist(sets), txt)),
-                        value = TRUE))
-```
-
-Measured on an `r machine` laptop (10 cores, 16 GB) with
-`r versions`, drawing to a 1600 x 1000 PNG at 72 dpi unless a section
-says otherwise. The laptop was not idle: a virtual machine, file
-indexing and other work ran alongside, and the one-minute load average
-recorded at the start and end of each script ranged from
-`r sprintf("%.1f", min(all_loads))` to `r sprintf("%.1f", max(all_loads))`
-(10 would be every core busy). Taking the minimum of interleaved runs
-removes most of that noise, as the [spread](#spread) shows, but absolute
-times on an idle machine may be somewhat lower. The character and factor colour timings are from an
-earlier run (2026-12-07, load `r col_load`) and are five renders in a
-row, not interleaved.
-
-```{r conditions-table}
-knitr::kable(cond, align = c("l", "l", "r", "r"), row.names = FALSE,
-             caption = "When each set of results was measured, and the one-minute load average at its start and end.")
-```
+## Running them yourself
 
 The scripts and raw results are in
-[`bench/`](https://github.com/ian-flores/ggfast/tree/main/bench).
-To run them yourself, from the package source after installing it (one
-at a time; the shared timing code is in `bench/timing.R`):
+[`bench/`](https://github.com/ian-flores/ggfast/tree/main/bench). Install
+the package, then run these from the source directory, one at a time:
 
 ```sh
 Rscript bench/bench.R --sizes=1e5,1e6,1e7 --big= --split=1e6,1e7 \

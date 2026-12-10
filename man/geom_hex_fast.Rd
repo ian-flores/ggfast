@@ -2,7 +2,7 @@
 % Please edit documentation in R/bin_layers.R
 \name{geom_hex_fast}
 \alias{geom_hex_fast}
-\title{Hexagon heatmap that bins in Rust, without the hexbin package}
+\title{Fast hexagon layer for large data}
 \usage{
 geom_hex_fast(
   mapping = NULL,
@@ -105,37 +105,11 @@ the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{ann
 A ggplot2 layer.
 }
 \description{
-A drop-in for \code{geom_hex()}: the same hexagons, computed faster on large
-data and without needing the hexbin package. \code{stat_bin_hex()} hands the
-binning to \code{hexbin::hexbin()}; this layer computes the same hexagon
-lattice in R and assigns rows to hexagons in Rust with the same
-arithmetic as hexbin's Fortran code, after replacing the data ggplot2
-processes with a few rows per group and panel (as
-\code{\link[=geom_histogram_fast]{geom_histogram_fast()}} does).
+A drop-in for \code{\link[ggplot2:geom_hex]{ggplot2::geom_hex()}}: the same hexagons, with every row
+counted in Rust, and without needing the hexbin package. The exceptions
+are those of \code{\link[=geom_histogram_fast]{geom_histogram_fast()}}. Groups with missing or infinite
+weights are binned by ggplot2's code, which needs hexbin.
 }
-\section{Same output as geom_hex()}{
-
-The layer data equals that of \code{geom_hex()} with the same \code{bins} and
-\code{binwidth}, with weights, groups, facets with fixed or free scales,
-transformed scales and the same warnings. As for
-\code{\link[=geom_histogram_fast]{geom_histogram_fast()}}, sums of non-integer weights can differ from
-ggplot2's in the last bits; unweighted counts and integer weights are
-exact.
-
-hexbin's Fortran code decides which of two hexagons a point near their
-common edge belongs to by comparing squared distances. Compilers on
-arm64 (e.g. Apple silicon, as used for the hexbin binaries there) fuse
-the multiply and add in that comparison and compilers on x86 do not, so
-a point within about 1e-16 (relative) of a hexagon edge can land in a
-different hexagon on the two platforms. This layer does the same as
-hexbin on each: fused on arm64, not fused elsewhere.
-
-Groups whose weights are missing or infinite, or whose data does not fit
-hexbin's lattice (hexbin would stop with an error), are binned by
-ggplot2's own code, which needs hexbin. The cases that are not reduced
-are those listed for \code{\link[=geom_histogram_fast]{geom_histogram_fast()}}.
-}
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(

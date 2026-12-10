@@ -664,74 +664,23 @@ fallback_stock <- function(fname, stock) {
                           .ggfast_state$why %||% "contract check failed"))
 }
 
-#' Step layer drawn as an exact image, or from each pixel column's extremes
+#' Fast step layer for large data
 #'
-#' A drop-in for `geom_step()` that draws the same step function faster on
-#' large data: a noisy step, one that goes up and down many times within a
-#' pixel column, as an image of the full step, which on ragg has the same
-#' pixels as `geom_step()` (see "Raster mode"); a smooth step from a few
-#' rows per pixel, which differs only in anti-aliased pixels (see "Not
-#' pixel-identical to geom_step()"). Those are the rows [geom_line_fast()]
-#' keeps (per group and x bucket, the first and last row and the rows with
-#' the lowest and highest y), drawn with `geom_step()`; every bucket spans
-#' exactly the same values as the full step.
+#' A drop-in for [ggplot2::geom_step()] that works as [geom_line_fast()]
+#' does. A noisy step is drawn as one image per panel, with the same pixels
+#' as `geom_step()` on ragg. A smooth one is drawn from the first, last,
+#' lowest and highest row of each x bucket, which keeps every jump's height
+#' and where it lands, for every `direction`.
 #'
-#' Why the M4 rows are the right rows for a step: in a pixel column, a step
-#' covers one unbroken vertical span, from the lowest to the highest of the
-#' values it takes there, including the value it holds when it enters the
-#' column and the one it carries out of it. With the default `direction =
-#' "hv"` the value entering a bucket is the last row of the bucket before,
-#' and the value leaving it is the bucket's last row; with `"vh"` these are
-#' the bucket's first row and the first row of the next bucket; with `"mid"`
-#' the jumps sit halfway between neighbouring rows, and the rows on either
-#' side of each bucket edge are kept, so those midpoints do not move. All of
-#' those rows are kept, and so is every bucket's lowest and highest row. So
-#' per bucket the reduced step spans exactly the same values and joins its
-#' neighbours at the same x and height. Only inside a bucket (a quarter of a
-#' pixel wide by default) does it hold its values over different stretches.
-#'
-#' Groups, facets (including free scales), NA breaks, transformed scales,
-#' coord and scale limits, `coord_flip()`, `orientation = "y"`, non-linear
-#' coords (the full data is drawn, with a message), `n_bins`, `multiplier`
-#' and small data (at most `4 * n_bins` rows, drawn as it is) work as in
-#' [geom_line_fast()].
-#'
-#' @section Raster mode:
-#' As for [geom_line_fast()], with the same rule for when it is used, the
-#' same requirements and the same fallbacks: the full step is drawn as one
-#' image per panel. The stair vertices are made while the image is drawn, as
-#' `stairstep()` makes them (rows sorted by x within each group, `"hv"`,
-#' `"vh"` or `"mid"`; with `orientation = "y"` sorted by y), so no rows are
-#' added in R. Rows with a missing x or y before the first or after the last
-#' complete row of a group, in data order, are dropped first, as
-#' `geom_step()` drops them. Measured on a random walk of 1e6 and 1e7 rows
-#' drawn to 1600 x 1000 ragg PNGs at 72 and 144 dpi: at most 0.002 percent
-#' of the pixels differed from `geom_step()`, by one level, all from pixels
-#' covered exactly half (see [geom_path_fast()]); the M4 rows alone differed
-#' in 0.5 to 1.7 percent of the pixels, by up to 255 levels (file
-#' `line_dense_*.csv` in the benchmark results).
-#'
-#' @section Not pixel-identical to geom_step():
-#' This section is about the M4 rows (`raster = FALSE`, or a smooth step).
-#' The same as for [geom_line_fast()], and for the same reason:
-#' anti-aliased strokes. Measured on a 1e6-row random walk drawn to a
-#' 1600 x 1000 ragg PNG with the default `multiplier = 4`: the share of
-#' pixel columns whose top and bottom ink rows match `geom_step()` within
-#' 1 px was 0.63 (`"hv"`), 0.62 (`"vh"`) and 0.62 (`"mid"`), against 0.61
-#' for [geom_line_fast()] on the same data; the mean grayscale difference
-#' over ink pixels was 22 (0-255). In dense, noisy stretches the full step
-#' draws hundreds of overlapping strokes per pixel column and the reduced
-#' one a few, so the reduced step is slightly lighter there; with the
-#' default `raster = NA` such a step is drawn as an image instead.
-#' @param raster `NA` (default) draws a noisy step as an image (see "Raster
-#'   mode"), `TRUE` always when supported, `FALSE` never (the M4 rows are
-#'   drawn). The default comes from the option `ggfast.raster` (`NA` when
-#'   it is not set), as for [geom_line_fast()].
+#' Fallbacks are those of [geom_line_fast()].
 #'
 #' @inheritParams ggplot2::geom_step
 #' @inheritParams geom_line_fast
-#' @param n_bins Number of buckets along the step's axis (overrides
-#'   `multiplier`).
+#' @param n_bins Number of buckets along the step's axis. Overrides
+#'   `multiplier`.
+#' @param raster `NA` (the default) draws a noisy step as an image, `TRUE`
+#'   always when it can, `FALSE` never. The default comes from the option
+#'   `ggfast.raster`.
 #' @examples
 #' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
 #'   ggplot2::theme(
@@ -810,52 +759,22 @@ check_raster <- function(raster, arg = "raster") {
   }
 }
 
-#' Ribbon layer that keeps each pixel column's extremes
+#' Fast ribbon layer for large data
 #'
-#' A drop-in for `geom_ribbon()` that draws a band from a few rows per
-#' pixel: per group and x bucket it keeps the first and last row and the
-#' rows holding the lowest and highest `ymin` and the lowest and highest
-#' `ymax` (up to six rows per bucket), and draws them with `geom_ribbon()`.
-#' Every bucket has the same fill span as the full data; the picture
-#' differs only in anti-aliased edge pixels (see "Not pixel-identical to
-#' geom_ribbon()").
+#' A drop-in for [ggplot2::geom_ribbon()]. For each x bucket (four per pixel
+#' by default) it keeps the first and last row and the rows with the lowest
+#' and highest `ymin` and `ymax`, so the band covers the same range in every
+#' pixel column. Edge pixels can differ slightly from `geom_ribbon()`.
+#' Ribbons are never drawn as an image.
 #'
-#' Why these rows: the filled region of a ribbon in a pixel column is one
-#' unbroken span, from the lowest `ymin` to the highest `ymax` it reaches in
-#' that column, and the first and last rows join each bucket to the next with
-#' the same segment as the full data. Keeping the extremes of both bounds
-#' gives every bucket exactly the same fill span and both outlines (see
-#' `outline.type`) the same guarantee as [geom_line_fast()] gives a line.
-#' A bound that is set to a constant (e.g. `ymin = 0`) needs no extremes.
-#'
-#' Groups follow ggplot2: the `group` aesthetic if mapped, otherwise every
-#' discrete mapped aesthetic, within each facet panel. Rows with a missing
-#' `ymin` or `ymax` break the ribbon as in `geom_ribbon()`: each run of them
-#' keeps its first and last row, so ggplot2's "Removed n rows" warning counts
-#' only those. Infinite bounds are kept like any other value (drawn at the
-#' panel edge). `orientation = "y"` (or mapping `xmin` / `xmax` instead of
-#' `ymin` / `ymax`) buckets along y. Facets with free scales, transformed
-#' scales, coord and scale limits, `coord_flip()`, non-linear coords (the
-#' full data is drawn, with a message), `n_bins`, `multiplier` and small data
-#' (at most `4 * n_bins` rows, drawn as it is) work as in [geom_line_fast()].
-#'
-#' @section Not pixel-identical to geom_ribbon():
-#' Measured on a 1e6-row band around a random walk drawn to a 1600 x 1000
-#' ragg PNG with the default `multiplier = 4`: no pixel of the fill differed
-#' from `geom_ribbon()` by more than 64 of 255 grey levels (with
-#' [geom_line_fast()], 0.5 percent of pixels do), and the mean difference
-#' over dark pixels was 1.2. The differences are in anti-aliased edge
-#' pixels, whose shade depends on the shape of a bound inside the pixel
-#' column, which the reduction keeps only at its extremes; on a thin spike
-#' that can move the row where the edge turns dark by up to 5 px (0.74 of
-#' pixel columns had their top and bottom dark rows within 1 px). Drawn as
-#' outlines only, the bounds behave like [geom_line_fast()] (0.57 of
-#' columns within 1 px).
+#' Groups, facets, missing values, `orientation` and `coord_flip()` work as
+#' in `geom_ribbon()`. On a non-linear coord every row is drawn, with a
+#' message.
 #'
 #' @inheritParams ggplot2::geom_ribbon
 #' @inheritParams geom_line_fast
-#' @param n_bins Number of buckets along the ribbon's axis (overrides
-#'   `multiplier`).
+#' @param n_bins Number of buckets along the ribbon's axis. Overrides
+#'   `multiplier`.
 #' @examples
 #' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
 #'   ggplot2::theme(
@@ -900,64 +819,25 @@ geom_ribbon_fast <- function(mapping = NULL, data = NULL, position = "identity",
                     n_bins, multiplier)
 }
 
-#' Area layer that keeps each pixel column's extremes
+#' Fast area layer for large data
 #'
-#' A drop-in for `geom_area()`, with its defaults `stat_align()` and
-#' `position_stack()`, that draws areas and stacks from a few rows per
-#' pixel. A stack is reduced only when that gives the same stack: when its
-#' groups share their x values. Other stacks are drawn in full, with a
-#' message. The picture differs from `geom_area()` only in anti-aliased
-#' edge pixels (see "Not pixel-identical to geom_area()").
+#' A drop-in for [ggplot2::geom_area()]. A single area is reduced like
+#' [geom_ribbon_fast()] with `ymin = 0`. Edge pixels can differ slightly from
+#' `geom_area()`.
 #'
-#' A single area per panel (one group) is reduced like [geom_ribbon_fast()]
-#' with `ymin = 0`: per x bucket the first, last, lowest and highest row, which
-#' keeps every bucket's fill span and the outline exact.
-#'
-#' Stacked areas (several groups in a panel) are reduced only where that
-#' gives the same stack. Stacking adds the groups' values at each x, so the
-#' boundaries between the bands are running sums over the groups, from the
-#' bottom group up. When every group in the panel has the same x values,
-#' each once, all y values are finite and they are either all non-negative
-#' or all negative, the layer keeps the same x positions for every group:
-#' per bucket the first and last x and the x positions where any of those
-#' running sums (in the stacking order of `position_stack()`, including
-#' `reverse = TRUE`) is lowest or highest. Every band boundary then has the
-#' guarantee of [geom_line_fast()], `stat_align()` has nothing to
-#' interpolate, and the rows are stacked by a vectorised equivalent of
-#' `position_stack()` (ggplot2's own stacks one x position at a time, which
-#' takes seconds for tens of thousands of positions; the equivalent is
-#' checked against it once per session and not used if they disagree).
-#'
-#' Otherwise the layer is drawn unreduced, exactly as `geom_area()` draws
-#' it, with a message that says why: groups with different x values (which
-#' `stat_align()` would interpolate before stacking), a repeated x in a
-#' group, missing values or both signs in a stacked panel, `position_fill()`
-#' or another position. Reducing groups separately and stacking afterwards
-#' would draw a different picture, so it is never done.
-#'
-#' `position = "identity"` reduces every group on its own (no stacking).
-#' Groups, facets (including free scales), NA breaks (single areas),
-#' transformed scales, coord and scale limits, `coord_flip()`,
-#' `orientation = "y"`, non-linear coords (the full data is drawn, with a
-#' message), `n_bins`, `multiplier` and small data (at most `4 * n_bins`
-#' rows, drawn as it is) work as in [geom_line_fast()].
-#'
-#' @section Not pixel-identical to geom_area():
-#' Measured on 1600 x 1000 ragg PNGs with the default `multiplier = 4`. One
-#' area from a 1e6-row random walk: 0.93 of pixel columns had their top and
-#' bottom dark rows within 1 px of `geom_area()`, and no pixel differed by
-#' more than 64 of 255 grey levels. Four stacked groups of 50,000 rows each
-#' (opaque fills, no outline): per pixel column and band, 0.94 had the
-#' band's top and bottom rows within 1 px, again with no pixel off by more
-#' than 64 levels. The differences are anti-aliased edge pixels, as for
-#' [geom_ribbon_fast()].
+#' A stack is reduced only when every group in the panel has the same x
+#' values, each once, with finite y values of one sign, as in a long table
+#' of several series over one time axis. Otherwise the layer draws every
+#' row, as `geom_area()` does, with a message that says why. That covers
+#' groups with different x values, missing values, mixed signs and
+#' `position_fill()`.
 #'
 #' @inheritParams ggplot2::geom_area
 #' @inheritParams geom_line_fast
-#' @param position Position adjustment: `"stack"` (default) or
-#'   `"identity"`; others draw unreduced.
-#' @param n_bins Number of buckets along the area's axis (overrides
-#'   `multiplier`).
+#' @param position Position adjustment: `"stack"` (the default) or
+#'   `"identity"`. Other positions draw every row.
+#' @param n_bins Number of buckets along the area's axis. Overrides
+#'   `multiplier`.
 #' @examples
 #' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
 #'   ggplot2::theme(
@@ -1011,98 +891,31 @@ geom_area_fast <- function(mapping = NULL, data = NULL, position = "stack", ...,
                     n_bins, multiplier)
 }
 
-#' Path layer reduced to a quarter pixel, or drawn as an image
+#' Fast path layer for large data
 #'
-#' A drop-in for `geom_path()` that draws the same path faster on large
-#' data: a dense path, such as a random walk, as one image per panel,
-#' stroked the way ragg strokes a polyline, which on ragg has the same
-#' pixels as `geom_path()`; any other path from a row each time it has
-#' moved a quarter of a pixel, which stays within 0.35 px of the full path.
-#' Rows are drawn in data
-#' order and x need not be monotone, so the reduction works in the plane,
-#' not on x buckets.
+#' A drop-in for [ggplot2::geom_path()]. A path is drawn from a row each
+#' time it has moved a quarter of a pixel, which keeps it within 0.35 pixels
+#' of the full path, so a finely sampled track shrinks a lot. A dense path
+#' such as a random walk, whose rows are a pixel or more apart, gains
+#' nothing from that and is drawn as one image per panel instead, with the
+#' same pixels as `geom_path()` on ragg.
 #'
-#' The tolerance is a unit of `1 / multiplier` device pixels (a quarter of a
-#' pixel by default), measured in the scales' transformed space. Within each
-#' group the path is walked in data order. The layer keeps the first row,
-#' then every row that is more than one unit away (in x or in y) from the
-#' last row it kept, and the last row before every break and at the end.
-#' This is radial-distance simplification with a square neighbourhood.
-#'
-#' Guarantee: every point of the reduced path is within `sqrt(2)` units of
-#' the full path and vice versa, i.e. at most `sqrt(2) / multiplier` device
-#' pixels (0.35 px by default). Each dropped stretch stays within one unit of
-#' the kept row it started from, and the reduced segment that replaces it
-#' starts at that row and ends where the full path leaves the square. The
-#' unit is based on the device size, so the panel's own margins, facets and
-#' axis expansion only make it smaller.
-#'
-#' How much the data shrinks depends on the path: about `multiplier` rows
-#' per pixel of path length are kept, so a densely sampled track (many rows
-#' per pixel of length) shrinks a lot, while a path whose consecutive rows
-#' are a pixel or more apart (e.g. a long random walk) keeps nearly every
-#' row.
-#'
-#' Such dense paths are drawn as one image per panel instead ("raster
-#' mode"): when the reduction would keep more than one row per 16 device
-#' pixels and more than one row in 16 (or always with `raster = TRUE`),
-#' every row is kept in the layer and the path is drawn when the panel is
-#' drawn, at the device's resolution, the way ragg draws a polyline: the
-#' same stroke outline (AGG's round joins and caps) and the same coverage
-#' arithmetic, clipped to the panel as ragg clips it. ggplot2 gets a few rows
-#' (one per group and two per panel) for the scales and the legend. With
-#' ragg the image is the same as `geom_path()`'s, pixel for pixel, for paths
-#' of one opaque colour (except the alpha 128 case below); where pieces of a path (split by `NA`) or groups
-#' overlap with `alpha` below 1 or in different colours, the colours are
-#' composited in floating point rather than in 8 bits per piece, within 3
-#' levels of 255; a pixel covered exactly half by black ink is stored with
-#' red 1, as R cannot store black at alpha 128 in an image. Other devices
-#' draw lines with their own anti-aliasing, so there the image is close to,
-#' not the same as, `geom_path()`; on vector devices (pdf, svg) the layer is
-#' an image. Raster mode needs a solid linetype, round joins (the default),
-#' no arrow, the identity position and `colour`, `alpha` and `linewidth`
-#' constant within each group (as `geom_path()` then draws each group as one
-#' polyline); otherwise, and when the coord does not clip to the panel, the
-#' reduced rows are drawn, with a message. `geom_path()` layers switched by
-#' [ggfast_enable()] use raster mode under the same conditions. The
-#' stroking code is a port to Rust of parts of Anti-Grain Geometry 2.4 (see
-#' the LICENSE.note file); [geom_line_fast()] and [geom_step_fast()] use it
-#' too.
-#'
-#' Groups follow ggplot2 (the `group` aesthetic if mapped, otherwise every
-#' discrete mapped aesthetic, within each facet panel); rows of a group need
-#' not be contiguous. A run of rows with a missing x or y breaks the path as
-#' in `geom_path()` and keeps its first and last row; rows with an infinite
-#' coordinate are all kept. Facets with free scales use each panel's own
-#' range. Transformed scales, coord and scale limits, `coord_flip()`,
-#' non-linear coords (the full data is drawn, with a message) and small data
-#' (at most `4 * n_bins` rows, drawn as it is) work as in [geom_line_fast()].
-#' Arrows are drawn at the same ends.
-#'
-#' @section Not pixel-identical to geom_path():
-#' This section is about the reduced rows; raster mode is described above
-#' (measured on a 1e6-row random walk at 1600 x 1000 px: 0.005 percent of
-#' the pixels differed, by one level, all from the alpha 128 case).
-#' Measured on a 1e6-row spiral drawn to a 1600 x 1000 ragg PNG with the
-#' default `multiplier = 4`. The layer kept 3.9 percent of the rows. With a
-#' smooth spiral the two images were nearly identical (mean grayscale
-#' difference over ink pixels 0.1 of 255, no pixel off by more than 64
-#' levels). With small random jitter on every row (about 0.04 px) the full
-#' path zigzags hundreds of times per pixel and its strokes pile up into a
-#' solid band, while the reduced path is a single anti-aliased line, so it
-#' is lighter (mean difference over ink pixels 104); in both cases every ink
-#' pixel of either image was within 1 px of ink in the other.
+#' Groups, facets, missing values and `coord_flip()` work as in
+#' `geom_path()`. These cases are drawn another way, with a message:
+#' * On a non-linear coord every row is drawn.
+#' * A dashed path, an arrow, a join other than round, or a colour, alpha or
+#'   width that changes along a group can't be drawn as an image, so the
+#'   reduced rows are drawn.
 #'
 #' @inheritParams ggplot2::geom_path
 #' @inheritParams geom_line_fast
-#' @param n_bins Number of tolerance units across the x and y windows (one
-#'   number for both, or two); overrides `multiplier`.
-#' @param multiplier Tolerance units per device pixel when `n_bins` is
+#' @param n_bins Number of tolerance steps across the x and y range (one
+#'   number for both, or two). Overrides `multiplier`.
+#' @param multiplier Tolerance steps per device pixel when `n_bins` is
 #'   `NULL`.
-#' @param raster `NA` (default) draws a dense path as an image (see
-#'   Details), `TRUE` always when supported, `FALSE` never (the reduced rows
-#'   are drawn). The default comes from the option `ggfast.raster` (`NA`
-#'   when it is not set), as for [geom_line_fast()].
+#' @param raster `NA` (the default) draws a dense path as an image, `TRUE`
+#'   always when it can, `FALSE` never. The default comes from the option
+#'   `ggfast.raster`.
 #' @examples
 #' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
 #'   ggplot2::theme(
@@ -1133,8 +946,7 @@ geom_area_fast <- function(mapping = NULL, data = NULL, position = "stack", ...,
 #' invisible(ggplot_build(p))
 #' p@layers[[1]]$last_reduction$n_out
 #'
-#' # A random walk: nearly every row is a quarter pixel or more from the
-#' # last, so the path is drawn as an image
+#' # A random walk keeps nearly every row, so it is drawn as an image
 #' walk <- data.frame(x = cumsum(rnorm(n)), y = cumsum(rnorm(n)))
 #' p <- ggplot(walk, aes(x, y)) + geom_path_fast()
 #' p

@@ -2,7 +2,7 @@
 % Please edit documentation in R/bin_layers.R
 \name{geom_histogram_fast}
 \alias{geom_histogram_fast}
-\title{Histogram layer that bins in Rust}
+\title{Fast histogram layer for large data}
 \usage{
 geom_histogram_fast(
   mapping = NULL,
@@ -122,42 +122,17 @@ with the plot's default aesthetics (as in ggplot2 layers).}
 A ggplot2 layer.
 }
 \description{
-A drop-in for \code{geom_histogram()}: the same bars, computed faster on large
-data. The bins are computed exactly as \code{stat_bin()} computes them; only
-the counting runs in Rust (in parallel). Before ggplot2 processes the
-data, the layer replaces it with a few rows per group and panel that
-give the scales the same range and the same levels; the values of all
-rows are kept aside and counted when the stat runs. See the
-\href{https://ian-flores.github.io/ggfast/articles/internals.html#histograms-2d-bins-and-hexagons}{internals article}.
+A drop-in for \code{\link[ggplot2:geom_histogram]{ggplot2::geom_histogram()}}: the same bars, with every row
+counted in Rust. \code{layer_data()} is identical to \code{geom_histogram()}'s,
+except that sums of non-integer weights can differ in the last digits.
 }
-\section{Same output as geom_histogram()}{
-
-The layer data (\code{layer_data()}) equals that of \code{geom_histogram()} with the
-same arguments: every column (\code{count}, \code{density}, \code{ncount}, \code{ndensity},
-\code{width}, \code{x}, \code{xmin}, \code{xmax}, ...), with the same \code{bins}, \code{binwidth},
-\code{breaks}, \code{center}, \code{boundary}, \code{closed}, \code{pad}, \code{drop} and orientation,
-with weights, groups and \code{position_stack()} / \code{position_dodge()} /
-\code{position_fill()}, facets with fixed or free scales, transformed scales
-(e.g. \code{scale_x_log10()}), Date and date-time x, and the same "Removed n
-rows" warnings for missing and infinite values. Weighted counts are sums
-of doubles: they can differ from ggplot2's in the last bits, because the
-order of the additions differs (R also adds in extended precision on
-x86). Unweighted counts and integer weights are exact.
-
-What changes the method, not the result:
-\itemize{
-\item With function-valued \code{bins}, \code{binwidth} or \code{breaks}, scale limits
-(\code{xlim()}, \verb{limits =}), a scale \code{na.value}, a binned position scale, an
-aesthetic computed with \code{stage()}, a continuous aesthetic other than
-x / y / weight / group (e.g. \code{fill = z}), non-finite weights, or an x
-that is not a number, Date or date-time, the data is not reduced:
-ggplot2 processes every row and only the counting runs in Rust.
-\item A group whose bins do not match ggplot2's (checked at every build) or
-whose weights include infinite values is binned by ggplot2's own code,
-with a message.
+\details{
+A few cases are not sped up as much: with function-valued \code{bins},
+\code{binwidth} or \code{breaks}, scale limits, or a continuous \code{fill}, ggplot2
+processes every row and only the counting runs in Rust. A group whose
+bins don't match ggplot2's, or with infinite weights, is binned by
+ggplot2's own code, with a message.
 }
-}
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(

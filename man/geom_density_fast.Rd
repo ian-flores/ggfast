@@ -2,7 +2,7 @@
 % Please edit documentation in R/density_layers.R
 \name{geom_density_fast}
 \alias{geom_density_fast}
-\title{Smoothed density layer that bins in Rust}
+\title{Fast density layer for large data}
 \usage{
 geom_density_fast(
   mapping = NULL,
@@ -115,51 +115,17 @@ the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{ann
 A ggplot2 layer.
 }
 \description{
-A drop-in for \code{geom_density()}: the same curves, computed faster on large
-data. \code{stat_density()} calls \code{stats::density()}, which bins the data
-linearly onto a grid of 512 or more points and convolves the grid with
-the kernel by FFT. This layer runs the same steps: the passes over all
-rows (the bandwidth rule's variance and quartiles, the weight sums and
-the linear binning) in Rust, in parallel, and the convolution,
-interpolation and reflection at \code{bounds} with R's and ggplot2's own code.
-As the binned layers do, it replaces the data ggplot2 processes with a
-few rows per group and panel, so the scales are trained to the same
-range. See the
-\href{https://ian-flores.github.io/ggfast/articles/internals.html#densities}{internals article}.
+A drop-in for \code{\link[ggplot2:geom_density]{ggplot2::geom_density()}}: the same curves. The passes over
+every row run in Rust, the rest is \code{stats::density()}'s own code, so
+\code{layer_data()} agrees with \code{geom_density()}'s to rounding.
 }
-\section{Same output as geom_density(), to 1e-9}{
-
-The layer data (\code{layer_data()}) equals that of \code{geom_density()} with the
-same arguments, up to floating-point rounding: every numeric column is
-within 1e-9 times the largest absolute value of that column (the tests
-check this; the differences measured are about 1e-14), and every other
-column is identical. This holds for every \code{kernel}, \code{bw} (\code{"nrd0"},
-\code{"nrd"}, \code{"ucv"}, \code{"bcv"}, \code{"SJ"}, \code{"SJ-ste"}, \code{"SJ-dpi"} or a number),
-\code{adjust}, \code{n}, \code{trim} and \code{bounds}, with weights, groups, fill or colour
-by a discrete variable, \code{position_stack()}, \code{position_fill()} and
-\code{position_identity()}, facets, \code{orientation = "y"}, transformed scales,
-Date and date-time x, and the same "Removed n rows" and bounds warnings.
-The differences come from the order in which sums are added: Rust adds
-per thread chunk, R in row order (in extended precision on x86), and the
-FFT spreads such last-bit differences over the grid.
-
-What changes the method, not the result:
-\itemize{
-\item \code{bw = "ucv"}, \code{"bcv"} or \code{"SJ*"} run R's own selectors
-(\code{stats::bw.ucv()} etc.) on a copy of the group's values; they cost
-what they cost in \code{geom_density()}.
-\item Scale limits, a scale \code{na.value}, a binned position scale, an
-aesthetic computed with \code{stage()}, a continuous aesthetic other than
-x / y / weight / group (e.g. \code{colour = z}), weights that are not all
-finite, or an x that is not a number, Date or date-time: the data is
-not reduced, ggplot2 processes every row and only the sums run in Rust.
-\item Groups with fewer than two values (inside \code{bounds}), negative or
-missing weights, or arguments that \code{stats::density()} rejects are
-handed to ggplot2's own code, which gives its own result, warning or
-error.
+\details{
+With scale limits, a scale \code{na.value}, a binned position scale or a
+continuous aesthetic other than x, y and weight, ggplot2 processes every
+row and only the sums run in Rust. Groups with fewer than two values,
+negative or missing weights, or arguments \code{stats::density()} rejects
+are left to ggplot2's own code.
 }
-}
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(

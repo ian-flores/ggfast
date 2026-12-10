@@ -2,7 +2,7 @@
 % Please edit documentation in R/fast_layers.R
 \name{geom_line_fast}
 \alias{geom_line_fast}
-\title{Line layer drawn as an exact image, or from each pixel column's extremes}
+\title{Fast line layer for large data}
 \usage{
 geom_line_fast(
   mapping = NULL,
@@ -79,15 +79,16 @@ lists which parameters it can accept.
 \link[ggplot2:draw_key]{key glyphs}, to change the display of the layer in the legend.
 }}
 
-\item{n_bins}{Number of x buckets (overrides \code{multiplier}).}
+\item{n_bins}{Number of x buckets. Overrides \code{multiplier}.}
 
-\item{multiplier}{Buckets per device pixel when \code{n_bins} is \code{NULL}.}
+\item{multiplier}{Buckets per device pixel when \code{n_bins} is \code{NULL}. More
+buckets bring the reduced rows closer to \code{geom_line()} and cost time.}
 
-\item{raster}{\code{NA} (default) draws a noisy line as an image (see "Raster
-mode"), \code{TRUE} always when supported, \code{FALSE} never (the M4 rows are
-drawn). The default comes from the option \code{ggfast.raster} (\code{NA} when
-it is not set), so \code{options(ggfast.raster = FALSE)} gives the M4 rows
-for the session; \code{\link[=ggfast_enable]{ggfast_enable()}} has the same argument.}
+\item{raster}{\code{NA} (the default) draws a noisy line as an image and a
+smooth one from its reduced rows. \code{TRUE} always draws the image when it
+can, \code{FALSE} never does. The default comes from the option
+\code{ggfast.raster}, so \code{options(ggfast.raster = FALSE)} changes it for the
+session; \code{\link[=ggfast_enable]{ggfast_enable()}} has the same argument.}
 
 \item{na.rm}{If \code{FALSE}, the default, missing values are removed with
 a warning. If \code{TRUE}, missing values are silently removed.}
@@ -104,137 +105,32 @@ but unobserved levels are omitted.}
 with the plot's default aesthetics (as in ggplot2 layers).}
 }
 \description{
-A drop-in for \code{geom_line()} that draws the same line faster on large
-data: a noisy line as one image per panel, stroked from every row the
-way ragg strokes a polyline, which on ragg has the same pixels as
-\code{geom_line()} (see "Raster mode"); a smooth line from a few rows per
-pixel, which differs only in anti-aliased pixels (see "Not
-pixel-identical to geom_line()"). Those rows are, per group, panel and x
-bucket (4 per pixel by default), the first, last, lowest and highest row
-(M4 decimation). A line is noisy when its rows go up and down many times
-within a pixel column.
+A drop-in for \code{\link[ggplot2:geom_path]{ggplot2::geom_line()}}. A noisy line, one that goes up and
+down many times within a pixel column, is drawn as one image per panel
+from every row; on ragg it has the same pixels as \code{geom_line()}. A smooth
+line is drawn from the first, last, lowest and highest row of each x
+bucket (four buckets per pixel by default). That keeps every peak, but
+anti-aliased edge pixels can differ slightly from \code{geom_line()}.
 }
 \details{
-The reduction runs in Rust before ggplot2 trains scales or maps
-positions: the layer evaluates the x, y, grouping and facet variables on
-the raw data and keeps only the selected rows; every other column flows
-through ggplot2 unchanged.
+Groups, facets, free scales, transformed scales, \code{orientation} and
+\code{coord_flip()} work as in \code{geom_line()}. Small data, up to 16 rows per
+pixel, is drawn as it is. x does not need to be sorted.
 
-Details and limits:
+These cases are drawn another way, with a message:
 \itemize{
-\item Groups follow ggplot2's rule: every discrete mapped aesthetic plus
-\code{group}, crossed with the facet variables. Continuous aesthetics (e.g.
-\code{colour = y}) do not split groups; their values come from the retained
-rows, so colour along a line is sampled at the kept points.
-\item x need not be sorted (a sort permutation is computed in Rust when any
-group is unsorted).
-\item Non-finite x rows are all passed through, so ggplot2 removes NA x with
-its usual "Removed n rows" warning and draws Inf x at the panel edge.
-\item Non-finite y: each run of one kind (NA/NaN, +Inf, -Inf) keeps its first
-and last row. NA therefore breaks the line and Inf runs are drawn along
-the panel edge, as with \code{geom_line()}; an NA inside an Inf run still
-breaks it.
-\item Buckets are equal-width in the position scale's transformed space
-(e.g. log10 for a log10 x scale), over the coord limits if set, else
-scale limits if set, else the data range. With free facet scales along
-the line's axis each panel is bucketed over its own range.
-\item \code{orientation = "y"} buckets along y and keeps x extremes. With
-\code{coord_flip()} (or orientation "y") the bucket count is based on the
-device height instead of its width.
-\item Non-linear coords (\code{coord_polar()}, \code{coord_transform()}, ...): the
-full data is drawn (correct, but no faster), with a message once per
-session.
-\item \code{n_bins} defaults to the device size in pixels along the line's axis
-times \code{multiplier} (2000 px if no device is open). Data with at most
-\code{4 * n_bins} rows (16 per pixel by default) is drawn as it is.
-\item If ggplot2's internals differ from what ggfast relies on (checked once
-per session), the layer falls back to \code{geom_line(stat = "m4")}, which
-draws the same picture more slowly, with one warning per session.
-}
-}
-\section{Raster mode}{
-
-With \code{raster = NA} (the default) a line is drawn as an image when the
-layer reduces it (more than \code{4 * n_bins} rows) and it is noisy: per
-group, rows sorted along the line, the sum of the vertical steps between
-consecutive rows (its vertical travel) exceeds that of its M4 rows by
-more than 0.05 device pixels per pixel column. A smooth line travels
-between its bucket extremes only, so its excess is zero and it keeps its
-M4 rows, which draw nearly the same picture (below); a random walk of
-1e6 rows on a 1600 px wide device has an excess of about 400 px. Even
-noise of 0.003 px per row adds up over the hundreds of rows in a pixel
-column, and the M4 picture then differs visibly (measured mean
-difference over ink pixels 17 of 255). \code{raster = TRUE} always draws the
-image (when supported), \code{raster = FALSE} never.
-
-The image is drawn when the panel is drawn, at the device's resolution:
-every row of each group, sorted as \code{geom_line()} sorts them (by x, or
-by y with \code{orientation = "y"}; ties in data order), split at missing
-values, stroked as ragg strokes a polyline (the same outline, round
-joins and caps, and coverage arithmetic) and clipped to the panel as ragg
-clips it. ggplot2 gets a few rows (one per group and two per panel) for
-the scales and the legend, and gives the same "Removed n rows" warning as
-for \code{geom_line()}. It needs what the raster mode of \code{\link[=geom_path_fast]{geom_path_fast()}}
-needs: a solid linetype, round joins, no arrow, the identity position,
-\code{colour}, \code{alpha} and \code{linewidth} constant within each group, and a coord
-that clips to the panel; otherwise the M4 rows are drawn, with a message.
-With ragg the image has the same pixels as \code{geom_line()} for a line of
-one opaque colour, except that a pixel covered exactly half by black ink
-is one level off in red; where groups of different colours, or with
-\code{alpha} below 1, overlap, the colours are composited in floating point
-rather than in 8 bits per group (within 3 levels). Other devices draw
-lines with their own anti-aliasing, so there the image is close to, not
-the same as, \code{geom_line()}; on vector devices (pdf, svg) the line is an
-image.
-
-Measured on 1600 x 1000 ragg PNGs at 72 and 144 dpi and two panel
-offsets (file \code{line_dense_*.csv} in the benchmark results): for a random
-walk of 1e6 and 1e7 rows, at most 0.002 percent of the pixels differed
-from \code{geom_line()}, by one level; the M4 rows differed in 0.5 to 1.6
-percent of the pixels, by up to 249 levels. The image strokes every row,
-so it is slower than the M4 rows: 0.67 s against 0.19 s at 1e7 rows
-(\code{geom_line()}: 12.0 s), 0.16 s against 0.13 s at 1e6 (1.21 s). A smooth
-line keeps its M4 rows; checking whether it is noisy costs a pass over
-the rows (0.20 s against 0.16 s at 1e7). Unsorted x costs a sort: 1.9 s
-at 1e7 shuffled rows.
+\item On a non-linear coord such as \code{coord_polar()}, every row is drawn, as
+\code{geom_line()} would.
+\item A dashed line, an arrow, a join other than round, or a colour, alpha
+or width that changes along a group can't be drawn as an image, so the
+reduced rows are drawn.
+\item If a future ggplot2 changes the internals this layer relies on, it
+falls back to \code{geom_line(stat = "m4")}, with one warning per session.
 }
 
-\section{Not pixel-identical to geom_line()}{
-
-This section is about the M4 rows (\code{raster = FALSE}, or a smooth line).
-What is guaranteed: per group and x bucket, the rows holding the first,
-last, minimum-y and maximum-y values are kept, so every group's x and y
-ranges and every bucket's extremes are exact.
-
-What is not: the rendered image. M4's pixel-exactness argument assumes
-aliased 1-pixel lines. ggplot2 draws anti-aliased strokes about 1 px wide
-(default \code{linewidth}), and the ink in one pixel column also comes from
-strokes of points near the neighbouring columns' edges and from the
-coverage accumulated by hundreds of overlapping segments; M4 drops those
-points. The decimated line is therefore slightly thinner and lighter in
-dense, noisy stretches, which is why \code{raster = NA} draws noisy lines as
-an image. On a smooth line (a sine wave of 1e6 or 1e7 rows) 0.16 percent
-of the pixels differed from \code{geom_line()}, by at most 2 levels.
-
-Measured on a 1e6-point random walk drawn to a 1600 x 1000 ragg PNG
-with the default linewidth (file \code{visual_m4.csv} in the benchmark
-results). "Within 1 px" is the share of pixel columns
-(as a fraction) whose top and bottom ink rows match the full render
-within 1 px; MAD is
-the mean absolute grayscale difference (0-255) over ink pixels:
-\tabular{rrrr}{
-multiplier \tab rows drawn \tab within 1 px \tab MAD (ink) \cr
-1 \tab 7782 \tab 0.42 \tab 41.9 \cr
-2 \tab 15395 \tab 0.53 \tab 29.7 \cr
-4 (default) \tab 30306 \tab 0.61 \tab 21.5 \cr
+The exact rules are in the
+\href{https://ian-flores.github.io/ggfast/articles/internals.html}{internals article}.
 }
-These were measured with \code{raster = FALSE}. Bucket alignment to pixel
-columns does not change them; only many more buckets do (multiplier 64:
-0.94 within 1 px, 400k rows). Raise \code{multiplier} (or set \code{n_bins}) to trade speed
-for fidelity, or keep the default \code{raster = NA}, which draws such a line
-as an image.
-}
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(
@@ -265,13 +161,12 @@ walks <- data.frame(
 ggplot(walks, aes(x, y, colour = series)) +
   geom_line_fast()
 
-# The random walk is noisy within each pixel column, so it was drawn as
-# an image; a smooth line is drawn from its M4 rows
+# A random walk is noisy, so it was drawn as an image
 p <- ggplot(walk, aes(x, y)) + geom_line_fast()
 p
 p@layers[[1]]$last_reduction$mode
 
-# The M4 rows only, with more buckets per pixel: closer to geom_line()
+# Reduced rows only, with more buckets per pixel
 ggplot(walk, aes(x, y)) +
   geom_line_fast(raster = FALSE, multiplier = 16)
 \dontshow{ggplot2::theme_set(.old_theme)}

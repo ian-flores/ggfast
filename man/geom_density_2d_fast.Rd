@@ -3,7 +3,7 @@
 \name{geom_density_2d_fast}
 \alias{geom_density_2d_fast}
 \alias{geom_density_2d_filled_fast}
-\title{2D density contours with the kernel sums in Rust}
+\title{Fast 2D density layers for large data}
 \usage{
 geom_density_2d_fast(
   mapping = NULL,
@@ -117,38 +117,16 @@ the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{ann
 A ggplot2 layer.
 }
 \description{
-Drop-ins for \code{geom_density_2d()} and \code{geom_density_2d_filled()}: the same
-contour lines and bands, computed faster on large data.
-\code{stat_density_2d()} evaluates \code{MASS::kde2d()}, the exact Gaussian
-product kernel of every row at every point of an \code{n} x \code{n} grid (no
-binning), and draws contours of that grid with ggplot2's contour code.
-These layers compute the same kernel sums in Rust, in parallel, without
-the two \code{n} x rows matrices kde2d allocates (at 1e7 rows those take
-16 GB), and hand the grid to ggplot2's own contour code, so \code{bins},
-\code{binwidth}, \code{breaks}, \code{contour_var} and \code{contour = FALSE} behave as in
-the stock layers. As the binned layers do, they replace the data ggplot2
-processes with a few rows per group and panel. The bandwidth follows
-ggplot2 (\code{MASS::bandwidth.nrd()} per axis, times \code{adjust}, unless \code{h} is
-given).
+Drop-ins for \code{\link[ggplot2:geom_density_2d]{ggplot2::geom_density_2d()}} and
+\code{\link[ggplot2:geom_density_2d]{ggplot2::geom_density_2d_filled()}}: the same contour lines and bands.
+The kernel sums of \code{MASS::kde2d()} run in Rust, without the large
+matrices kde2d needs, and ggplot2's own code draws the contours. The
+density grid agrees with ggplot2's to rounding.
 }
-\section{Same output as geom_density_2d(), to 1e-9}{
-
-The density grid (with \code{contour = FALSE}) equals that of the stock layer
-up to floating-point rounding: every numeric column within 1e-9 times
-its largest absolute value (the differences measured are about 1e-14),
-with groups, facets, \code{h}, \code{adjust}, \code{n} and transformed scales. The
-contours are computed from that grid by ggplot2, so their coordinates
-agree to the same order. A grid value that lies within rounding of a
-contour level could, in principle, put a contour vertex on the other
-side of the level than in the stock layer; with real data this is not
-expected to occur.
-
-The cases that are not reduced are those listed for
-\code{\link[=geom_density_fast]{geom_density_fast()}}; groups with fewer than two rows, invalid \code{h}, \code{n}
-or \code{adjust} go to ggplot2's own code. \code{MASS} must be installed, as for
-the stock layers.
+\details{
+The exceptions are those of \code{\link[=geom_density_fast]{geom_density_fast()}}. MASS must be
+installed, as for the ggplot2 layers.
 }
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(

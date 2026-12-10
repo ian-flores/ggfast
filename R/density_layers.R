@@ -1,47 +1,16 @@
 # Constructors of the density layers (stats in R/density.R).
 
-#' Smoothed density layer that bins in Rust
+#' Fast density layer for large data
 #'
-#' A drop-in for `geom_density()`: the same curves, computed faster on large
-#' data. `stat_density()` calls `stats::density()`, which bins the data
-#' linearly onto a grid of 512 or more points and convolves the grid with
-#' the kernel by FFT. This layer runs the same steps: the passes over all
-#' rows (the bandwidth rule's variance and quartiles, the weight sums and
-#' the linear binning) in Rust, in parallel, and the convolution,
-#' interpolation and reflection at `bounds` with R's and ggplot2's own code.
-#' As the binned layers do, it replaces the data ggplot2 processes with a
-#' few rows per group and panel, so the scales are trained to the same
-#' range. See the
-#' [internals article](https://ian-flores.github.io/ggfast/articles/internals.html#densities).
+#' A drop-in for [ggplot2::geom_density()]: the same curves. The passes over
+#' every row run in Rust, the rest is `stats::density()`'s own code, so
+#' `layer_data()` agrees with `geom_density()`'s to rounding.
 #'
-#' @section Same output as geom_density(), to 1e-9:
-#' The layer data (`layer_data()`) equals that of `geom_density()` with the
-#' same arguments, up to floating-point rounding: every numeric column is
-#' within 1e-9 times the largest absolute value of that column (the tests
-#' check this; the differences measured are about 1e-14), and every other
-#' column is identical. This holds for every `kernel`, `bw` (`"nrd0"`,
-#' `"nrd"`, `"ucv"`, `"bcv"`, `"SJ"`, `"SJ-ste"`, `"SJ-dpi"` or a number),
-#' `adjust`, `n`, `trim` and `bounds`, with weights, groups, fill or colour
-#' by a discrete variable, `position_stack()`, `position_fill()` and
-#' `position_identity()`, facets, `orientation = "y"`, transformed scales,
-#' Date and date-time x, and the same "Removed n rows" and bounds warnings.
-#' The differences come from the order in which sums are added: Rust adds
-#' per thread chunk, R in row order (in extended precision on x86), and the
-#' FFT spreads such last-bit differences over the grid.
-#'
-#' What changes the method, not the result:
-#' * `bw = "ucv"`, `"bcv"` or `"SJ*"` run R's own selectors
-#'   (`stats::bw.ucv()` etc.) on a copy of the group's values; they cost
-#'   what they cost in `geom_density()`.
-#' * Scale limits, a scale `na.value`, a binned position scale, an
-#'   aesthetic computed with `stage()`, a continuous aesthetic other than
-#'   x / y / weight / group (e.g. `colour = z`), weights that are not all
-#'   finite, or an x that is not a number, Date or date-time: the data is
-#'   not reduced, ggplot2 processes every row and only the sums run in Rust.
-#' * Groups with fewer than two values (inside `bounds`), negative or
-#'   missing weights, or arguments that `stats::density()` rejects are
-#'   handed to ggplot2's own code, which gives its own result, warning or
-#'   error.
+#' With scale limits, a scale `na.value`, a binned position scale or a
+#' continuous aesthetic other than x, y and weight, ggplot2 processes every
+#' row and only the sums run in Rust. Groups with fewer than two values,
+#' negative or missing weights, or arguments `stats::density()` rejects
+#' are left to ggplot2's own code.
 #'
 #' @inheritParams ggplot2::geom_density
 #' @inheritParams geom_histogram_fast
@@ -105,37 +74,16 @@ geom_density_fast <- function(mapping = NULL, data = NULL, stat = "density",
   dens_fast_layer(base, "density", "LayerDensityFast", "geom_density_fast")
 }
 
-#' 2D density contours with the kernel sums in Rust
+#' Fast 2D density layers for large data
 #'
-#' Drop-ins for `geom_density_2d()` and `geom_density_2d_filled()`: the same
-#' contour lines and bands, computed faster on large data.
-#' `stat_density_2d()` evaluates `MASS::kde2d()`, the exact Gaussian
-#' product kernel of every row at every point of an `n` x `n` grid (no
-#' binning), and draws contours of that grid with ggplot2's contour code.
-#' These layers compute the same kernel sums in Rust, in parallel, without
-#' the two `n` x rows matrices kde2d allocates (at 1e7 rows those take
-#' 16 GB), and hand the grid to ggplot2's own contour code, so `bins`,
-#' `binwidth`, `breaks`, `contour_var` and `contour = FALSE` behave as in
-#' the stock layers. As the binned layers do, they replace the data ggplot2
-#' processes with a few rows per group and panel. The bandwidth follows
-#' ggplot2 (`MASS::bandwidth.nrd()` per axis, times `adjust`, unless `h` is
-#' given).
+#' Drop-ins for [ggplot2::geom_density_2d()] and
+#' [ggplot2::geom_density_2d_filled()]: the same contour lines and bands.
+#' The kernel sums of `MASS::kde2d()` run in Rust, without the large
+#' matrices kde2d needs, and ggplot2's own code draws the contours. The
+#' density grid agrees with ggplot2's to rounding.
 #'
-#' @section Same output as geom_density_2d(), to 1e-9:
-#' The density grid (with `contour = FALSE`) equals that of the stock layer
-#' up to floating-point rounding: every numeric column within 1e-9 times
-#' its largest absolute value (the differences measured are about 1e-14),
-#' with groups, facets, `h`, `adjust`, `n` and transformed scales. The
-#' contours are computed from that grid by ggplot2, so their coordinates
-#' agree to the same order. A grid value that lies within rounding of a
-#' contour level could, in principle, put a contour vertex on the other
-#' side of the level than in the stock layer; with real data this is not
-#' expected to occur.
-#'
-#' The cases that are not reduced are those listed for
-#' [geom_density_fast()]; groups with fewer than two rows, invalid `h`, `n`
-#' or `adjust` go to ggplot2's own code. `MASS` must be installed, as for
-#' the stock layers.
+#' The exceptions are those of [geom_density_fast()]. MASS must be
+#' installed, as for the ggplot2 layers.
 #'
 #' @inheritParams ggplot2::geom_density_2d
 #' @inheritParams geom_histogram_fast

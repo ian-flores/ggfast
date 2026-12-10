@@ -4,7 +4,7 @@
 \alias{geom_rect_fast}
 \alias{geom_tile_fast}
 \alias{geom_col_fast}
-\title{Rects, tiles and bars drawn as one image per panel}
+\title{Fast rect, tile and bar layers for large data}
 \usage{
 geom_rect_fast(
   mapping = NULL,
@@ -151,47 +151,17 @@ unintended behaviour when used with alternative positions, e.g.
 A ggplot2 layer.
 }
 \description{
-Drop-ins for \code{geom_rect()}, \code{geom_tile()} and \code{geom_col()} that draw the
-same rects faster on large data: on ragg the same pixels for opaque
-fills. ggplot2 builds the layer as usual; only the drawing changes: each
-panel is one image in which every rect is filled the way ragg fills a
-rect without a border, in data order. \code{geom_col_fast()} also stacks the
-bars (\code{position_stack()}, \code{position_fill()}) with a vectorised version
-of ggplot2's stack, which otherwise makes one R call per x position.
+Drop-ins for \code{\link[ggplot2:geom_tile]{ggplot2::geom_rect()}}, \code{\link[ggplot2:geom_tile]{ggplot2::geom_tile()}} and
+\code{\link[ggplot2:geom_bar]{ggplot2::geom_col()}}. ggplot2 builds the layer as usual and each panel
+is drawn as one image, with the same pixels as ragg for opaque fills.
+\code{geom_col_fast()} also stacks bars without one R call per x position. The gain is smallest for
+tiles, where ggplot2's own build takes most of the time.
 }
-\section{Same pixels as geom_rect()}{
-
-ragg rounds the corners of a rect without a border to whole device
-pixels (its \code{snap_rect} option, on by default), so such a rect covers
-whole pixels, except where the panel edge cuts it. The image applies the
-same rounding and the same clipping, so on ragg it has the stock layer's
-pixels: every opaque fill exactly, and translucent fills exactly where
-they do not overlap. Where translucent rects overlap, or cut by the
-panel edge, ragg composites in 8 bits and the image in floating point:
-measured 2026-12-08 at most 3 levels of 255 (300 random rects with
-\code{alpha = 0.4}), and 1 level for translucent tiles on the panel edge.
-Measured the same day at 500 x 350 px and three panel offsets: identical
-PNGs for \code{geom_tile()} and stacked \code{geom_col()} with opaque fills.
-A rect narrower than half a pixel can vanish in both. Other
-devices do not round, so there the image is close to, not the same as,
-the stock layer's; on vector devices (pdf, svg) the layer is an image.
-
-The stack of \code{geom_col_fast()} gives the stock stack's numbers (checked
-once per session against \code{position_stack()} and \code{position_fill()} on a
-probe; if they differ the stock position is used). It adds the heights
-in the same order; on x86, R's own \code{cumsum()} adds in extended
-precision, so there the heights can differ in the last bits. Dodged
-bars use the stock position.
+\details{
+The ggplot2 layer draws the panel instead, with a message, when a rect
+has a visible border, the fill is a pattern or gradient, or the coord is
+non-linear or \code{clip = "off"}.
 }
-
-\section{When the ggplot2 layer draws it instead}{
-
-A panel is drawn by the stock geom, with one message, when a rect has a
-visible border (\code{colour} set or mapped, with a line width above 0), the
-fill is a pattern or gradient, or the coord is not linear or does not
-clip to the panel.
-}
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(

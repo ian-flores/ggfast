@@ -4,7 +4,7 @@
 \name{GeomPathFast}
 \alias{GeomPathFast}
 \alias{geom_path_fast}
-\title{Path layer reduced to a quarter pixel, or drawn as an image}
+\title{Fast path layer for large data}
 \usage{
 geom_path_fast(
   mapping = NULL,
@@ -97,16 +97,15 @@ lists which parameters it can accept.
 \item{arrow.fill}{fill colour to use for the arrow head (if closed). \code{NULL}
 means use \code{colour} aesthetic.}
 
-\item{n_bins}{Number of tolerance units across the x and y windows (one
-number for both, or two); overrides \code{multiplier}.}
+\item{n_bins}{Number of tolerance steps across the x and y range (one
+number for both, or two). Overrides \code{multiplier}.}
 
-\item{multiplier}{Tolerance units per device pixel when \code{n_bins} is
+\item{multiplier}{Tolerance steps per device pixel when \code{n_bins} is
 \code{NULL}.}
 
-\item{raster}{\code{NA} (default) draws a dense path as an image (see
-Details), \code{TRUE} always when supported, \code{FALSE} never (the reduced rows
-are drawn). The default comes from the option \code{ggfast.raster} (\code{NA}
-when it is not set), as for \code{\link[=geom_line_fast]{geom_line_fast()}}.}
+\item{raster}{\code{NA} (the default) draws a dense path as an image, \code{TRUE}
+always when it can, \code{FALSE} never. The default comes from the option
+\code{ggfast.raster}.}
 
 \item{na.rm}{If \code{FALSE}, the default, missing values are removed with
 a warning. If \code{TRUE}, missing values are silently removed.}
@@ -125,89 +124,23 @@ that define both data and aesthetics and shouldn't inherit behaviour from
 the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{annotation_borders()}}.}
 }
 \description{
-A drop-in for \code{geom_path()} that draws the same path faster on large
-data: a dense path, such as a random walk, as one image per panel,
-stroked the way ragg strokes a polyline, which on ragg has the same
-pixels as \code{geom_path()}; any other path from a row each time it has
-moved a quarter of a pixel, which stays within 0.35 px of the full path.
-Rows are drawn in data
-order and x need not be monotone, so the reduction works in the plane,
-not on x buckets.
+A drop-in for \code{\link[ggplot2:geom_path]{ggplot2::geom_path()}}. A path is drawn from a row each
+time it has moved a quarter of a pixel, which keeps it within 0.35 pixels
+of the full path, so a finely sampled track shrinks a lot. A dense path
+such as a random walk, whose rows are a pixel or more apart, gains
+nothing from that and is drawn as one image per panel instead, with the
+same pixels as \code{geom_path()} on ragg.
 }
 \details{
-The tolerance is a unit of \code{1 / multiplier} device pixels (a quarter of a
-pixel by default), measured in the scales' transformed space. Within each
-group the path is walked in data order. The layer keeps the first row,
-then every row that is more than one unit away (in x or in y) from the
-last row it kept, and the last row before every break and at the end.
-This is radial-distance simplification with a square neighbourhood.
-
-Guarantee: every point of the reduced path is within \code{sqrt(2)} units of
-the full path and vice versa, i.e. at most \code{sqrt(2) / multiplier} device
-pixels (0.35 px by default). Each dropped stretch stays within one unit of
-the kept row it started from, and the reduced segment that replaces it
-starts at that row and ends where the full path leaves the square. The
-unit is based on the device size, so the panel's own margins, facets and
-axis expansion only make it smaller.
-
-How much the data shrinks depends on the path: about \code{multiplier} rows
-per pixel of path length are kept, so a densely sampled track (many rows
-per pixel of length) shrinks a lot, while a path whose consecutive rows
-are a pixel or more apart (e.g. a long random walk) keeps nearly every
-row.
-
-Such dense paths are drawn as one image per panel instead ("raster
-mode"): when the reduction would keep more than one row per 16 device
-pixels and more than one row in 16 (or always with \code{raster = TRUE}),
-every row is kept in the layer and the path is drawn when the panel is
-drawn, at the device's resolution, the way ragg draws a polyline: the
-same stroke outline (AGG's round joins and caps) and the same coverage
-arithmetic, clipped to the panel as ragg clips it. ggplot2 gets a few rows
-(one per group and two per panel) for the scales and the legend. With
-ragg the image is the same as \code{geom_path()}'s, pixel for pixel, for paths
-of one opaque colour (except the alpha 128 case below); where pieces of a path (split by \code{NA}) or groups
-overlap with \code{alpha} below 1 or in different colours, the colours are
-composited in floating point rather than in 8 bits per piece, within 3
-levels of 255; a pixel covered exactly half by black ink is stored with
-red 1, as R cannot store black at alpha 128 in an image. Other devices
-draw lines with their own anti-aliasing, so there the image is close to,
-not the same as, \code{geom_path()}; on vector devices (pdf, svg) the layer is
-an image. Raster mode needs a solid linetype, round joins (the default),
-no arrow, the identity position and \code{colour}, \code{alpha} and \code{linewidth}
-constant within each group (as \code{geom_path()} then draws each group as one
-polyline); otherwise, and when the coord does not clip to the panel, the
-reduced rows are drawn, with a message. \code{geom_path()} layers switched by
-\code{\link[=ggfast_enable]{ggfast_enable()}} use raster mode under the same conditions. The
-stroking code is a port to Rust of parts of Anti-Grain Geometry 2.4 (see
-the LICENSE.note file); \code{\link[=geom_line_fast]{geom_line_fast()}} and \code{\link[=geom_step_fast]{geom_step_fast()}} use it
-too.
-
-Groups follow ggplot2 (the \code{group} aesthetic if mapped, otherwise every
-discrete mapped aesthetic, within each facet panel); rows of a group need
-not be contiguous. A run of rows with a missing x or y breaks the path as
-in \code{geom_path()} and keeps its first and last row; rows with an infinite
-coordinate are all kept. Facets with free scales use each panel's own
-range. Transformed scales, coord and scale limits, \code{coord_flip()},
-non-linear coords (the full data is drawn, with a message) and small data
-(at most \code{4 * n_bins} rows, drawn as it is) work as in \code{\link[=geom_line_fast]{geom_line_fast()}}.
-Arrows are drawn at the same ends.
+Groups, facets, missing values and \code{coord_flip()} work as in
+\code{geom_path()}. These cases are drawn another way, with a message:
+\itemize{
+\item On a non-linear coord every row is drawn.
+\item A dashed path, an arrow, a join other than round, or a colour, alpha or
+width that changes along a group can't be drawn as an image, so the
+reduced rows are drawn.
 }
-\section{Not pixel-identical to geom_path()}{
-
-This section is about the reduced rows; raster mode is described above
-(measured on a 1e6-row random walk at 1600 x 1000 px: 0.005 percent of
-the pixels differed, by one level, all from the alpha 128 case).
-Measured on a 1e6-row spiral drawn to a 1600 x 1000 ragg PNG with the
-default \code{multiplier = 4}. The layer kept 3.9 percent of the rows. With a
-smooth spiral the two images were nearly identical (mean grayscale
-difference over ink pixels 0.1 of 255, no pixel off by more than 64
-levels). With small random jitter on every row (about 0.04 px) the full
-path zigzags hundreds of times per pixel and its strokes pile up into a
-solid band, while the reduced path is a single anti-aliased line, so it
-is lighter (mean difference over ink pixels 104); in both cases every ink
-pixel of either image was within 1 px of ink in the other.
 }
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(
@@ -238,8 +171,7 @@ p <- ggplot(track, aes(lon, lat)) + geom_path_fast()
 invisible(ggplot_build(p))
 p@layers[[1]]$last_reduction$n_out
 
-# A random walk: nearly every row is a quarter pixel or more from the
-# last, so the path is drawn as an image
+# A random walk keeps nearly every row, so it is drawn as an image
 walk <- data.frame(x = cumsum(rnorm(n)), y = cumsum(rnorm(n)))
 p <- ggplot(walk, aes(x, y)) + geom_path_fast()
 p

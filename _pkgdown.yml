@@ -37,10 +37,6 @@ home:
 
 reference:
 - title: Lines and paths
-  desc: >
-    Drop-ins for the ggplot2 layers of the same name without `_fast`. A
-    noisy line or dense path is drawn as an exact image; otherwise the
-    layer keeps the rows that give every pixel column its extremes.
   contents:
   - geom_line_fast
   - geom_step_fast
@@ -49,13 +45,11 @@ reference:
   - geom_area_fast
 - title: Points
   desc: >
-    A drop-in for `geom_point()` that draws one image per panel: counts per
-    pixel, a summary of a numeric colour, or the points themselves.
+    Counts per pixel, a summary of a numeric colour, or the points
+    themselves.
   contents:
   - geom_point_fast
 - title: Bins and counts
-  desc: >
-    The same layer data as the ggplot2 layers; every row is counted in Rust.
   contents:
   - geom_histogram_fast
   - geom_freqpoly_fast
@@ -64,51 +58,34 @@ reference:
   - geom_bar_fast
   - geom_count_fast
 - title: Densities
-  desc: >
-    The same layer data as the ggplot2 layers, to rounding; the passes over
-    every row run in Rust.
   contents:
   - geom_density_fast
   - geom_density_2d_fast
 - title: Boxplots, violins and summaries
-  desc: >
-    The same layer data as the ggplot2 layers; each group is summarised
-    from every row in Rust.
   contents:
   - geom_boxplot_fast
   - geom_violin_fast
   - stat_summary_fast
 - title: Small marks and bars
-  desc: >
-    ggplot2 builds the layer as usual; each panel is drawn as one image,
-    every mark as ragg draws it.
   contents:
   - geom_segment_fast
   - geom_rect_fast
 - title: Everywhere at once
-  desc: >
-    Switch plain ggplot2 layers on large data to the fast layers for the
-    session, without editing code.
   contents:
   - ggfast_enable
 - title: Data that does not fit in memory
-  desc: >
-    Read DuckDB, database, Arrow and Parquet data in batches instead of as
-    a data frame.
   contents:
   - ggfast_source
 - title: Lower-level layers
   desc: >
-    Layers that reduce later, while ggplot2 builds or draws the plot. They
-    are slower, and are the fallbacks of the fast layers.
+    Slower layers that the fast layers fall back to.
   contents:
   - stat_m4
   - geom_point_raster
   - last_draw_geometry
 - title: Kernels
   desc: >
-    The Rust reduction kernels, callable directly, and plain R versions of
-    the same computations.
+    The Rust kernels, and plain R versions for comparison.
   contents:
   - m4_indices
   - m4_reduce

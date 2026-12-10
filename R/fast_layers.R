@@ -220,142 +220,42 @@ line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
     params = list(n_bins = n_bins, multiplier = multiplier, na.rm = na.rm, ...))
 }
 
-#' Line layer drawn as an exact image, or from each pixel column's extremes
+#' Fast line layer for large data
 #'
-#' A drop-in for `geom_line()` that draws the same line faster on large
-#' data: a noisy line as one image per panel, stroked from every row the
-#' way ragg strokes a polyline, which on ragg has the same pixels as
-#' `geom_line()` (see "Raster mode"); a smooth line from a few rows per
-#' pixel, which differs only in anti-aliased pixels (see "Not
-#' pixel-identical to geom_line()"). Those rows are, per group, panel and x
-#' bucket (4 per pixel by default), the first, last, lowest and highest row
-#' (M4 decimation). A line is noisy when its rows go up and down many times
-#' within a pixel column.
+#' A drop-in for [ggplot2::geom_line()]. A noisy line, one that goes up and
+#' down many times within a pixel column, is drawn as one image per panel
+#' from every row; on ragg it has the same pixels as `geom_line()`. A smooth
+#' line is drawn from the first, last, lowest and highest row of each x
+#' bucket (four buckets per pixel by default). That keeps every peak, but
+#' anti-aliased edge pixels can differ slightly from `geom_line()`.
 #'
-#' The reduction runs in Rust before ggplot2 trains scales or maps
-#' positions: the layer evaluates the x, y, grouping and facet variables on
-#' the raw data and keeps only the selected rows; every other column flows
-#' through ggplot2 unchanged.
+#' Groups, facets, free scales, transformed scales, `orientation` and
+#' `coord_flip()` work as in `geom_line()`. Small data, up to 16 rows per
+#' pixel, is drawn as it is. x does not need to be sorted.
 #'
-#' Details and limits:
-#' * Groups follow ggplot2's rule: every discrete mapped aesthetic plus
-#'   `group`, crossed with the facet variables. Continuous aesthetics (e.g.
-#'   `colour = y`) do not split groups; their values come from the retained
-#'   rows, so colour along a line is sampled at the kept points.
-#' * x need not be sorted (a sort permutation is computed in Rust when any
-#'   group is unsorted).
-#' * Non-finite x rows are all passed through, so ggplot2 removes NA x with
-#'   its usual "Removed n rows" warning and draws Inf x at the panel edge.
-#' * Non-finite y: each run of one kind (NA/NaN, +Inf, -Inf) keeps its first
-#'   and last row. NA therefore breaks the line and Inf runs are drawn along
-#'   the panel edge, as with `geom_line()`; an NA inside an Inf run still
-#'   breaks it.
-#' * Buckets are equal-width in the position scale's transformed space
-#'   (e.g. log10 for a log10 x scale), over the coord limits if set, else
-#'   scale limits if set, else the data range. With free facet scales along
-#'   the line's axis each panel is bucketed over its own range.
-#' * `orientation = "y"` buckets along y and keeps x extremes. With
-#'   `coord_flip()` (or orientation "y") the bucket count is based on the
-#'   device height instead of its width.
-#' * Non-linear coords (`coord_polar()`, `coord_transform()`, ...): the
-#'   full data is drawn (correct, but no faster), with a message once per
-#'   session.
-#' * `n_bins` defaults to the device size in pixels along the line's axis
-#'   times `multiplier` (2000 px if no device is open). Data with at most
-#'   `4 * n_bins` rows (16 per pixel by default) is drawn as it is.
-#' * If ggplot2's internals differ from what ggfast relies on (checked once
-#'   per session), the layer falls back to `geom_line(stat = "m4")`, which
-#'   draws the same picture more slowly, with one warning per session.
+#' These cases are drawn another way, with a message:
+#' * On a non-linear coord such as `coord_polar()`, every row is drawn, as
+#'   `geom_line()` would.
+#' * A dashed line, an arrow, a join other than round, or a colour, alpha
+#'   or width that changes along a group can't be drawn as an image, so the
+#'   reduced rows are drawn.
+#' * If a future ggplot2 changes the internals this layer relies on, it
+#'   falls back to `geom_line(stat = "m4")`, with one warning per session.
 #'
-#' @section Raster mode:
-#' With `raster = NA` (the default) a line is drawn as an image when the
-#' layer reduces it (more than `4 * n_bins` rows) and it is noisy: per
-#' group, rows sorted along the line, the sum of the vertical steps between
-#' consecutive rows (its vertical travel) exceeds that of its M4 rows by
-#' more than 0.05 device pixels per pixel column. A smooth line travels
-#' between its bucket extremes only, so its excess is zero and it keeps its
-#' M4 rows, which draw nearly the same picture (below); a random walk of
-#' 1e6 rows on a 1600 px wide device has an excess of about 400 px. Even
-#' noise of 0.003 px per row adds up over the hundreds of rows in a pixel
-#' column, and the M4 picture then differs visibly (measured mean
-#' difference over ink pixels 17 of 255). `raster = TRUE` always draws the
-#' image (when supported), `raster = FALSE` never.
-#'
-#' The image is drawn when the panel is drawn, at the device's resolution:
-#' every row of each group, sorted as `geom_line()` sorts them (by x, or
-#' by y with `orientation = "y"`; ties in data order), split at missing
-#' values, stroked as ragg strokes a polyline (the same outline, round
-#' joins and caps, and coverage arithmetic) and clipped to the panel as ragg
-#' clips it. ggplot2 gets a few rows (one per group and two per panel) for
-#' the scales and the legend, and gives the same "Removed n rows" warning as
-#' for `geom_line()`. It needs what the raster mode of [geom_path_fast()]
-#' needs: a solid linetype, round joins, no arrow, the identity position,
-#' `colour`, `alpha` and `linewidth` constant within each group, and a coord
-#' that clips to the panel; otherwise the M4 rows are drawn, with a message.
-#' With ragg the image has the same pixels as `geom_line()` for a line of
-#' one opaque colour, except that a pixel covered exactly half by black ink
-#' is one level off in red; where groups of different colours, or with
-#' `alpha` below 1, overlap, the colours are composited in floating point
-#' rather than in 8 bits per group (within 3 levels). Other devices draw
-#' lines with their own anti-aliasing, so there the image is close to, not
-#' the same as, `geom_line()`; on vector devices (pdf, svg) the line is an
-#' image.
-#'
-#' Measured on 1600 x 1000 ragg PNGs at 72 and 144 dpi and two panel
-#' offsets (file `line_dense_*.csv` in the benchmark results): for a random
-#' walk of 1e6 and 1e7 rows, at most 0.002 percent of the pixels differed
-#' from `geom_line()`, by one level; the M4 rows differed in 0.5 to 1.6
-#' percent of the pixels, by up to 249 levels. The image strokes every row,
-#' so it is slower than the M4 rows: 0.67 s against 0.19 s at 1e7 rows
-#' (`geom_line()`: 12.0 s), 0.16 s against 0.13 s at 1e6 (1.21 s). A smooth
-#' line keeps its M4 rows; checking whether it is noisy costs a pass over
-#' the rows (0.20 s against 0.16 s at 1e7). Unsorted x costs a sort: 1.9 s
-#' at 1e7 shuffled rows.
-#'
-#' @section Not pixel-identical to geom_line():
-#' This section is about the M4 rows (`raster = FALSE`, or a smooth line).
-#' What is guaranteed: per group and x bucket, the rows holding the first,
-#' last, minimum-y and maximum-y values are kept, so every group's x and y
-#' ranges and every bucket's extremes are exact.
-#'
-#' What is not: the rendered image. M4's pixel-exactness argument assumes
-#' aliased 1-pixel lines. ggplot2 draws anti-aliased strokes about 1 px wide
-#' (default `linewidth`), and the ink in one pixel column also comes from
-#' strokes of points near the neighbouring columns' edges and from the
-#' coverage accumulated by hundreds of overlapping segments; M4 drops those
-#' points. The decimated line is therefore slightly thinner and lighter in
-#' dense, noisy stretches, which is why `raster = NA` draws noisy lines as
-#' an image. On a smooth line (a sine wave of 1e6 or 1e7 rows) 0.16 percent
-#' of the pixels differed from `geom_line()`, by at most 2 levels.
-#'
-#' Measured on a 1e6-point random walk drawn to a 1600 x 1000 ragg PNG
-#' with the default linewidth (file `visual_m4.csv` in the benchmark
-#' results). "Within 1 px" is the share of pixel columns
-#' (as a fraction) whose top and bottom ink rows match the full render
-#' within 1 px; MAD is
-#' the mean absolute grayscale difference (0-255) over ink pixels:
-#' \tabular{rrrr}{
-#'   multiplier \tab rows drawn \tab within 1 px \tab MAD (ink) \cr
-#'   1 \tab 7782 \tab 0.42 \tab 41.9 \cr
-#'   2 \tab 15395 \tab 0.53 \tab 29.7 \cr
-#'   4 (default) \tab 30306 \tab 0.61 \tab 21.5 \cr
-#' }
-#' These were measured with `raster = FALSE`. Bucket alignment to pixel
-#' columns does not change them; only many more buckets do (multiplier 64:
-#' 0.94 within 1 px, 400k rows). Raise `multiplier` (or set `n_bins`) to trade speed
-#' for fidelity, or keep the default `raster = NA`, which draws such a line
-#' as an image.
+#' The exact rules are in the
+#' [internals article](https://ian-flores.github.io/ggfast/articles/internals.html).
 #'
 #' @inheritParams ggplot2::geom_line
 #' @param inherit.aes If `FALSE`, the layer does not combine its mapping
 #'   with the plot's default aesthetics (as in ggplot2 layers).
-#' @param n_bins Number of x buckets (overrides `multiplier`).
-#' @param multiplier Buckets per device pixel when `n_bins` is `NULL`.
-#' @param raster `NA` (default) draws a noisy line as an image (see "Raster
-#'   mode"), `TRUE` always when supported, `FALSE` never (the M4 rows are
-#'   drawn). The default comes from the option `ggfast.raster` (`NA` when
-#'   it is not set), so `options(ggfast.raster = FALSE)` gives the M4 rows
-#'   for the session; [ggfast_enable()] has the same argument.
+#' @param n_bins Number of x buckets. Overrides `multiplier`.
+#' @param multiplier Buckets per device pixel when `n_bins` is `NULL`. More
+#'   buckets bring the reduced rows closer to `geom_line()` and cost time.
+#' @param raster `NA` (the default) draws a noisy line as an image and a
+#'   smooth one from its reduced rows. `TRUE` always draws the image when it
+#'   can, `FALSE` never does. The default comes from the option
+#'   `ggfast.raster`, so `options(ggfast.raster = FALSE)` changes it for the
+#'   session; [ggfast_enable()] has the same argument.
 #' @examples
 #' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
 #'   ggplot2::theme(
@@ -386,13 +286,12 @@ line_fallback_layer <- function(mapping, data, position, n_bins, multiplier,
 #' ggplot(walks, aes(x, y, colour = series)) +
 #'   geom_line_fast()
 #'
-#' # The random walk is noisy within each pixel column, so it was drawn as
-#' # an image; a smooth line is drawn from its M4 rows
+#' # A random walk is noisy, so it was drawn as an image
 #' p <- ggplot(walk, aes(x, y)) + geom_line_fast()
 #' p
 #' p@layers[[1]]$last_reduction$mode
 #'
-#' # The M4 rows only, with more buckets per pixel: closer to geom_line()
+#' # Reduced rows only, with more buckets per pixel
 #' ggplot(walk, aes(x, y)) +
 #'   geom_line_fast(raster = FALSE, multiplier = 16)
 #' \dontshow{ggplot2::theme_set(.old_theme)}
@@ -1362,276 +1261,62 @@ count_scale_map <- function(st, aes, u) {
   compat_scale_map(sc, v)
 }
 
-#' Scatter layer for big data, drawn as one image per panel
+#' Fast scatter layer for large data
 #'
-#' A drop-in for `geom_point()` on large data that draws each panel as one
-#' image with a cell per device pixel: the points themselves as ragg draws
-#' them when you set or map their size, alpha, shape, stroke or fill, and
-#' otherwise a different, stated picture (counts or a summary per pixel).
-#' What a cell shows depends on the call:
+#' A drop-in for [ggplot2::geom_point()] that draws each panel as one image
+#' with a cell per device pixel. What a pixel shows depends on what you map
+#' and set:
 #'
-#' * Nothing set and no colour mapped: the number of points in each pixel,
-#'   through the `fill` scale, with a "count" legend.
-#' * A discrete `colour`: per-colour counts blended in each pixel, with a
-#'   colour legend and a "count" legend.
-#' * A continuous `colour`: per pixel, a summary of the colour variable over
-#'   the points in that pixel (see `colour_fun`), through the plot's colour
-#'   scale, with the same colourbar as [ggplot2::geom_point()].
-#' * `size`, `alpha`, `shape` or `stroke` set as constants, or `size`,
-#'   `alpha`, `shape`, `stroke` or `fill` mapped (with any colour:
-#'   constant, discrete or numeric): the points themselves, each in its own
-#'   shape, colour, fill, size and alpha, drawn as ragg draws them, with the
-#'   same legends as `geom_point()`.
+#' * With only x and y, the number of points in it, through the `fill`
+#'   scale, with a `count` legend. Add a fill scale to change the colours,
+#'   for example `scale_fill_continuous(transform = "log10")`.
+#' * With a discrete `colour`, the mix of its points' colours, weighted by
+#'   how many there are of each, with a colour legend and a `count` legend
+#'   for opacity. Up to 64 levels; with more, the colour is ignored with a
+#'   warning.
+#' * With a numeric `colour`, the mean of that variable over its points
+#'   (see `colour_fun`), with the colourbar `geom_point()` would draw.
+#'   `geom_point()` shows whichever point was drawn last instead;
+#'   `colour_fun = "last"` gives you that.
+#' * With `size`, `alpha`, `shape` or `stroke` set, or `size`, `alpha`,
+#'   `shape`, `stroke` or `fill` mapped, the points themselves, drawn as ragg
+#'   draws them, with `geom_point()`'s legends. Where many translucent points
+#'   pile up the result can differ from ragg by a few levels of 255.
 #'
-#' Whatever cannot be drawn this way is drawn by `geom_point()` itself, with
-#' a message (see "When geom_point() draws it instead").
+#' Counts and summaries put each point in the one pixel that holds its
+#' centre, so they look finer than `geom_point()`'s discs.
 #'
-#' The layer evaluates x, y, colour and facet variables on the raw data in
-#' Rust and hands ggplot2 a tiny layer (the rows holding the x and y
-#' extremes, plus the values the legends need), so ggplot2's per-row work is
-#' skipped.
+#' `geom_point()` draws the layer itself, with a message, for:
+#' * a shape R draws as text, such as `shape = "a"`;
+#' * a mapped `size`, `alpha`, `fill` or `colour` that is neither numeric
+#'   nor discrete (dates, for example), or a mapped `stroke` that is not
+#'   numeric;
+#' * more than 64 colour levels with size or alpha set, or more than 64
+#'   levels of a mapped shape or fill;
+#' * counts on a non-linear coord with `bins` other than `"panel"`.
 #'
-#' Details and limits (count images):
-#' * Use `scale_fill_*()` to colour counts (e.g.
-#'   `scale_fill_continuous(transform = "log10")`); the legend title is "count".
-#' * A discrete `colour` mapping gives per-colour counts blended into one
-#'   raster: each cell is the count-weighted mean of the level colours from
-#'   the user's discrete colour scale (see `blend`), with a normal discrete
-#'   colour legend. The cell's total count is mapped to `alpha` through a
-#'   normal continuous alpha scale, which gives a "count" legend. Unless the
-#'   user adds an alpha scale (with `transform` and `range` arguments to
-#'   `scale_alpha_continuous()`), the layer adds one named "count" with a
-#'   log10 transform and range 0.3 to 1. At most 64 levels (more: the colour
-#'   is ignored with a warning). A constant `colour` alone does not change
-#'   the count image.
-#' * Bins: see `bins`. When measuring panels, other layers of the plot are
-#'   included as they are if their data has at most 1e5 rows; otherwise
-#'   with an evenly spaced 1e4-row sample plus the rows holding each numeric
-#'   column's minimum and maximum (axis ranges are then right for monotone
-#'   mappings; legend levels missing from the sample are not seen). Layers
-#'   with function-valued `data` have the function applied to the plot data
-#'   first (as ggplot2 does, so it runs once more per render); if it errors,
-#'   that layer is left out of the measurement. If a skipped or sampled
-#'   layer changes the panel size, the panel is binned again when drawn.
-#' * Panel mode keeps the positions of the layer's two most recent builds
-#'   for binning again at draw time; an older build that needs it is drawn
-#'   at its measured grid, scaled to the panel.
-#' * Sometimes no panel size is consistent with its own legend: counts at
-#'   one size give legend labels that make the panel the other size, and
-#'   back. The layer then uses the size whose counts lie within the range
-#'   of the legend it was measured with and trains the legend on that whole
-#'   range, so the legend can reach one or two counts above the largest
-#'   count drawn.
-#' * Windows: `coord_cartesian()` limits, else scale limits, else the panel's
-#'   own data range (correct for fixed and free facet scales). Transformed
-#'   position scales are binned in transformed space.
-#' * Facet variables are evaluated from the original rows (one representative
-#'   row per panel is carried), so expressions in facets work.
-#'
-#' * If ggplot2's internals differ from what ggfast relies on (checked once
-#'   per session), the layer falls back to [geom_point_raster()], which bins
-#'   at draw time more slowly and without the count legend, with one warning
-#'   per session.
-#'
-#' @section Continuous colour:
-#' With `aes(colour = z)` and `z` numeric, each device pixel shows a summary
-#' of `z` over the points whose position falls in that pixel, mapped through
-#' the plot's colour scale when the panel is drawn. The scale is the one
-#' `geom_point()` would use (the default, or the one you add), trained on the
-#' range of `z`, so the colourbar, breaks, labels, limits, `oob`,
-#' transformations (e.g. `scale_colour_continuous(transform = "log10")`),
-#' binned scales and `na.value` are the same as with `geom_point()`.
-#'
-#' `colour_fun` chooses the summary:
-#' * `"mean"` (default): the mean of `z` in the pixel.
-#' * `"min"`, `"max"`: the smallest or largest value.
-#' * `"last"`: the value of the last row (in data order) in the pixel, which
-#'   is what overplotting shows: `geom_point()` draws rows in order and the
-#'   last one ends on top.
-#'
-#' The mean is a different picture from `geom_point()`'s. With many points
-#' per pixel, `geom_point()` shows whichever point was drawn last, which
-#' depends on the row order of the data and hides every other value in
-#' that pixel; the mean shows all of them and does not change when the rows
-#' are shuffled. That is usually the more honest picture of a dense
-#' scatter. Use `"last"` to reproduce `geom_point()`'s choice.
-#'
-#' Summaries are taken in the colour scale's transformed space, where
-#' ggplot2 itself works (stats see transformed values too): with a log10
-#' colour scale the mean is the mean of `log10(z)`, i.e. the colour of the
-#' geometric mean. Values outside the scale limits go through the scale's
-#' `oob` first, as in `geom_point()`: censored ones become missing.
-#'
-#' Missing values: rows whose transformed `z` is `NA`, `NaN` or infinite do
-#' not enter the mean, min or max. A pixel whose points are all missing gets
-#' the scale's `na.value` (as `geom_point()` draws them); a pixel with some
-#' missing and some finite values shows the summary of the finite ones. For
-#' `"last"`, the last row decides, missing or not, except that when
-#' `na.value` is `NA` (missing points not drawn) the last finite row does.
-#'
-#' Pixels: one per device pixel, measured when the panel is drawn (`bins`
-#' does not apply). Each point counts in exactly one pixel, the one holding
-#' its position; the image is opaque wherever a pixel has points. A
-#' `geom_point()` point covers several pixels (about 5 px across at the
-#' default size and 72 dpi), so the fast image looks thinner: it is the
-#' image of `geom_point(shape = ".")` at 72 dpi, which it reproduces pixel
-#' for pixel with `colour_fun = "last"`.
-#'
-#' @section Size, alpha and shape:
-#' With `size`, `alpha`, `shape` or `stroke` set as constants, or `size`,
-#' `alpha`, `shape`, `stroke` or `fill` mapped, every point
-#' is drawn as ragg draws it, into one image per panel with a cell per
-#' device pixel: shape 19 (the default) is ragg's polygon for a circle of
-#' radius `0.375 * fontsize` (with `fontsize = size * .pt + stroke * .stroke
-#' / 2` as in `geom_point()`, converted at the device resolution) with as
-#' many vertices as ragg uses, filled and then stroked with width
-#' `stroke * .stroke / 2` (each pass composited, as ragg does); shape 16 is
-#' the same circle without the stroke; shape 20 uses radius
-#' `0.25 * fontsize`; shape `"."` is ragg's pixel-snapped square of
-#' 0.01 inches (at least one pixel). Anti-aliased coverage is computed
-#' exactly per pixel, with the point centre placed in 1/32 pixel steps
-#' (1/16 above 24 px radius).
-#'
-#' Mapped size and alpha, numeric colour: each row's value is mapped
-#' through the plot's trained scale for that aesthetic (its `map()`, so
-#' limits, `oob`, transformations, binned scales and `na.value` act as in
-#' `geom_point()`; a discrete mapping uses the scale's value for each
-#' level), and the point is drawn with its own size, alpha and colour.
-#' Rows whose size or colour maps to `NA` are not drawn (`geom_point()`
-#' removes them with a warning); an `NA` alpha keeps the colour's alpha.
-#' With at most 16 distinct sizes in a panel, each size gets its own
-#' coverage table as above; with more, every point is rasterised at its
-#' exact centre and radius (exact area coverage, no centre steps). A
-#' numeric colour is then drawn point by point in data order, like
-#' `geom_point()`; `colour_fun` is not used (a value other than `"last"`
-#' gives a message). Measured against `geom_point()` (largest channel
-#' difference inside the panel): isolated points of sizes 0.5 to 8 at 72,
-#' 150 and 300 dpi differ by at most 3 when rasterised one by one and 13
-#' with tables; 1e6 random points with a mapped size, a mapped alpha, or a
-#' numeric colour with alpha or size set by at most 10 (mean 0.1 to 0.9).
-#'
-#' Colour and alpha: as in `geom_point()`, `alpha` replaces the colour's
-#' alpha. Points are composited in data order with source-over, per pixel,
-#' in floating point. For one colour this is exactly the closed form
-#' `1 - prod(1 - alpha * coverage)` (`1 - (1 - alpha)^n` for `n` points
-#' covering a pixel). With a discrete colour the order of the rows is kept
-#' too, so several colours in one pixel mix as they do with `geom_point()`.
-#' The difference from ragg is rounding: ragg rounds every pixel to 8 bits
-#' after each point, so in dense pixels its result stops short of the exact
-#' value, while this layer rounds once. Measured ink on one pixel (0-255):
-#' 50 points with `alpha = 0.1` give 251 in ragg, 254 here (exact 253.8);
-#' 200 points with `alpha = 0.01` give 213 in ragg, 231 here (exact 231.1).
-#'
-#' Measured against `geom_point()` rendered by ragg at 72, 150 and 300 dpi
-#' (largest difference of any colour channel, 0-255, over the panel's
-#' pixels): isolated points of sizes 0.5 to 8, shapes 16, 19 and 20, with
-#' and without alpha differ by at most 14 (at most 10 below 24 px radius),
-#' and their total ink by at most 0.11 percent; 1e6 normally distributed points
-#' with `alpha = 0.1` by at most 5 (mean 0.5), with three colours and
-#' `alpha = 0.2` by at most 7 (mean 0.5). Shape `"."` matches exactly.
-#' Pixels on the panel's edge can differ more: ragg clips each point there
-#' separately, the image is clipped once.
-#'
-#' Other shapes (0 to 15, 17, 18, 21 to 25, by number or name), and every
-#' point when `shape`, `stroke` or `fill` is mapped, are drawn as R's
-#' graphics engine draws a symbol on ragg: the shape is split into the
-#' rectangles, circles (ragg's polygons), polygons and lines R uses for it,
-#' and each is filled and then stroked (round joins and caps, width
-#' `stroke * .stroke / 2`), each pass composited on its own. Shapes 21 to
-#' 25 are filled with `fill`, the others with `colour`. The coverage of
-#' every pass is computed as ragg computes it, with a port of the Anti-Grain
-#' Geometry stroker and rasteriser ragg uses (the same algorithm and integer
-#' arithmetic, including the clipping to the panel and ragg's snapping of
-#' an unstroked square to whole pixels); only the compositing differs
-#' (ragg rounds to 8 bits after every pass, the image once). Measured
-#' against `geom_point()` on ragg at 72, 150 and 300 dpi, inside the panel:
-#' isolated points of every shape, with and without alpha, fill and
-#' stroke, at two panel offsets, differ by at most 2 levels; mapped shape,
-#' fill and stroke on 3000 points by at most 3, with identical legends; 1e6
-#' points of shape 21 with `alpha = 0.2` by at most 5 (mean 0.4). Points
-#' cut by the panel's edge differ more there: ragg lets them show up to
-#' about two pixels outside the panel, the image stops at the panel's
-#' partly covered edge pixels. Measured with points of size 3 centred on
-#' the edges at 72 and 150 dpi: up to 59 levels in the partly covered edge
-#' row or column and up to 131 in the two pixels outside it; nothing
-#' differs further out. A shape scale
-#' maps levels to its values as usual (6 at most for the default palette);
-#' a missing shape, size or colour removes the point, as in `geom_point()`
-#' (also when it has a fill), a missing stroke draws no border. A mapped
-#' stroke has no scale and is used as it is, as in `geom_point()`.
-#'
-#' On a non-linear coord (`coord_transform()`, `coord_polar()`,
-#' `coord_radial()`) the rows' positions go through the coord's
-#' `transform()` when the panel is drawn, and the points (or the summary
-#' per pixel of a numeric colour) are drawn at those device positions, as
-#' `geom_point()` draws them.
-#'
-#' Positions outside the position scales' limits go through the scale's
-#' `oob` (censored rows are dropped, as `geom_point()` drops them), infinite
-#' positions are drawn on the panel edge, missing positions are dropped
-#' (without ggplot2's "Removed rows" warning).
-#'
-#' @section When geom_point() draws it instead:
-#' These cases are drawn by `geom_point()` itself (the full data, the same
-#' picture and speed), with a message saying why:
-#' * a set shape that R draws as text (a character other than `"."` and the
-#'   shape names), or a negative or missing size or stroke;
-#' * a mapped `size`, `alpha` or `fill` that is neither numeric nor
-#'   discrete (e.g. dates), a mapped `stroke` that is not numeric (a
-#'   numeric `shape` stops in ggplot2, as without ggfast);
-#' * a colour mapping that is neither numeric nor discrete (e.g. dates);
-#' * more than 64 colour levels with size or alpha set, more than 64 levels
-#'   of a mapped shape or fill;
-#' * counts on a non-linear coord with `bins` other than `"panel"`;
-#' * a panel whose shape from the theme or a shape scale is drawn as text
-#'   (decided when the panel is drawn).
-#'
-#' The layer keeps the rows of its two most recent builds for drawing; an
-#' older built plot is drawn without the layer (with a message).
+#' If a future ggplot2 changes the internals this layer relies on, it falls
+#' back to [geom_point_raster()], with one warning per session. The layer
+#' keeps the data of its two most recent builds, so printing an older built
+#' plot drops the layer, with a message.
 #'
 #' @inheritParams ggplot2::geom_point
 #' @param inherit.aes If `FALSE`, the layer does not combine its mapping
 #'   with the plot's default aesthetics (as in ggplot2 layers).
-#' @param bins Grid size per panel. `"panel"` (default): the cells are the
-#'   device pixels each panel touches (partly covered edge pixels included),
-#'   so the image is drawn without scaling. The layer finds them at build
-#'   time by laying out a tiny proxy of the plot off-screen on a device of
-#'   the same kind and size (ragg: in-memory ragg; png, svg, cairo_pdf on
-#'   cairo: the same cairo device writing to no file; Quartz: an off-screen
-#'   Quartz device; otherwise `pdf(NULL)`), with the same theme, scales,
-#'   coord, facets and legend (other layers included, big ones
-#'   row-sampled). The count legend's labels depend on the counts, so it
-#'   measures again when they change (at most three proxy layouts, ~50 ms
-#'   each plus ~35 ms per extra facet panel). When the panel is drawn, its
-#'   pixels are read again; if they differ from the measured ones (the plot
-#'   drawn at another size, or text laid out differently than on the proxy)
-#'   the panel's rows are binned again for the drawn pixels. The legend
-#'   stays the one trained at build time: cells with more points than its
-#'   maximum get the maximum's colour. With `coord_flip()` the cells are
-#'   the panel's device pixels as well, with the data's y across. On a
-#'   non-linear coord (`coord_transform()`, `coord_polar()`,
-#'   `coord_radial()`) each point's position goes through the coord's
-#'   `transform()` (with the panel's parameters from the measurement,
-#'   checked again when the panel is drawn) and counts in the device pixel
-#'   it lands in, so a cell is a device pixel there too; there only
-#'   `"panel"` is available (otherwise `geom_point()` draws the layer, with
-#'   a message). `"estimate"` uses about 90 percent of the device size divided
-#'   by the facet layout (no fixed cost; measured 1-10 percent more bins
-#'   than pixels with legends or facets, so some bin columns are dropped
-#'   when the raster is resampled). Or an explicit `c(w, h)` (columns and
-#'   rows of the image: with `coord_flip()`, w bins the data's y). Without an
-#'   open device `"panel"` bins like `"estimate"` at build time and bins
-#'   again for the device pixels when drawn.
-#' @param blend Colour mode only: how level colours are averaged per cell.
-#'   `"linear"` (default) decodes sRGB to linear light, takes the
-#'   count-weighted mean and re-encodes; `"srgb"` averages the sRGB values
-#'   directly (darker, muddier mixtures).
-#' @param colour_fun With a continuous `colour` mapping (and no size,
-#'   alpha, shape or stroke set or mapped): the summary of the colour
-#'   variable per pixel, `"mean"` (default), `"min"`, `"max"` or `"last"`
-#'   (the last row in data order, what overplotting shows). See the section
-#'   "Continuous colour". With points drawn one by one it is not used.
-#' @param parallel Use the rayon kernels (binning and drawing).
+#' @param bins Grid size per panel. `"panel"` (the default) gives one cell
+#'   per device pixel; to find the pixels it lays out a small copy of the
+#'   plot off-screen first. `"estimate"` guesses the
+#'   grid from the device size and skips that step. `c(w, h)` sets it
+#'   yourself. On non-linear coords only `"panel"` works.
+#' @param blend How a discrete colour's levels are mixed in a pixel.
+#'   `"linear"` (the default) mixes in linear light; `"srgb"` averages the
+#'   stored values, which gives darker mixtures.
+#' @param colour_fun With a numeric `colour` mapping, the summary per pixel:
+#'   `"mean"` (the default), `"min"`, `"max"` or `"last"` (the last row in
+#'   data order, as overplotting shows it). It is taken on the colour
+#'   scale's transformed values. Not used when the points themselves are
+#'   drawn.
+#' @param parallel Use several threads for binning and drawing.
 #' @examples
 #' \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
 #'   ggplot2::theme(

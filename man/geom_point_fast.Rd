@@ -4,7 +4,7 @@
 \name{GeomPointFast}
 \alias{GeomPointFast}
 \alias{geom_point_fast}
-\title{Scatter layer for big data, drawn as one image per panel}
+\title{Fast scatter layer for large data}
 \usage{
 geom_point_fast(
   mapping = NULL,
@@ -67,49 +67,23 @@ lists which parameters it can accept.
 \link[ggplot2:draw_key]{key glyphs}, to change the display of the layer in the legend.
 }}
 
-\item{bins}{Grid size per panel. \code{"panel"} (default): the cells are the
-device pixels each panel touches (partly covered edge pixels included),
-so the image is drawn without scaling. The layer finds them at build
-time by laying out a tiny proxy of the plot off-screen on a device of
-the same kind and size (ragg: in-memory ragg; png, svg, cairo_pdf on
-cairo: the same cairo device writing to no file; Quartz: an off-screen
-Quartz device; otherwise \code{pdf(NULL)}), with the same theme, scales,
-coord, facets and legend (other layers included, big ones
-row-sampled). The count legend's labels depend on the counts, so it
-measures again when they change (at most three proxy layouts, ~50 ms
-each plus ~35 ms per extra facet panel). When the panel is drawn, its
-pixels are read again; if they differ from the measured ones (the plot
-drawn at another size, or text laid out differently than on the proxy)
-the panel's rows are binned again for the drawn pixels. The legend
-stays the one trained at build time: cells with more points than its
-maximum get the maximum's colour. With \code{coord_flip()} the cells are
-the panel's device pixels as well, with the data's y across. On a
-non-linear coord (\code{coord_transform()}, \code{coord_polar()},
-\code{coord_radial()}) each point's position goes through the coord's
-\code{transform()} (with the panel's parameters from the measurement,
-checked again when the panel is drawn) and counts in the device pixel
-it lands in, so a cell is a device pixel there too; there only
-\code{"panel"} is available (otherwise \code{geom_point()} draws the layer, with
-a message). \code{"estimate"} uses about 90 percent of the device size divided
-by the facet layout (no fixed cost; measured 1-10 percent more bins
-than pixels with legends or facets, so some bin columns are dropped
-when the raster is resampled). Or an explicit \code{c(w, h)} (columns and
-rows of the image: with \code{coord_flip()}, w bins the data's y). Without an
-open device \code{"panel"} bins like \code{"estimate"} at build time and bins
-again for the device pixels when drawn.}
+\item{bins}{Grid size per panel. \code{"panel"} (the default) gives one cell
+per device pixel; to find the pixels it lays out a small copy of the
+plot off-screen first. \code{"estimate"} guesses the
+grid from the device size and skips that step. \code{c(w, h)} sets it
+yourself. On non-linear coords only \code{"panel"} works.}
 
-\item{blend}{Colour mode only: how level colours are averaged per cell.
-\code{"linear"} (default) decodes sRGB to linear light, takes the
-count-weighted mean and re-encodes; \code{"srgb"} averages the sRGB values
-directly (darker, muddier mixtures).}
+\item{blend}{How a discrete colour's levels are mixed in a pixel.
+\code{"linear"} (the default) mixes in linear light; \code{"srgb"} averages the
+stored values, which gives darker mixtures.}
 
-\item{colour_fun}{With a continuous \code{colour} mapping (and no size,
-alpha, shape or stroke set or mapped): the summary of the colour
-variable per pixel, \code{"mean"} (default), \code{"min"}, \code{"max"} or \code{"last"}
-(the last row in data order, what overplotting shows). See the section
-"Continuous colour". With points drawn one by one it is not used.}
+\item{colour_fun}{With a numeric \code{colour} mapping, the summary per pixel:
+\code{"mean"} (the default), \code{"min"}, \code{"max"} or \code{"last"} (the last row in
+data order, as overplotting shows it). It is taken on the colour
+scale's transformed values. Not used when the points themselves are
+drawn.}
 
-\item{parallel}{Use the rayon kernels (binning and drawing).}
+\item{parallel}{Use several threads for binning and drawing.}
 
 \item{show.legend}{logical. Should this layer be included in the legends?
 \code{NA}, the default, includes if any aesthetics are mapped.
@@ -123,244 +97,48 @@ but unobserved levels are omitted.}
 with the plot's default aesthetics (as in ggplot2 layers).}
 }
 \description{
-A drop-in for \code{geom_point()} on large data that draws each panel as one
-image with a cell per device pixel: the points themselves as ragg draws
-them when you set or map their size, alpha, shape, stroke or fill, and
-otherwise a different, stated picture (counts or a summary per pixel).
-What a cell shows depends on the call:
+A drop-in for \code{\link[ggplot2:geom_point]{ggplot2::geom_point()}} that draws each panel as one image
+with a cell per device pixel. What a pixel shows depends on what you map
+and set:
 }
 \details{
 \itemize{
-\item Nothing set and no colour mapped: the number of points in each pixel,
-through the \code{fill} scale, with a "count" legend.
-\item A discrete \code{colour}: per-colour counts blended in each pixel, with a
-colour legend and a "count" legend.
-\item A continuous \code{colour}: per pixel, a summary of the colour variable over
-the points in that pixel (see \code{colour_fun}), through the plot's colour
-scale, with the same colourbar as \code{\link[ggplot2:geom_point]{ggplot2::geom_point()}}.
-\item \code{size}, \code{alpha}, \code{shape} or \code{stroke} set as constants, or \code{size},
-\code{alpha}, \code{shape}, \code{stroke} or \code{fill} mapped (with any colour:
-constant, discrete or numeric): the points themselves, each in its own
-shape, colour, fill, size and alpha, drawn as ragg draws them, with the
-same legends as \code{geom_point()}.
+\item With only x and y, the number of points in it, through the \code{fill}
+scale, with a \code{count} legend. Add a fill scale to change the colours,
+for example \code{scale_fill_continuous(transform = "log10")}.
+\item With a discrete \code{colour}, the mix of its points' colours, weighted by
+how many there are of each, with a colour legend and a \code{count} legend
+for opacity. Up to 64 levels; with more, the colour is ignored with a
+warning.
+\item With a numeric \code{colour}, the mean of that variable over its points
+(see \code{colour_fun}), with the colourbar \code{geom_point()} would draw.
+\code{geom_point()} shows whichever point was drawn last instead;
+\code{colour_fun = "last"} gives you that.
+\item With \code{size}, \code{alpha}, \code{shape} or \code{stroke} set, or \code{size}, \code{alpha},
+\code{shape}, \code{stroke} or \code{fill} mapped, the points themselves, drawn as ragg
+draws them, with \code{geom_point()}'s legends. Where many translucent points
+pile up the result can differ from ragg by a few levels of 255.
 }
 
-Whatever cannot be drawn this way is drawn by \code{geom_point()} itself, with
-a message (see "When geom_point() draws it instead").
+Counts and summaries put each point in the one pixel that holds its
+centre, so they look finer than \code{geom_point()}'s discs.
 
-The layer evaluates x, y, colour and facet variables on the raw data in
-Rust and hands ggplot2 a tiny layer (the rows holding the x and y
-extremes, plus the values the legends need), so ggplot2's per-row work is
-skipped.
-
-Details and limits (count images):
+\code{geom_point()} draws the layer itself, with a message, for:
 \itemize{
-\item Use \verb{scale_fill_*()} to colour counts (e.g.
-\code{scale_fill_continuous(transform = "log10")}); the legend title is "count".
-\item A discrete \code{colour} mapping gives per-colour counts blended into one
-raster: each cell is the count-weighted mean of the level colours from
-the user's discrete colour scale (see \code{blend}), with a normal discrete
-colour legend. The cell's total count is mapped to \code{alpha} through a
-normal continuous alpha scale, which gives a "count" legend. Unless the
-user adds an alpha scale (with \code{transform} and \code{range} arguments to
-\code{scale_alpha_continuous()}), the layer adds one named "count" with a
-log10 transform and range 0.3 to 1. At most 64 levels (more: the colour
-is ignored with a warning). A constant \code{colour} alone does not change
-the count image.
-\item Bins: see \code{bins}. When measuring panels, other layers of the plot are
-included as they are if their data has at most 1e5 rows; otherwise
-with an evenly spaced 1e4-row sample plus the rows holding each numeric
-column's minimum and maximum (axis ranges are then right for monotone
-mappings; legend levels missing from the sample are not seen). Layers
-with function-valued \code{data} have the function applied to the plot data
-first (as ggplot2 does, so it runs once more per render); if it errors,
-that layer is left out of the measurement. If a skipped or sampled
-layer changes the panel size, the panel is binned again when drawn.
-\item Panel mode keeps the positions of the layer's two most recent builds
-for binning again at draw time; an older build that needs it is drawn
-at its measured grid, scaled to the panel.
-\item Sometimes no panel size is consistent with its own legend: counts at
-one size give legend labels that make the panel the other size, and
-back. The layer then uses the size whose counts lie within the range
-of the legend it was measured with and trains the legend on that whole
-range, so the legend can reach one or two counts above the largest
-count drawn.
-\item Windows: \code{coord_cartesian()} limits, else scale limits, else the panel's
-own data range (correct for fixed and free facet scales). Transformed
-position scales are binned in transformed space.
-\item Facet variables are evaluated from the original rows (one representative
-row per panel is carried), so expressions in facets work.
-\item If ggplot2's internals differ from what ggfast relies on (checked once
-per session), the layer falls back to \code{\link[=geom_point_raster]{geom_point_raster()}}, which bins
-at draw time more slowly and without the count legend, with one warning
-per session.
-}
-}
-\section{Continuous colour}{
-
-With \code{aes(colour = z)} and \code{z} numeric, each device pixel shows a summary
-of \code{z} over the points whose position falls in that pixel, mapped through
-the plot's colour scale when the panel is drawn. The scale is the one
-\code{geom_point()} would use (the default, or the one you add), trained on the
-range of \code{z}, so the colourbar, breaks, labels, limits, \code{oob},
-transformations (e.g. \code{scale_colour_continuous(transform = "log10")}),
-binned scales and \code{na.value} are the same as with \code{geom_point()}.
-
-\code{colour_fun} chooses the summary:
-\itemize{
-\item \code{"mean"} (default): the mean of \code{z} in the pixel.
-\item \code{"min"}, \code{"max"}: the smallest or largest value.
-\item \code{"last"}: the value of the last row (in data order) in the pixel, which
-is what overplotting shows: \code{geom_point()} draws rows in order and the
-last one ends on top.
+\item a shape R draws as text, such as \code{shape = "a"};
+\item a mapped \code{size}, \code{alpha}, \code{fill} or \code{colour} that is neither numeric
+nor discrete (dates, for example), or a mapped \code{stroke} that is not
+numeric;
+\item more than 64 colour levels with size or alpha set, or more than 64
+levels of a mapped shape or fill;
+\item counts on a non-linear coord with \code{bins} other than \code{"panel"}.
 }
 
-The mean is a different picture from \code{geom_point()}'s. With many points
-per pixel, \code{geom_point()} shows whichever point was drawn last, which
-depends on the row order of the data and hides every other value in
-that pixel; the mean shows all of them and does not change when the rows
-are shuffled. That is usually the more honest picture of a dense
-scatter. Use \code{"last"} to reproduce \code{geom_point()}'s choice.
-
-Summaries are taken in the colour scale's transformed space, where
-ggplot2 itself works (stats see transformed values too): with a log10
-colour scale the mean is the mean of \code{log10(z)}, i.e. the colour of the
-geometric mean. Values outside the scale limits go through the scale's
-\code{oob} first, as in \code{geom_point()}: censored ones become missing.
-
-Missing values: rows whose transformed \code{z} is \code{NA}, \code{NaN} or infinite do
-not enter the mean, min or max. A pixel whose points are all missing gets
-the scale's \code{na.value} (as \code{geom_point()} draws them); a pixel with some
-missing and some finite values shows the summary of the finite ones. For
-\code{"last"}, the last row decides, missing or not, except that when
-\code{na.value} is \code{NA} (missing points not drawn) the last finite row does.
-
-Pixels: one per device pixel, measured when the panel is drawn (\code{bins}
-does not apply). Each point counts in exactly one pixel, the one holding
-its position; the image is opaque wherever a pixel has points. A
-\code{geom_point()} point covers several pixels (about 5 px across at the
-default size and 72 dpi), so the fast image looks thinner: it is the
-image of \code{geom_point(shape = ".")} at 72 dpi, which it reproduces pixel
-for pixel with \code{colour_fun = "last"}.
+If a future ggplot2 changes the internals this layer relies on, it falls
+back to \code{\link[=geom_point_raster]{geom_point_raster()}}, with one warning per session. The layer
+keeps the data of its two most recent builds, so printing an older built
+plot drops the layer, with a message.
 }
-
-\section{Size, alpha and shape}{
-
-With \code{size}, \code{alpha}, \code{shape} or \code{stroke} set as constants, or \code{size},
-\code{alpha}, \code{shape}, \code{stroke} or \code{fill} mapped, every point
-is drawn as ragg draws it, into one image per panel with a cell per
-device pixel: shape 19 (the default) is ragg's polygon for a circle of
-radius \code{0.375 * fontsize} (with \code{fontsize = size * .pt + stroke * .stroke / 2} as in \code{geom_point()}, converted at the device resolution) with as
-many vertices as ragg uses, filled and then stroked with width
-\code{stroke * .stroke / 2} (each pass composited, as ragg does); shape 16 is
-the same circle without the stroke; shape 20 uses radius
-\code{0.25 * fontsize}; shape \code{"."} is ragg's pixel-snapped square of
-0.01 inches (at least one pixel). Anti-aliased coverage is computed
-exactly per pixel, with the point centre placed in 1/32 pixel steps
-(1/16 above 24 px radius).
-
-Mapped size and alpha, numeric colour: each row's value is mapped
-through the plot's trained scale for that aesthetic (its \code{map()}, so
-limits, \code{oob}, transformations, binned scales and \code{na.value} act as in
-\code{geom_point()}; a discrete mapping uses the scale's value for each
-level), and the point is drawn with its own size, alpha and colour.
-Rows whose size or colour maps to \code{NA} are not drawn (\code{geom_point()}
-removes them with a warning); an \code{NA} alpha keeps the colour's alpha.
-With at most 16 distinct sizes in a panel, each size gets its own
-coverage table as above; with more, every point is rasterised at its
-exact centre and radius (exact area coverage, no centre steps). A
-numeric colour is then drawn point by point in data order, like
-\code{geom_point()}; \code{colour_fun} is not used (a value other than \code{"last"}
-gives a message). Measured against \code{geom_point()} (largest channel
-difference inside the panel): isolated points of sizes 0.5 to 8 at 72,
-150 and 300 dpi differ by at most 3 when rasterised one by one and 13
-with tables; 1e6 random points with a mapped size, a mapped alpha, or a
-numeric colour with alpha or size set by at most 10 (mean 0.1 to 0.9).
-
-Colour and alpha: as in \code{geom_point()}, \code{alpha} replaces the colour's
-alpha. Points are composited in data order with source-over, per pixel,
-in floating point. For one colour this is exactly the closed form
-\code{1 - prod(1 - alpha * coverage)} (\code{1 - (1 - alpha)^n} for \code{n} points
-covering a pixel). With a discrete colour the order of the rows is kept
-too, so several colours in one pixel mix as they do with \code{geom_point()}.
-The difference from ragg is rounding: ragg rounds every pixel to 8 bits
-after each point, so in dense pixels its result stops short of the exact
-value, while this layer rounds once. Measured ink on one pixel (0-255):
-50 points with \code{alpha = 0.1} give 251 in ragg, 254 here (exact 253.8);
-200 points with \code{alpha = 0.01} give 213 in ragg, 231 here (exact 231.1).
-
-Measured against \code{geom_point()} rendered by ragg at 72, 150 and 300 dpi
-(largest difference of any colour channel, 0-255, over the panel's
-pixels): isolated points of sizes 0.5 to 8, shapes 16, 19 and 20, with
-and without alpha differ by at most 14 (at most 10 below 24 px radius),
-and their total ink by at most 0.11 percent; 1e6 normally distributed points
-with \code{alpha = 0.1} by at most 5 (mean 0.5), with three colours and
-\code{alpha = 0.2} by at most 7 (mean 0.5). Shape \code{"."} matches exactly.
-Pixels on the panel's edge can differ more: ragg clips each point there
-separately, the image is clipped once.
-
-Other shapes (0 to 15, 17, 18, 21 to 25, by number or name), and every
-point when \code{shape}, \code{stroke} or \code{fill} is mapped, are drawn as R's
-graphics engine draws a symbol on ragg: the shape is split into the
-rectangles, circles (ragg's polygons), polygons and lines R uses for it,
-and each is filled and then stroked (round joins and caps, width
-\code{stroke * .stroke / 2}), each pass composited on its own. Shapes 21 to
-25 are filled with \code{fill}, the others with \code{colour}. The coverage of
-every pass is computed as ragg computes it, with a port of the Anti-Grain
-Geometry stroker and rasteriser ragg uses (the same algorithm and integer
-arithmetic, including the clipping to the panel and ragg's snapping of
-an unstroked square to whole pixels); only the compositing differs
-(ragg rounds to 8 bits after every pass, the image once). Measured
-against \code{geom_point()} on ragg at 72, 150 and 300 dpi, inside the panel:
-isolated points of every shape, with and without alpha, fill and
-stroke, at two panel offsets, differ by at most 2 levels; mapped shape,
-fill and stroke on 3000 points by at most 3, with identical legends; 1e6
-points of shape 21 with \code{alpha = 0.2} by at most 5 (mean 0.4). Points
-cut by the panel's edge differ more there: ragg lets them show up to
-about two pixels outside the panel, the image stops at the panel's
-partly covered edge pixels. Measured with points of size 3 centred on
-the edges at 72 and 150 dpi: up to 59 levels in the partly covered edge
-row or column and up to 131 in the two pixels outside it; nothing
-differs further out. A shape scale
-maps levels to its values as usual (6 at most for the default palette);
-a missing shape, size or colour removes the point, as in \code{geom_point()}
-(also when it has a fill), a missing stroke draws no border. A mapped
-stroke has no scale and is used as it is, as in \code{geom_point()}.
-
-On a non-linear coord (\code{coord_transform()}, \code{coord_polar()},
-\code{coord_radial()}) the rows' positions go through the coord's
-\code{transform()} when the panel is drawn, and the points (or the summary
-per pixel of a numeric colour) are drawn at those device positions, as
-\code{geom_point()} draws them.
-
-Positions outside the position scales' limits go through the scale's
-\code{oob} (censored rows are dropped, as \code{geom_point()} drops them), infinite
-positions are drawn on the panel edge, missing positions are dropped
-(without ggplot2's "Removed rows" warning).
-}
-
-\section{When geom_point() draws it instead}{
-
-These cases are drawn by \code{geom_point()} itself (the full data, the same
-picture and speed), with a message saying why:
-\itemize{
-\item a set shape that R draws as text (a character other than \code{"."} and the
-shape names), or a negative or missing size or stroke;
-\item a mapped \code{size}, \code{alpha} or \code{fill} that is neither numeric nor
-discrete (e.g. dates), a mapped \code{stroke} that is not numeric (a
-numeric \code{shape} stops in ggplot2, as without ggfast);
-\item a colour mapping that is neither numeric nor discrete (e.g. dates);
-\item more than 64 colour levels with size or alpha set, more than 64 levels
-of a mapped shape or fill;
-\item counts on a non-linear coord with \code{bins} other than \code{"panel"};
-\item a panel whose shape from the theme or a shape scale is drawn as text
-(decided when the panel is drawn).
-}
-
-The layer keeps the rows of its two most recent builds for drawing; an
-older built plot is drawn without the layer (with a message).
-}
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(

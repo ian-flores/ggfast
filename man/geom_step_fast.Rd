@@ -2,7 +2,7 @@
 % Please edit documentation in R/line_family.R
 \name{geom_step_fast}
 \alias{geom_step_fast}
-\title{Step layer drawn as an exact image, or from each pixel column's extremes}
+\title{Fast step layer for large data}
 \usage{
 geom_step_fast(
   mapping = NULL,
@@ -106,15 +106,15 @@ means use \code{colour} aesthetic.}
 'hv' for horizontal then vertical, or 'mid' for step half-way between
 adjacent x-values.}
 
-\item{n_bins}{Number of buckets along the step's axis (overrides
-\code{multiplier}).}
+\item{n_bins}{Number of buckets along the step's axis. Overrides
+\code{multiplier}.}
 
-\item{multiplier}{Buckets per device pixel when \code{n_bins} is \code{NULL}.}
+\item{multiplier}{Buckets per device pixel when \code{n_bins} is \code{NULL}. More
+buckets bring the reduced rows closer to \code{geom_line()} and cost time.}
 
-\item{raster}{\code{NA} (default) draws a noisy step as an image (see "Raster
-mode"), \code{TRUE} always when supported, \code{FALSE} never (the M4 rows are
-drawn). The default comes from the option \code{ggfast.raster} (\code{NA} when
-it is not set), as for \code{\link[=geom_line_fast]{geom_line_fast()}}.}
+\item{raster}{\code{NA} (the default) draws a noisy step as an image, \code{TRUE}
+always when it can, \code{FALSE} never. The default comes from the option
+\code{ggfast.raster}.}
 
 \item{na.rm}{If \code{FALSE}, the default, missing values are removed with
 a warning. If \code{TRUE}, missing values are silently removed.}
@@ -133,68 +133,15 @@ that define both data and aesthetics and shouldn't inherit behaviour from
 the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{annotation_borders()}}.}
 }
 \description{
-A drop-in for \code{geom_step()} that draws the same step function faster on
-large data: a noisy step, one that goes up and down many times within a
-pixel column, as an image of the full step, which on ragg has the same
-pixels as \code{geom_step()} (see "Raster mode"); a smooth step from a few
-rows per pixel, which differs only in anti-aliased pixels (see "Not
-pixel-identical to geom_step()"). Those are the rows \code{\link[=geom_line_fast]{geom_line_fast()}}
-keeps (per group and x bucket, the first and last row and the rows with
-the lowest and highest y), drawn with \code{geom_step()}; every bucket spans
-exactly the same values as the full step.
+A drop-in for \code{\link[ggplot2:geom_path]{ggplot2::geom_step()}} that works as \code{\link[=geom_line_fast]{geom_line_fast()}}
+does. A noisy step is drawn as one image per panel, with the same pixels
+as \code{geom_step()} on ragg. A smooth one is drawn from the first, last,
+lowest and highest row of each x bucket, which keeps every jump's height
+and where it lands, for every \code{direction}.
 }
 \details{
-Why the M4 rows are the right rows for a step: in a pixel column, a step
-covers one unbroken vertical span, from the lowest to the highest of the
-values it takes there, including the value it holds when it enters the
-column and the one it carries out of it. With the default \code{direction = "hv"} the value entering a bucket is the last row of the bucket before,
-and the value leaving it is the bucket's last row; with \code{"vh"} these are
-the bucket's first row and the first row of the next bucket; with \code{"mid"}
-the jumps sit halfway between neighbouring rows, and the rows on either
-side of each bucket edge are kept, so those midpoints do not move. All of
-those rows are kept, and so is every bucket's lowest and highest row. So
-per bucket the reduced step spans exactly the same values and joins its
-neighbours at the same x and height. Only inside a bucket (a quarter of a
-pixel wide by default) does it hold its values over different stretches.
-
-Groups, facets (including free scales), NA breaks, transformed scales,
-coord and scale limits, \code{coord_flip()}, \code{orientation = "y"}, non-linear
-coords (the full data is drawn, with a message), \code{n_bins}, \code{multiplier}
-and small data (at most \code{4 * n_bins} rows, drawn as it is) work as in
-\code{\link[=geom_line_fast]{geom_line_fast()}}.
+Fallbacks are those of \code{\link[=geom_line_fast]{geom_line_fast()}}.
 }
-\section{Raster mode}{
-
-As for \code{\link[=geom_line_fast]{geom_line_fast()}}, with the same rule for when it is used, the
-same requirements and the same fallbacks: the full step is drawn as one
-image per panel. The stair vertices are made while the image is drawn, as
-\code{stairstep()} makes them (rows sorted by x within each group, \code{"hv"},
-\code{"vh"} or \code{"mid"}; with \code{orientation = "y"} sorted by y), so no rows are
-added in R. Rows with a missing x or y before the first or after the last
-complete row of a group, in data order, are dropped first, as
-\code{geom_step()} drops them. Measured on a random walk of 1e6 and 1e7 rows
-drawn to 1600 x 1000 ragg PNGs at 72 and 144 dpi: at most 0.002 percent
-of the pixels differed from \code{geom_step()}, by one level, all from pixels
-covered exactly half (see \code{\link[=geom_path_fast]{geom_path_fast()}}); the M4 rows alone differed
-in 0.5 to 1.7 percent of the pixels, by up to 255 levels (file
-\code{line_dense_*.csv} in the benchmark results).
-}
-
-\section{Not pixel-identical to geom_step()}{
-
-This section is about the M4 rows (\code{raster = FALSE}, or a smooth step).
-The same as for \code{\link[=geom_line_fast]{geom_line_fast()}}, and for the same reason:
-anti-aliased strokes. Measured on a 1e6-row random walk drawn to a
-1600 x 1000 ragg PNG with the default \code{multiplier = 4}: the share of
-pixel columns whose top and bottom ink rows match \code{geom_step()} within
-1 px was 0.63 (\code{"hv"}), 0.62 (\code{"vh"}) and 0.62 (\code{"mid"}), against 0.61
-for \code{\link[=geom_line_fast]{geom_line_fast()}} on the same data; the mean grayscale difference
-over ink pixels was 22 (0-255). In dense, noisy stretches the full step
-draws hundreds of overlapping strokes per pixel column and the reduced
-one a few, so the reduced step is slightly lighter there; with the
-default \code{raster = NA} such a step is drawn as an image instead.
-}
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(

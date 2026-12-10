@@ -2,7 +2,7 @@
 % Please edit documentation in R/bin_layers.R
 \name{geom_bin_2d_fast}
 \alias{geom_bin_2d_fast}
-\title{Heatmap of 2D bin counts that bins in Rust}
+\title{Fast 2D bin layer for large data}
 \usage{
 geom_bin_2d_fast(
   mapping = NULL,
@@ -102,26 +102,10 @@ the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{ann
 A ggplot2 layer.
 }
 \description{
-A drop-in for \code{geom_bin_2d()}: the same tiles, computed faster on large
-data. The bins are computed exactly as \code{stat_bin_2d()} computes them;
-only the counting runs in Rust (in parallel), on the values of all rows,
-after the layer has replaced the data ggplot2 processes with a few rows
-per group and panel (as \code{\link[=geom_histogram_fast]{geom_histogram_fast()}} does).
+A drop-in for \code{\link[ggplot2:geom_bin_2d]{ggplot2::geom_bin_2d()}}: the same tiles, with every row
+counted in Rust. The exceptions are those of \code{\link[=geom_histogram_fast]{geom_histogram_fast()}};
+here a missing or infinite weight sends its group to ggplot2's code.
 }
-\section{Same output as geom_bin_2d()}{
-
-The layer data equals that of \code{geom_bin_2d()} with the same arguments
-(\code{bins}, \code{binwidth}, \code{breaks}, \code{boundary}, \code{center}, \code{closed} and
-\code{drop}, each for one or both axes), with weights, groups, facets with
-fixed or free scales, transformed scales, Date and date-time positions,
-and the same warnings. As for \code{\link[=geom_histogram_fast]{geom_histogram_fast()}}, sums of
-non-integer weights can differ from ggplot2's in the last bits;
-unweighted counts and integer weights are exact. The cases that are not
-reduced, or binned by ggplot2's own code, are those listed for
-\code{\link[=geom_histogram_fast]{geom_histogram_fast()}}; here any weight that is missing or infinite
-sends the group to ggplot2's code.
-}
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(

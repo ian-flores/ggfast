@@ -2,7 +2,7 @@
 % Please edit documentation in R/counts.R
 \name{geom_count_fast}
 \alias{geom_count_fast}
-\title{Counts of overlapping points that counts in Rust}
+\title{Fast count layer for large data}
 \usage{
 geom_count_fast(
   mapping = NULL,
@@ -101,30 +101,11 @@ the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{ann
 A ggplot2 layer.
 }
 \description{
-A drop-in for \code{geom_count()}: the same points, sized by the number of
-rows at each x, y location, computed faster on large data. The layer
-counts the rows per location, group and panel in Rust and hands ggplot2
-one row per distinct location, group and panel; \code{stat_sum()} then sums
-the counts those rows carry (as \code{\link[=geom_bar_fast]{geom_bar_fast()}} does for
-\code{stat_count()}).
+A drop-in for \code{\link[ggplot2:geom_count]{ggplot2::geom_count()}}: the same sized points, with the
+rows at each location counted in Rust. The exceptions are those of
+\code{\link[=geom_bar_fast]{geom_bar_fast()}}. It helps most when many rows share a location, which
+is what \code{geom_count()} is for.
 }
-\section{Same output as geom_count()}{
-
-The layer data equals that of \code{geom_count()} with the same arguments:
-\code{n} and \code{prop} (also with \code{aes(size = after_stat(prop), group = ...)}),
-with weights, discrete or continuous x and y (also on transformed
-scales), discrete colour or other aesthetics, facets with fixed or free
-scales, and the same "Removed n rows" warnings. Unweighted counts and
-counts with integer weights are exact; sums of double weights can differ
-from ggplot2's in the last bits. The cases that are not reduced are those
-listed for \code{\link[=geom_bar_fast]{geom_bar_fast()}}.
-
-The gain is large when many rows share a location (discrete or rounded
-data, which is what \code{geom_count()} is for); with mostly distinct
-locations there is little to gain, as ggplot2 still gets one row per
-location.
-}
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(

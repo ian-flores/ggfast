@@ -2,7 +2,7 @@
 % Please edit documentation in R/bin_layers.R
 \name{geom_freqpoly_fast}
 \alias{geom_freqpoly_fast}
-\title{Frequency polygon layer that bins in Rust}
+\title{Fast frequency polygon layer for large data}
 \usage{
 geom_freqpoly_fast(
   mapping = NULL,
@@ -101,23 +101,9 @@ the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{ann
 A ggplot2 layer.
 }
 \description{
-A drop-in for \code{geom_freqpoly()}: the same lines, computed faster on large
-data. \code{geom_freqpoly()} is \code{stat_bin()} with \code{pad = TRUE} drawn with
-\code{geom_path()}; this layer bins with the same fast stat and the same data
-reduction as \code{\link[=geom_histogram_fast]{geom_histogram_fast()}}, and draws with \code{geom_path()}.
+A drop-in for \code{\link[ggplot2:geom_histogram]{ggplot2::geom_freqpoly()}}: the same lines, counted as
+\code{\link[=geom_histogram_fast]{geom_histogram_fast()}} counts them, with the same exceptions.
 }
-\section{Same output as geom_freqpoly()}{
-
-The layer data equals that of \code{geom_freqpoly()} with the same arguments,
-in the same cases and with the same exceptions as listed for
-\code{\link[=geom_histogram_fast]{geom_histogram_fast()}} (sums of non-integer weights can differ in the
-last bits). With a \code{stat} other than \code{"bin"} there is nothing to bin, and
-the layer is \code{geom_freqpoly()}'s, with a message.
-
-\code{stat_bin()} with \code{geom = "line"}, \code{"step"}, \code{"area"} or \code{"point"} uses
-the same stat; \code{\link[=ggfast_enable]{ggfast_enable()}} switches those layers too.
-}
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(

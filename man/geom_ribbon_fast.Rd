@@ -2,7 +2,7 @@
 % Please edit documentation in R/line_family.R
 \name{geom_ribbon_fast}
 \alias{geom_ribbon_fast}
-\title{Ribbon layer that keeps each pixel column's extremes}
+\title{Fast ribbon layer for large data}
 \usage{
 geom_ribbon_fast(
   mapping = NULL,
@@ -98,10 +98,11 @@ to either \code{"x"} or \code{"y"}. See the \emph{Orientation} section for more 
 upper and lower lines, \code{"upper"}/\code{"lower"} draws the respective lines only.
 \code{"full"} draws a closed polygon around the area.}
 
-\item{n_bins}{Number of buckets along the ribbon's axis (overrides
-\code{multiplier}).}
+\item{n_bins}{Number of buckets along the ribbon's axis. Overrides
+\code{multiplier}.}
 
-\item{multiplier}{Buckets per device pixel when \code{n_bins} is \code{NULL}.}
+\item{multiplier}{Buckets per device pixel when \code{n_bins} is \code{NULL}. More
+buckets bring the reduced rows closer to \code{geom_line()} and cost time.}
 
 \item{na.rm}{If \code{FALSE}, the default, missing values are removed with
 a warning. If \code{TRUE}, missing values are silently removed.}
@@ -120,49 +121,17 @@ that define both data and aesthetics and shouldn't inherit behaviour from
 the default plot specification, e.g. \code{\link[ggplot2:annotation_borders]{annotation_borders()}}.}
 }
 \description{
-A drop-in for \code{geom_ribbon()} that draws a band from a few rows per
-pixel: per group and x bucket it keeps the first and last row and the
-rows holding the lowest and highest \code{ymin} and the lowest and highest
-\code{ymax} (up to six rows per bucket), and draws them with \code{geom_ribbon()}.
-Every bucket has the same fill span as the full data; the picture
-differs only in anti-aliased edge pixels (see "Not pixel-identical to
-geom_ribbon()").
+A drop-in for \code{\link[ggplot2:geom_ribbon]{ggplot2::geom_ribbon()}}. For each x bucket (four per pixel
+by default) it keeps the first and last row and the rows with the lowest
+and highest \code{ymin} and \code{ymax}, so the band covers the same range in every
+pixel column. Edge pixels can differ slightly from \code{geom_ribbon()}.
+Ribbons are never drawn as an image.
 }
 \details{
-Why these rows: the filled region of a ribbon in a pixel column is one
-unbroken span, from the lowest \code{ymin} to the highest \code{ymax} it reaches in
-that column, and the first and last rows join each bucket to the next with
-the same segment as the full data. Keeping the extremes of both bounds
-gives every bucket exactly the same fill span and both outlines (see
-\code{outline.type}) the same guarantee as \code{\link[=geom_line_fast]{geom_line_fast()}} gives a line.
-A bound that is set to a constant (e.g. \code{ymin = 0}) needs no extremes.
-
-Groups follow ggplot2: the \code{group} aesthetic if mapped, otherwise every
-discrete mapped aesthetic, within each facet panel. Rows with a missing
-\code{ymin} or \code{ymax} break the ribbon as in \code{geom_ribbon()}: each run of them
-keeps its first and last row, so ggplot2's "Removed n rows" warning counts
-only those. Infinite bounds are kept like any other value (drawn at the
-panel edge). \code{orientation = "y"} (or mapping \code{xmin} / \code{xmax} instead of
-\code{ymin} / \code{ymax}) buckets along y. Facets with free scales, transformed
-scales, coord and scale limits, \code{coord_flip()}, non-linear coords (the
-full data is drawn, with a message), \code{n_bins}, \code{multiplier} and small data
-(at most \code{4 * n_bins} rows, drawn as it is) work as in \code{\link[=geom_line_fast]{geom_line_fast()}}.
+Groups, facets, missing values, \code{orientation} and \code{coord_flip()} work as
+in \code{geom_ribbon()}. On a non-linear coord every row is drawn, with a
+message.
 }
-\section{Not pixel-identical to geom_ribbon()}{
-
-Measured on a 1e6-row band around a random walk drawn to a 1600 x 1000
-ragg PNG with the default \code{multiplier = 4}: no pixel of the fill differed
-from \code{geom_ribbon()} by more than 64 of 255 grey levels (with
-\code{\link[=geom_line_fast]{geom_line_fast()}}, 0.5 percent of pixels do), and the mean difference
-over dark pixels was 1.2. The differences are in anti-aliased edge
-pixels, whose shade depends on the shape of a bound inside the pixel
-column, which the reduction keeps only at its extremes; on a thin spike
-that can move the row where the edge turns dark by up to 5 px (0.74 of
-pixel columns had their top and bottom dark rows within 1 px). Drawn as
-outlines only, the bounds behave like \code{\link[=geom_line_fast]{geom_line_fast()}} (0.57 of
-columns within 1 px).
-}
-
 \examples{
 \dontshow{.old_theme <- ggplot2::theme_set(ggplot2::theme_minimal() +
   ggplot2::theme(
