@@ -74,11 +74,49 @@ bench_load <- function() sub(".*load averages?: *", "", bench_uptime())
 
 # Writes <stem>_conditions.txt next to a results file: date, load averages
 # at start and end, versions, CPU, and the method note.
+bench_is_mac <- function() identical(Sys.info()[["sysname"]], "Darwin")
+
+# CPU model and memory in GB, on macOS and Linux.
+bench_cpu <- function() {
+  out <- tryCatch(
+    if (bench_is_mac()) {
+      system("sysctl -n machdep.cpu.brand_string", intern = TRUE)
+    } else {
+      sub("^model name\\s*:\\s*", "", grep("^model name", readLines("/proc/cpuinfo"), value = TRUE)[1])
+    }, error = function(e) NA_character_, warning = function(w) NA_character_)
+  if (length(out)) out[1] else NA_character_
+}
+bench_mem_gb <- function() {
+  tryCatch(
+    if (bench_is_mac()) {
+      round(as.numeric(system("sysctl -n hw.memsize", intern = TRUE)) / 2^30)
+    } else {
+      kb <- as.numeric(gsub("[^0-9]", "", grep("^MemTotal", readLines("/proc/meminfo"), value = TRUE)))
+      round(kb / 2^20)
+    }, error = function(e) NA, warning = function(w) NA)
+}
+
+# The command prefix that reports a child's peak memory: BSD time on macOS
+# (kept awake with caffeinate), GNU time on Linux.
+bench_time_args <- function() if (bench_is_mac()) c("-l", "caffeinate", "-is") else "-v"
+
+# Peak resident memory in MB and wall seconds from the stderr of that command.
+bench_parse_time <- function(err) {
+  if (bench_is_mac()) {
+    rss <- as.numeric(sub("^ *([0-9]+) +maximum resident set size.*", "\\1",
+                          grep("maximum resident set size", err, value = TRUE))) / 2^20
+    wall <- as.numeric(sub("^ *([0-9.]+) real.*", "\\1", grep(" real ", err, value = TRUE)))
+  } else {
+    rss <- as.numeric(sub(".*: *", "", grep("Maximum resident set size", err, value = TRUE))) / 1024
+    w <- sub(".*\\): *", "", grep("Elapsed \\(wall clock\\)", err, value = TRUE))
+    wall <- if (length(w)) sum(as.numeric(strsplit(w, ":")[[1]]) * rev(c(1, 60, 3600)[seq_along(strsplit(w, ":")[[1]])])) else numeric()
+  }
+  list(mb = if (length(rss)) rss[1] else NA_real_, wall = if (length(wall)) wall[1] else NA_real_)
+}
+
 write_conditions <- function(stem, start_uptime, extra = character()) {
-  cpu <- tryCatch(system("sysctl -n machdep.cpu.brand_string", intern = TRUE),
-                  error = function(e) NA_character_)
-  mem <- tryCatch(round(as.numeric(system("sysctl -n hw.memsize", intern = TRUE)) / 2^30),
-                  error = function(e) NA)
+  cpu <- bench_cpu()
+  mem <- bench_mem_gb()
   lines <- c(
     paste("date:", format(Sys.time(), "%Y-%m-%d %H:%M:%S %Z")),
     paste("uptime at start:", start_uptime),
@@ -90,8 +128,8 @@ write_conditions <- function(stem, start_uptime, extra = character()) {
     paste("cpu:", cpu, if (!is.na(mem)) sprintf("(%d cores, %s GB)", parallel::detectCores(), mem)),
     extra,
     paste("note: timings are minima of interleaved runs (one untimed warm-up per arm,",
-          "then the arms in turn, gc() before each run) on a laptop under background",
-          "load; median and max are in the results file. Runs per arm: 20 under 1 s,",
+          "then the arms in turn, gc() before each run); median and max",
+          "are in the results file. Runs per arm: 20 under 1 s,",
           "15 under 2 s, 10 under 10 s, 5 under 120 s, else 3."))
   f <- paste0(stem, "_conditions.txt")
   writeLines(lines, f)

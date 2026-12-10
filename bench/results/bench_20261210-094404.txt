@@ -1,0 +1,181 @@
+# ggfast spike benchmark 20261210-094404
+R R version 4.6.2 (2026-10-29) | ggplot2 4.0.5 | ragg 1.6.0 | scattermore 1.2 | data.table 1.18.6.1 (threads=5) | rayon threads = all cores (11)
+Load at start:  09:44:04 up 11 min,  1 user,  load average: 0.41, 0.14, 0.06
+Machine: Intel(R) Xeon(R) Platinum 8481C CPU @ 2.70GHz, 86 GB
+
+## Warm-up at n = 1e4 (untimed)
+
+## Plot cells, n = 100000 (load 0.54, 0.18, 0.08)
+  a_line_plain         n=100000   min    0.306 s  median    0.311  max    0.314  (20 runs)
+  b_line_stat_m4       n=100000   min    0.155 s  median    0.156  max    0.157  (20 runs)
+  c_line_pre_rust      n=100000   min    0.139 s  median    0.140  max    0.142  (20 runs)
+  d1_line_pre_baseR    n=100000   min    0.151 s  median    0.152  max    0.154  (20 runs)
+  d2_line_pre_dt       n=100000   min    0.149 s  median    0.150  max    0.152  (20 runs)
+  j_line_fast_layer    n=100000   min    0.160 s  median    0.161  max    0.162  (20 runs)
+  j2_line_fast_m4_rows n=100000   min    0.170 s  median    0.170  max    0.171  (20 runs)
+  e_pt_plain           n=100000   min    0.674 s  median    0.675  max    0.679  (20 runs)
+  f_pt_scattermore     n=100000   min    1.006 s  median    1.028  max    1.127  (15 runs)
+  g1_bin2d_400x250     n=100000   min    0.701 s  median    0.704  max    0.723  (20 runs)
+  g2_bin2d_1445x880    n=100000   min    5.636 s  median    6.457  max    6.949  (10 runs)
+  h_raster_in_layer    n=100000   min    0.274 s  median    0.276  max    0.281  (20 runs)
+  i_raster_pre_rust    n=100000   min    0.237 s  median    0.238  max    0.239  (20 runs)
+  k_point_fast_layer   n=100000   min    0.482 s  median    0.489  max    0.593  (20 runs)
+  k2_point_fast_estimate n=100000   min    0.207 s  median    0.208  max    0.210  (20 runs)
+  k3_point_fast_colour n=100000   min    0.637 s  median    0.651  max    0.770  (20 runs)
+
+## Plot cells, n = 1e+06 (load 1.00, 0.66, 0.31)
+  a_line_plain         n=1e+06    min    2.281 s  median    2.374  max    2.494  (10 runs)
+  b_line_stat_m4       n=1e+06    min    0.311 s  median    0.324  max    0.449  (20 runs)
+  c_line_pre_rust      n=1e+06    min    0.156 s  median    0.157  max    0.159  (20 runs)
+  d1_line_pre_baseR    n=1e+06    min    0.302 s  median    0.303  max    0.305  (20 runs)
+  d2_line_pre_dt       n=1e+06    min    0.197 s  median    0.198  max    0.200  (20 runs)
+  j_line_fast_layer    n=1e+06    min    0.231 s  median    0.233  max    0.235  (20 runs)
+  j2_line_fast_m4_rows n=1e+06    min    0.195 s  median    0.196  max    0.198  (20 runs)
+  e_pt_plain           n=1e+06    min    5.616 s  median    5.642  max    5.936  (10 runs)
+  f_pt_scattermore     n=1e+06    min    1.776 s  median    1.896  max    2.062  (15 runs)
+  g1_bin2d_400x250     n=1e+06    min    1.121 s  median    1.134  max    1.147  (15 runs)
+  g2_bin2d_1445x880    n=1e+06    min    6.994 s  median    7.606  max    7.968  (10 runs)
+  h_raster_in_layer    n=1e+06    min    0.624 s  median    0.759  max    0.884  (20 runs)
+  i_raster_pre_rust    n=1e+06    min    0.313 s  median    0.317  max    0.319  (20 runs)
+  k_point_fast_layer   n=1e+06    min    0.420 s  median    0.422  max    0.533  (20 runs)
+  k2_point_fast_estimate n=1e+06    min    0.256 s  median    0.257  max    0.260  (20 runs)
+  k3_point_fast_colour n=1e+06    min    0.603 s  median    0.607  max    0.726  (20 runs)
+
+## Plot cells, n = 1e+07 (load 1.01, 0.95, 0.57)
+  a_line_plain         n=1e+07    min   20.318 s  median   20.655  max   21.282  (5 runs)
+  b_line_stat_m4       n=1e+07    min    2.587 s  median    2.757  max    2.890  (10 runs)
+  c_line_pre_rust      n=1e+07    min    0.229 s  median    0.230  max    0.232  (20 runs)
+  d1_line_pre_baseR    n=1e+07    min    1.927 s  median    2.040  max    2.251  (10 runs)
+  d2_line_pre_dt       n=1e+07    min    0.696 s  median    0.749  max    0.822  (20 runs)
+  j_line_fast_layer    n=1e+07    min    0.913 s  median    0.925  max    0.935  (20 runs)
+  j2_line_fast_m4_rows n=1e+07    min    0.286 s  median    0.288  max    0.290  (20 runs)
+  e_pt_plain           n=1e+07    min   54.436 s  median   54.971  max   55.462  (5 runs)
+  f_pt_scattermore     n=1e+07    min    9.066 s  median    9.557  max   10.135  (5 runs)
+  g1_bin2d_400x250     n=1e+07    min    6.551 s  median    6.870  max    7.013  (10 runs)
+  g2_bin2d_1445x880    n=1e+07    min   13.800 s  median   14.364  max   14.865  (5 runs)
+  h_raster_in_layer    n=1e+07    min    5.597 s  median    5.732  max    6.044  (10 runs)
+  i_raster_pre_rust    n=1e+07    min    0.649 s  median    0.677  max    0.735  (20 runs)
+  k_point_fast_layer   n=1e+07    min    0.510 s  median    0.513  max    0.515  (20 runs)
+  k2_point_fast_estimate n=1e+07    min    0.342 s  median    0.342  max    0.351  (20 runs)
+  k3_point_fast_colour n=1e+07    min    0.728 s  median    0.736  max    0.775  (20 runs)
+
+## Plot-cell table (seconds, wall clock, includes print() + dev.off())
+                   cell     n runs  min_s median_s  max_s status
+           a_line_plain 1e+05   20  0.306   0.3110  0.314     ok
+         b_line_stat_m4 1e+05   20  0.155   0.1560  0.157     ok
+        c_line_pre_rust 1e+05   20  0.139   0.1400  0.142     ok
+      d1_line_pre_baseR 1e+05   20  0.151   0.1520  0.154     ok
+         d2_line_pre_dt 1e+05   20  0.149   0.1500  0.152     ok
+      j_line_fast_layer 1e+05   20  0.160   0.1610  0.162     ok
+   j2_line_fast_m4_rows 1e+05   20  0.170   0.1700  0.171     ok
+             e_pt_plain 1e+05   20  0.674   0.6750  0.679     ok
+       f_pt_scattermore 1e+05   15  1.006   1.0280  1.127     ok
+       g1_bin2d_400x250 1e+05   20  0.701   0.7040  0.723     ok
+      g2_bin2d_1445x880 1e+05   10  5.636   6.4565  6.949     ok
+      h_raster_in_layer 1e+05   20  0.274   0.2760  0.281     ok
+      i_raster_pre_rust 1e+05   20  0.237   0.2380  0.239     ok
+     k_point_fast_layer 1e+05   20  0.482   0.4890  0.593     ok
+ k2_point_fast_estimate 1e+05   20  0.207   0.2080  0.210     ok
+   k3_point_fast_colour 1e+05   20  0.637   0.6510  0.770     ok
+           a_line_plain 1e+06   10  2.281   2.3740  2.494     ok
+         b_line_stat_m4 1e+06   20  0.311   0.3240  0.449     ok
+        c_line_pre_rust 1e+06   20  0.156   0.1570  0.159     ok
+      d1_line_pre_baseR 1e+06   20  0.302   0.3030  0.305     ok
+         d2_line_pre_dt 1e+06   20  0.197   0.1980  0.200     ok
+      j_line_fast_layer 1e+06   20  0.231   0.2330  0.235     ok
+   j2_line_fast_m4_rows 1e+06   20  0.195   0.1960  0.198     ok
+             e_pt_plain 1e+06   10  5.616   5.6415  5.936     ok
+       f_pt_scattermore 1e+06   15  1.776   1.8960  2.062     ok
+       g1_bin2d_400x250 1e+06   15  1.121   1.1340  1.147     ok
+      g2_bin2d_1445x880 1e+06   10  6.994   7.6060  7.968     ok
+      h_raster_in_layer 1e+06   20  0.624   0.7590  0.884     ok
+      i_raster_pre_rust 1e+06   20  0.313   0.3170  0.319     ok
+     k_point_fast_layer 1e+06   20  0.420   0.4220  0.533     ok
+ k2_point_fast_estimate 1e+06   20  0.256   0.2570  0.260     ok
+   k3_point_fast_colour 1e+06   20  0.603   0.6070  0.726     ok
+           a_line_plain 1e+07    5 20.318  20.6550 21.282     ok
+         b_line_stat_m4 1e+07   10  2.587   2.7575  2.890     ok
+        c_line_pre_rust 1e+07   20  0.229   0.2300  0.232     ok
+      d1_line_pre_baseR 1e+07   10  1.927   2.0400  2.251     ok
+         d2_line_pre_dt 1e+07   20  0.696   0.7490  0.822     ok
+      j_line_fast_layer 1e+07   20  0.913   0.9250  0.935     ok
+   j2_line_fast_m4_rows 1e+07   20  0.286   0.2875  0.290     ok
+             e_pt_plain 1e+07    5 54.436  54.9710 55.462     ok
+       f_pt_scattermore 1e+07    5  9.066   9.5570 10.135     ok
+       g1_bin2d_400x250 1e+07   10  6.551   6.8700  7.013     ok
+      g2_bin2d_1445x880 1e+07    5 13.800  14.3640 14.865     ok
+      h_raster_in_layer 1e+07   10  5.597   5.7325  6.044     ok
+      i_raster_pre_rust 1e+07   20  0.649   0.6770  0.735     ok
+     k_point_fast_layer 1e+07   20  0.510   0.5125  0.515     ok
+ k2_point_fast_estimate 1e+07   20  0.342   0.3425  0.351     ok
+   k3_point_fast_colour 1e+07   20  0.728   0.7360  0.775     ok
+             load
+ 1.00, 0.65, 0.31
+ 1.00, 0.65, 0.31
+ 1.00, 0.65, 0.31
+ 1.00, 0.65, 0.31
+ 1.00, 0.65, 0.31
+ 1.00, 0.65, 0.31
+ 1.00, 0.65, 0.31
+ 1.00, 0.65, 0.31
+ 1.00, 0.65, 0.31
+ 1.00, 0.65, 0.31
+ 1.00, 0.65, 0.31
+ 1.00, 0.65, 0.31
+ 1.00, 0.65, 0.31
+ 1.00, 0.65, 0.31
+ 1.00, 0.65, 0.31
+ 1.00, 0.65, 0.31
+ 1.01, 0.95, 0.57
+ 1.01, 0.95, 0.57
+ 1.01, 0.95, 0.57
+ 1.01, 0.95, 0.57
+ 1.01, 0.95, 0.57
+ 1.01, 0.95, 0.57
+ 1.01, 0.95, 0.57
+ 1.01, 0.95, 0.57
+ 1.01, 0.95, 0.57
+ 1.01, 0.95, 0.57
+ 1.01, 0.95, 0.57
+ 1.01, 0.95, 0.57
+ 1.01, 0.95, 0.57
+ 1.01, 0.95, 0.57
+ 1.01, 0.95, 0.57
+ 1.01, 0.95, 0.57
+ 2.47, 1.47, 1.05
+ 2.47, 1.47, 1.05
+ 2.47, 1.47, 1.05
+ 2.47, 1.47, 1.05
+ 2.47, 1.47, 1.05
+ 2.47, 1.47, 1.05
+ 2.47, 1.47, 1.05
+ 2.47, 1.47, 1.05
+ 2.47, 1.47, 1.05
+ 2.47, 1.47, 1.05
+ 2.47, 1.47, 1.05
+ 2.47, 1.47, 1.05
+ 2.47, 1.47, 1.05
+ 2.47, 1.47, 1.05
+ 2.47, 1.47, 1.05
+ 2.47, 1.47, 1.05
+
+## Minima, wide (s; NA = skipped/not run, see status above)
+                   cell min_s.1e+05 min_s.1e+06 min_s.1e+07
+           a_line_plain       0.306       2.281      20.318
+         b_line_stat_m4       0.155       0.311       2.587
+        c_line_pre_rust       0.139       0.156       0.229
+      d1_line_pre_baseR       0.151       0.302       1.927
+         d2_line_pre_dt       0.149       0.197       0.696
+      j_line_fast_layer       0.160       0.231       0.913
+   j2_line_fast_m4_rows       0.170       0.195       0.286
+             e_pt_plain       0.674       5.616      54.436
+       f_pt_scattermore       1.006       1.776       9.066
+       g1_bin2d_400x250       0.701       1.121       6.551
+      g2_bin2d_1445x880       5.636       6.994      13.800
+      h_raster_in_layer       0.274       0.624       5.597
+      i_raster_pre_rust       0.237       0.313       0.649
+     k_point_fast_layer       0.482       0.420       0.510
+ k2_point_fast_estimate       0.207       0.256       0.342
+   k3_point_fast_colour       0.637       0.603       0.728
+
+## Time split at n = 1e+06: ggplot_build / ggplot_gtable / draw+dev.off (the run with the smallest total, s)

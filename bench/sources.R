@@ -1,7 +1,7 @@
 # Plots of a Parquet file: collect() then ggplot2, collect() then the fast
 # layer, and the fast layer reading a ggfast_source() in batches.
 #
-# Each run of a cell is a fresh R process under /usr/bin/time -l (macOS),
+# Each run of a cell is a fresh R process under /usr/bin/time (-l on macOS, -v on Linux),
 # which gives its wall time and peak resident memory; the cell itself
 # reports the seconds from opening the file to the drawn PNG. The cells of a
 # run are timed in turn (see bench/timing.R: one untimed warm-up process
@@ -12,7 +12,8 @@
 #
 # Usage, from the package root, with ggfast, duckdb, dbplyr, arrow and
 # nanoarrow installed in the library R uses:
-#   Rscript bench/sources.R make <dir>     # writes <dir>/rows_1e7.parquet, rows_1e8.parquet
+#   Rscript bench/sources.R make <dir> [rows]  # writes <dir>/rows_1e7.parquet, rows_1e8.parquet
+#                                              # (only the size given, if any)
 #   Rscript bench/sources.R run <dir> [rows]   # runs every cell (or those of
 #                                             # 1e+07 or 1e+08 rows), adds to the CSV
 #   Rscript bench/sources.R cell <file> <engine> <layer> <mode>   # one cell
@@ -34,11 +35,11 @@ layers <- list(
               stock = function() ggplot2::geom_line(),
               fast = function() ggfast::geom_line_fast(raster = FALSE)))
 
-make_files <- function(dir) {
+make_files <- function(dir, sizes = c(1e7, 1e8)) {
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
   con <- DBI::dbConnect(duckdb::duckdb())
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
-  for (n in c(1e7, 1e8)) {
+  for (n in sizes) {
     f <- file.path(dir, sprintf("rows_%s.parquet", format(n, scientific = TRUE)))
     if (file.exists(f)) next
     DBI::dbExecute(con, sprintf(paste(
@@ -91,18 +92,14 @@ run_all <- function(dir, rows = NULL) {
   one_run <- function(cl) {
     file <- file.path(dir, sprintf("rows_%s.parquet", cl$rows))
     tf <- tempfile()
-    so <- system2("/usr/bin/time", c("-l", "caffeinate", "-is", file.path(R.home("bin"), "Rscript"),
+    so <- system2("/usr/bin/time", c(bench_time_args(), file.path(R.home("bin"), "Rscript"),
                                      "bench/sources.R", "cell", file, cl$engine, cl$layer, cl$mode),
                   stdout = TRUE, stderr = tf)
     err <- readLines(tf)
     unlink(tf)
     plot_s <- suppressWarnings(as.numeric(sub("RESULT ", "", grep("^RESULT", so, value = TRUE))))
-    rss <- as.numeric(sub("^ *([0-9]+) +maximum resident set size.*", "\\1",
-                          grep("maximum resident set size", err, value = TRUE)))
-    wall <- as.numeric(sub("^ *([0-9.]+) real.*", "\\1", grep(" real ", err, value = TRUE)))
-    list(t = if (length(plot_s) == 1L) plot_s else NA_real_,
-         wall = if (length(wall)) wall else NA_real_,
-         mb = if (length(rss)) rss / 2^20 else NA_real_)
+    tm <- bench_parse_time(err)
+    list(t = if (length(plot_s) == 1L) plot_s else NA_real_, wall = tm$wall, mb = tm$mb)
   }
   keys <- paste(cells$rows, cells$engine, cells$layer, cells$mode)
   extra <- setNames(rep(list(list(wall = numeric(), mb = numeric())), nrow(cells)), keys)
@@ -137,7 +134,9 @@ run_all <- function(dir, rows = NULL) {
   invisible(out)
 }
 
-if (length(args) && args[1] == "make") make_files(args[2])
+if (length(args) && args[1] == "make") {
+  if (length(args) > 2) make_files(args[2], as.numeric(args[3])) else make_files(args[2])
+}
 `%||%` <- function(a, b) if (is.null(a)) b else a
 if (length(args) && args[1] == "run") run_all(args[2], if (length(args) > 2) args[3])
 if (length(args) && args[1] == "cell") run_cell(args[2], args[3], args[4], args[5])

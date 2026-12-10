@@ -63,11 +63,8 @@ say("R ", R.version.string, " | ggplot2 ", as.character(packageVersion("ggplot2"
     " | data.table ", as.character(packageVersion("data.table")),
     " (threads=", getDTthreads(), ")",
     " | rayon threads = all cores (", parallel::detectCores(), ")")
-say("Load at start: ", paste(system("uptime", intern = TRUE), collapse = ""),
-    " | swap: ", paste(system("sysctl -n vm.swapusage", intern = TRUE), collapse = ""))
-say("Machine: ", paste(system("sysctl -n machdep.cpu.brand_string", intern = TRUE),
-                       collapse = ""), ", ",
-    round(as.numeric(system("sysctl -n hw.memsize", intern = TRUE)) / 2^30), " GB")
+say("Load at start: ", bench_uptime())
+say("Machine: ", bench_cpu(), ", ", bench_mem_gb(), " GB")
 
 # ---- data -----------------------------------------------------------------
 make_line <- function(n) {
