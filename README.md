@@ -79,4 +79,4 @@ handle, it hands the plot to the ggplot2 layer and tells you.
 * [Internals](https://ian-flores.github.io/ggfast/articles/internals.html)
 
 MIT licensed. The rasterizer is ported from Anti-Grain Geometry; see
-`LICENSE.note`.
+`inst/COPYRIGHTS`.

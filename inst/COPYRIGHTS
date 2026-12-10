@@ -1,0 +1,44 @@
+Copyright in ggfast
+
+The R and Rust code of ggfast is copyright of the ggfast authors and is
+released under the MIT licence (see the LICENSE file).
+
+Two parts come from other work.
+
+1. Anti-Grain Geometry
+
+The code in src/rust/src/lib.rs that draws lines and points into an image
+(the stroke generator, the anti-aliased cell rasteriser and the clipper)
+is a port to Rust of parts of Anti-Grain Geometry 2.4:
+
+  Anti-Grain Geometry - Version 2.4
+  Copyright (C) 2002-2005 Maxim Shemanarev (http://www.antigrain.com)
+
+  Permission to copy, use, modify, sell and distribute this software
+  is granted provided this copyright notice appears in all copies.
+  This software is provided "as is" without express or implied
+  warranty, and with no claim as to its suitability for any purpose.
+
+2. Rust crates
+
+The compiled code includes the Rust crates below, vendored in
+src/rust/vendor.tar.xz. Each is copyright of its authors under the licence
+shown. LICENSE.note in the source package gives the same list.
+
+  crossbeam-deque  MIT OR Apache-2.0  https://github.com/crossbeam-rs/crossbeam
+  crossbeam-epoch  MIT OR Apache-2.0  https://github.com/crossbeam-rs/crossbeam
+  crossbeam-utils  MIT OR Apache-2.0  https://github.com/crossbeam-rs/crossbeam
+  either           MIT OR Apache-2.0  https://github.com/rayon-rs/either
+  extendr-api      MIT  https://github.com/extendr/extendr
+  extendr-ffi      MIT  https://github.com/extendr/extendr
+  extendr-macros   MIT  https://github.com/extendr/extendr
+  lazy_static      MIT OR Apache-2.0  https://github.com/rust-lang-nursery/lazy-static.rs
+  once_cell        MIT OR Apache-2.0  https://github.com/matklad/once_cell
+  paste            MIT OR Apache-2.0  https://github.com/dtolnay/paste
+  proc-macro2      MIT OR Apache-2.0  https://github.com/dtolnay/proc-macro2
+  quote            MIT OR Apache-2.0  https://github.com/dtolnay/quote
+  rayon            MIT OR Apache-2.0  https://github.com/rayon-rs/rayon
+  rayon-core       MIT OR Apache-2.0  https://github.com/rayon-rs/rayon
+  readonly         MIT OR Apache-2.0  https://github.com/dtolnay/readonly
+  syn              MIT OR Apache-2.0  https://github.com/dtolnay/syn
+  unicode-ident    (MIT OR Apache-2.0) AND Unicode-3.0  https://github.com/dtolnay/unicode-ident
