@@ -49,3 +49,5 @@ pre .r-msg, pre .r-wrn, pre .r-err { white-space: pre-wrap; }
 @media (max-width: 575.98px) {
   main table { display: block; max-width: 100%; overflow-x: auto; }
 }
+/* The film on the home page (see extra.js). */
+video.explainer { width: 100%; height: auto; aspect-ratio: 16 / 9; display: block; border: 1px solid #dcc8a4; }
