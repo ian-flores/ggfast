@@ -1,41 +1,41 @@
 WEBVTT
 
 1
-00:00:00.250 --> 00:00:02.677
+00:00:00.250 --> 00:00:02.400
 10 million stars. One scatter plot.
 
 2
-00:00:04.000 --> 00:00:09.273
+00:00:04.000 --> 00:00:08.920
 ggfast is done. ggplot2 needs 41.5 seconds. Let's use them.
 
 3
-00:00:10.500 --> 00:00:18.532
-10 million points share 1.6 million pixels. Rust counts what lands in each one, and ggplot2 gets one image.
+00:00:10.500 --> 00:00:18.340
+10 million points share 1.6 million pixels. Rust counts what lands in each one. ggplot2 gets one image.
 
 4
-00:00:19.200 --> 00:00:27.187
+00:00:19.200 --> 00:00:26.240
 A line needs even less. In each pixel column, keep the first row, the last, the lowest and the highest. That's enough to draw it.
 
 5
-00:00:27.900 --> 00:00:30.465
+00:00:27.900 --> 00:00:30.370
 Nine more plots. 10 million rows each.
 
 6
-00:00:32.600 --> 00:00:36.155
+00:00:32.600 --> 00:00:36.050
 3.6 seconds. ggplot2 takes 56.
 
 7
-00:00:36.650 --> 00:00:41.886
+00:00:36.650 --> 00:00:41.413
 Can't edit the code? One line speeds up large ggplot2 layers for the whole session.
 
 8
-00:00:42.400 --> 00:00:44.199
+00:00:42.250 --> 00:00:44.430
 And ggplot2 is nearly there.
 
 9
-00:00:45.900 --> 00:00:49.062
+00:00:45.900 --> 00:00:49.180
 Same points. But only one of them shows you the galaxy.
 
 10
-00:00:50.800 --> 00:00:55.141
-ggfast. Install it from R-universe, and try it on your biggest data.
+00:00:50.800 --> 00:00:54.970
+ggfast. Install it from R-universe, and try it on your biggest dataset.
