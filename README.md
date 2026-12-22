@@ -9,6 +9,11 @@ ggplot2 layers for data with millions of rows. Add `_fast` to a geom and
 the work ggplot2 does for every row (counting, summarising, drawing) is
 done in Rust before ggplot2 sees the data.
 
+[![Watch the one-minute film: the same 10 million points drawn by geom_point() in 41.5 seconds, as a solid blob, and by geom_point_fast() in 0.36 seconds, as a spiral galaxy](https://ian-flores.github.io/ggfast/ggfast-film.jpg)](https://ian-flores.github.io/ggfast/ggfast-film.mp4)
+
+*One-minute film, with sound: what ggfast does while `geom_point()`
+draws one scatter plot.*
+
 <img src="man/figures/README-hero.png" alt="Four plots of 10 million rows each, drawn with ggfast: a line, a scatter plot coloured by a third variable, a hexagon heatmap and a stacked area." width="100%" />
 
 ## Installation
