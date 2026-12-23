@@ -1,5 +1,11 @@
 # How it works
 
+[![Watch the one-minute film: the four ways ggfast does the work for
+each row in Rust, and what is left for
+ggplot2](https://ian-flores.github.io/ggfast/how-it-works-film.jpg)](https://ian-flores.github.io/ggfast/how-it-works-film.mp4)
+
+*One-minute film, with sound: the four ways, one after the other.*
+
 ggplot2 does some work for every row of a layer: it trains the scales on
 every value, maps every value to a position, and makes a graphical
 object for each row for the device to draw. At 10 million rows that
