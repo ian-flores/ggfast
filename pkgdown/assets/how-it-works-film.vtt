@@ -1,0 +1,33 @@
+WEBVTT
+
+1
+00:00:00.500 --> 00:00:04.721
+ggplot2 does a little work for every row. At 10 million rows, that adds up.
+
+2
+00:00:06.900 --> 00:00:09.825
+But the picture only has 1.6 million pixels.
+
+3
+00:00:11.780 --> 00:00:15.277
+So ggfast does the work for each row in Rust, in one of four ways.
+
+4
+00:00:17.800 --> 00:00:23.746
+For a smooth line, it keeps up to four rows in each slice of the picture: the first, the last, the lowest and the highest.
+
+5
+00:00:26.800 --> 00:00:33.480
+For a histogram or a boxplot, Rust does the counting and ggplot2 does the rest. You get the same plot.
+
+6
+00:00:35.600 --> 00:00:39.372
+A noisy line needs every row, so Rust draws them all into one image.
+
+7
+00:00:41.800 --> 00:00:46.267
+And for a big scatter plot, it counts the points in each pixel, so you can see what's inside the blob.
+
+8
+00:00:49.600 --> 00:00:55.283
+The scales, legends, facets and themes are still ggplot2's. So your plot code stays the same.
