@@ -1,0 +1,25 @@
+WEBVTT
+
+1
+00:00:00.500 --> 00:00:05.777
+ggfast makes ggplot2 quick with millions of rows. Install it from R-universe.
+
+2
+00:00:08.600 --> 00:00:13.727
+Then add _fast to the layer you already use. The rest of your code stays the same.
+
+3
+00:00:15.200 --> 00:00:20.274
+A line with 10 million rows takes ggplot2 12 seconds. This one takes less than one.
+
+4
+00:00:22.300 --> 00:00:27.585
+With a big scatter plot, you get the count in each pixel. If you want the dots, set a size or alpha.
+
+5
+00:00:30.400 --> 00:00:37.095
+Can't edit the code? Call ggfast_enable(), and large ggplot2 layers use the fast versions for the rest of the session.
+
+6
+00:00:39.700 --> 00:00:44.248
+And if a fast layer can't draw something, it hands the plot back to ggplot2.

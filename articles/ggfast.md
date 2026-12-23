@@ -1,5 +1,12 @@
 # Getting started with ggfast
 
+[![Watch the one-minute film: installing ggfast, adding \_fast to a
+layer, and turning it on for a whole
+session](https://ian-flores.github.io/ggfast/getting-started-film.jpg)](https://ian-flores.github.io/ggfast/getting-started-film.mp4)
+
+*One-minute film, with sound: install it, add `_fast`, or switch
+everything on.*
+
 Add `_fast` to the name of a ggplot2 layer and it stays quick with
 millions of rows. This page shows the few choices you’ll actually make.
 The examples use a million rows so the page builds fast.
